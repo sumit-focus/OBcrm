@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { User, Role } from '@/lib/types/auth';
 
 interface AuthContextType {
@@ -75,12 +75,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         setUser(null);
     };
 
-    const hasRole = (allowedRoles: Role[]) => {
+    const hasRole = useCallback((allowedRoles: Role[]) => {
         if (!user) return false;
         return allowedRoles.includes(user.role);
-    };
+    }, [user]);
 
-    return <AuthContext.Provider value={{ user, isLoading, hasRole, login, logout }}>{children}</AuthContext.Provider>;
+    const value = useMemo(() => ({ user, isLoading, hasRole, login, logout }), [user, isLoading, hasRole]);
+
+    return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
 export const useAuth = () => useContext(AuthContext);

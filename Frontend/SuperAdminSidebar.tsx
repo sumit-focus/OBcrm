@@ -2,43 +2,77 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ShieldAlert, Building2, UploadCloud, FileText, Settings, Palette, Activity } from 'lucide-react';
+import { usePathname } from 'next/navigation';
+import { ShieldAlert, Building2, Users, Key, CreditCard, Settings, LayoutDashboard } from 'lucide-react';
 
 const navItems = [
-    { name: 'Control Tower', href: '/super-admin', icon: ShieldAlert },
-    { name: 'Tenant Companies', href: '/super-admin/tenants', icon: Building2 },
-    { name: 'Onboarding Imports', href: '/super-admin/onboarding', icon: UploadCloud },
-    { name: 'Platform Analytics', href: '/super-admin/analytics', icon: Activity },
-    { name: 'Brand & White-Label', href: '/super-admin/branding', icon: Palette },
-    { name: 'Audit Center', href: '/super-admin/audit', icon: FileText },
-    { name: 'Global Settings', href: '/super-admin/settings', icon: Settings },
+    { name: 'Overview', href: '/superadmin', icon: LayoutDashboard },
+    { name: 'Tenants Management', href: '/superadmin/tenants', icon: Building2 },
+    { name: 'Users Management', href: '/superadmin/users', icon: Users },
+    { name: 'Roles & Permissions', href: '/superadmin/roles', icon: Key },
+    { name: 'Billing', href: '/superadmin/billing', icon: CreditCard },
+    { name: 'System Settings', href: '/superadmin/settings', icon: Settings },
 ];
 
 export default function SuperAdminSidebar() {
+    const pathname = usePathname();
+
     return (
-        <aside className="w-64 bg-slate-950 text-slate-300 min-h-screen flex flex-col fixed left-0 top-0 overflow-y-auto z-20 border-r border-slate-800">
-            <div className="p-4 bg-black flex flex-col justify-center h-20 sticky top-0 border-b border-slate-800">
-                <span className="text-xl font-bold text-white tracking-wider flex items-center">
-                    <ShieldAlert className="w-5 h-5 mr-2 text-indigo-500" />
-                    PLATFORM OS
-                </span>
-                <span className="text-[10px] text-slate-500 uppercase tracking-widest mt-1">Super Admin Console</span>
+        <aside className="w-72 bg-[#0A0A0B] text-gray-300 h-full flex flex-col border-r border-gray-800/60 shadow-2xl z-20 font-sans">
+            {/* Header Brand */}
+            <div className="h-16 flex items-center px-6 border-b border-gray-800/60 bg-[#0A0A0B]/50 backdrop-blur-md sticky top-0">
+                <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center mr-3 shadow-lg shadow-indigo-500/20">
+                    <ShieldAlert className="w-5 h-5 text-white" />
+                </div>
+                <div>
+                    <span className="text-sm font-bold text-white tracking-wide">PLATFORM OS</span>
+                    <p className="text-[10px] text-gray-500 font-medium uppercase tracking-widest leading-none mt-0.5">Super Admin</p>
+                </div>
             </div>
-            <nav className="flex-1 px-3 py-6 space-y-1">
-                {navItems.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                        <Link
-                            key={item.name}
-                            href={item.href}
-                            className="flex items-center px-3 py-2.5 text-sm font-medium rounded-md hover:bg-indigo-600/20 hover:text-indigo-400 transition-colors group"
-                        >
-                            <Icon className="mr-3 flex-shrink-0 h-5 w-5 text-slate-500 group-hover:text-indigo-400" />
-                            {item.name}
-                        </Link>
-                    );
-                })}
+
+            {/* Navigation */}
+            <nav className="flex-1 overflow-y-auto py-6 px-4 space-y-8 scrollbar-hide">
+                <div>
+                    <div className="px-3 mb-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                        Core Modules
+                    </div>
+                    <div className="space-y-1">
+                        {navItems.map((item) => {
+                            const Icon = item.icon;
+                            const isActive = pathname === item.href || (pathname?.startsWith(item.href + '/') && item.href !== '/superadmin');
+
+                            return (
+                                <Link
+                                    key={item.name}
+                                    href={item.href}
+                                    className={`flex items-center px-3 py-2.5 text-sm font-medium rounded-xl transition-all duration-200 group ${isActive
+                                            ? 'bg-indigo-500/10 text-indigo-400'
+                                            : 'hover:bg-white/5 hover:text-gray-100 text-gray-400'
+                                        }`}
+                                >
+                                    <Icon className={`mr-3 h-5 w-5 transition-colors ${isActive ? 'text-indigo-400' : 'text-gray-500 group-hover:text-gray-300'
+                                        }`} />
+                                    {item.name}
+                                    {isActive && (
+                                        <div className="ml-auto w-1.5 h-1.5 rounded-full bg-indigo-500 shadow-[0_0_8px_rgba(99,102,241,0.8)]" />
+                                    )}
+                                </Link>
+                            );
+                        })}
+                    </div>
+                </div>
             </nav>
+
+            {/* Footer Area */}
+            <div className="p-4 border-t border-gray-800/60 bg-gradient-to-b from-transparent to-black/20 mt-auto">
+                <div className="px-4 py-3 rounded-xl bg-gray-800/30 border border-gray-800/50 text-xs flex items-center justify-between">
+                    <div className="flex items-center space-x-2">
+                        <div className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)] animate-pulse" />
+                        <span className="text-gray-400 font-medium">System Normal</span>
+                    </div>
+                    <span className="text-gray-600 font-medium">v2.4.0</span>
+                </div>
+            </div>
         </aside>
     );
 }

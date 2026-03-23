@@ -1,16 +1,23 @@
 "use client";
 
 import Header from "@/Header";
+import RoleGuard from "@/RoleGuard";
+import { ThemeProvider } from "@/ThemeContext";
+import DashboardShell from "@/components/dashboard/DashboardShell";
+import SuperAdminSidebar from "@/SuperAdminSidebar";
 
-export default function SuperAdminLayout({
-    children,
-}: {
+interface SuperAdminLayoutProps {
     children: React.ReactNode;
-}) {
+}
+
+export default function SuperAdminLayout({ children }: SuperAdminLayoutProps) {
     return (
-        <div className="min-h-screen bg-gray-50">
-            <Header />
-            <main className="p-6">{children}</main>
-        </div>
+        <RoleGuard allowedRoles={['SUPER_ADMIN']}>
+            <ThemeProvider>
+                <DashboardShell sidebar={<SuperAdminSidebar />} topbar={<Header />}>
+                    {children}
+                </DashboardShell>
+            </ThemeProvider>
+        </RoleGuard>
     );
 }

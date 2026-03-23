@@ -10,10 +10,19 @@ const mockTenants = [
     { id: 'T-1003', name: 'Apex Studies', country: 'UK', branches: 1, admin: 'Unassigned', employees: 0, status: 'Onboarding', setup: 40 },
     { id: 'T-1004', name: 'Visa Experts Hub', country: 'USA', branches: 8, admin: 'David Smith', employees: 65, status: 'Suspended', setup: 100 },
     { id: 'T-1005', name: 'NextGen Education', country: 'Nepal', branches: 3, admin: 'Anil Gurung', employees: 18, status: 'Active', setup: 85 },
+    { id: 'T-1006', name: 'Pioneer Study Abroad', country: 'India', branches: 5, admin: 'Priya Patel', employees: 30, status: 'Active', setup: 100 },
+    { id: 'T-1007', name: 'Oceanic Visas', country: 'New Zealand', branches: 2, admin: 'Unassigned', employees: 5, status: 'Onboarding', setup: 20 },
+    { id: 'T-1008', name: 'Euro Gateway', country: 'Germany', branches: 4, admin: 'Klaus Weber', employees: 22, status: 'Active', setup: 95 },
 ];
 
 export default function TenantList() {
     const [search, setSearch] = useState('');
+
+    const filteredTenants = mockTenants.filter(t =>
+        t.name.toLowerCase().includes(search.toLowerCase()) ||
+        t.id.toLowerCase().includes(search.toLowerCase()) ||
+        t.admin.toLowerCase().includes(search.toLowerCase())
+    );
 
     return (
         <div className="max-w-7xl mx-auto animate-in fade-in duration-500">
@@ -60,51 +69,59 @@ export default function TenantList() {
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-50">
-                            {mockTenants.map((t) => (
-                                <tr key={t.id} className="hover:bg-gray-50 transition-colors group">
-                                    <td className="px-6 py-4">
-                                        <div className="flex items-center">
-                                            <div className="w-8 h-8 rounded bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-xs mr-3">
-                                                {t.name.charAt(0)}
+                            {filteredTenants.length > 0 ? (
+                                filteredTenants.map((t) => (
+                                    <tr key={t.id} className="hover:bg-gray-50 transition-colors group">
+                                        <td className="px-6 py-4">
+                                            <div className="flex items-center">
+                                                <div className="w-8 h-8 rounded bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-xs mr-3">
+                                                    {t.name.charAt(0)}
+                                                </div>
+                                                <div>
+                                                    <p className="text-sm font-semibold text-gray-900">{t.name}</p>
+                                                    <p className="text-xs text-gray-500">{t.id}</p>
+                                                </div>
                                             </div>
-                                            <div>
-                                                <p className="text-sm font-semibold text-gray-900">{t.name}</p>
-                                                <p className="text-xs text-gray-500">{t.id}</p>
+                                        </td>
+                                        <td className="px-6 py-4 text-sm text-gray-600">{t.country}</td>
+                                        <td className="px-6 py-4 text-sm text-gray-600">
+                                            {t.admin === 'Unassigned' ? <span className="text-rose-500 font-medium">Unassigned</span> : t.admin}
+                                        </td>
+                                        <td className="px-6 py-4 text-sm text-gray-600">
+                                            {t.branches} Branches<br /><span className="text-xs text-gray-400">{t.employees} Staff</span>
+                                        </td>
+                                        <td className="px-6 py-4">
+                                            <div className="flex items-center space-x-2">
+                                                <div className="w-full bg-gray-200 rounded-full h-2 max-w-[80px]">
+                                                    <div className={`h-2 rounded-full ${t.setup === 100 ? 'bg-emerald-500' : 'bg-amber-500'}`} style={{ width: `${t.setup}%` }}></div>
+                                                </div>
+                                                <span className="text-xs text-gray-600 font-medium">{t.setup}%</span>
                                             </div>
-                                        </div>
-                                    </td>
-                                    <td className="px-6 py-4 text-sm text-gray-600">{t.country}</td>
-                                    <td className="px-6 py-4 text-sm text-gray-600">
-                                        {t.admin === 'Unassigned' ? <span className="text-rose-500 font-medium">Unassigned</span> : t.admin}
-                                    </td>
-                                    <td className="px-6 py-4 text-sm text-gray-600">
-                                        {t.branches} Branches<br /><span className="text-xs text-gray-400">{t.employees} Staff</span>
-                                    </td>
-                                    <td className="px-6 py-4">
-                                        <div className="flex items-center space-x-2">
-                                            <div className="w-full bg-gray-200 rounded-full h-2 max-w-[80px]">
-                                                <div className={`h-2 rounded-full ${t.setup === 100 ? 'bg-emerald-500' : 'bg-amber-500'}`} style={{ width: `${t.setup}%` }}></div>
-                                            </div>
-                                            <span className="text-xs text-gray-600 font-medium">{t.setup}%</span>
-                                        </div>
-                                    </td>
-                                    <td className="px-6 py-4">
-                                        <span className={`px-2.5 py-1 text-xs font-medium rounded-full ${t.status === 'Active' ? 'bg-emerald-100 text-emerald-700' :
+                                        </td>
+                                        <td className="px-6 py-4">
+                                            <span className={`px-2.5 py-1 text-xs font-medium rounded-full ${t.status === 'Active' ? 'bg-emerald-100 text-emerald-700' :
                                                 t.status === 'Suspended' ? 'bg-rose-100 text-rose-700' :
                                                     'bg-amber-100 text-amber-700'
-                                            }`}>
-                                            {t.status}
-                                        </span>
-                                    </td>
-                                    <td className="px-6 py-4 text-right">
-                                        <div className="flex items-center justify-end space-x-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                            <Link href={`/super-admin/tenants/${t.id}`} className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded"><Eye className="w-4 h-4" /></Link>
-                                            <button className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded"><Edit className="w-4 h-4" /></button>
-                                            {t.status === 'Suspended' ? <button className="p-1.5 text-gray-500 hover:text-emerald-600 hover:bg-emerald-50 rounded"><PlayCircle className="w-4 h-4" /></button> : <button className="p-1.5 text-gray-500 hover:text-rose-600 hover:bg-rose-50 rounded"><Ban className="w-4 h-4" /></button>}
-                                        </div>
+                                                }`}>
+                                                {t.status}
+                                            </span>
+                                        </td>
+                                        <td className="px-6 py-4 text-right">
+                                            <div className="flex items-center justify-end space-x-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                <Link href={`/super-admin/tenants/${t.id}`} className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded"><Eye className="w-4 h-4" /></Link>
+                                                <button className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded"><Edit className="w-4 h-4" /></button>
+                                                {t.status === 'Suspended' ? <button className="p-1.5 text-gray-500 hover:text-emerald-600 hover:bg-emerald-50 rounded"><PlayCircle className="w-4 h-4" /></button> : <button className="p-1.5 text-gray-500 hover:text-rose-600 hover:bg-rose-50 rounded"><Ban className="w-4 h-4" /></button>}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))
+                            ) : (
+                                <tr>
+                                    <td colSpan={7} className="px-6 py-12 text-center text-gray-500">
+                                        No tenants found matching "{search}".
                                     </td>
                                 </tr>
-                            ))}
+                            )}
                         </tbody>
                     </table>
                 </div>

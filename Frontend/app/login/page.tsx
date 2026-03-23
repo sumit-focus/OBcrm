@@ -14,7 +14,11 @@ function LoginForm() {
         e.preventDefault();
         login(role);
         if (role === 'SUPER_ADMIN') {
-            router.push('/super-admin');
+            router.push('/superadmin');
+        } else if (role === 'ADMIN') {
+            router.push('/admin');
+        } else if (role === 'STAFF') {
+            router.push('/staff');
         } else {
             router.push('/dashboard');
         }
@@ -23,7 +27,7 @@ function LoginForm() {
     return (
         <div className="min-h-screen flex items-center justify-center bg-gray-50">
             <div className="bg-white p-8 rounded-xl shadow-md w-full max-w-md">
-                <h1 className="text-2xl font-bold text-center mb-6 text-gray-900">Trust CRM Login</h1>
+                <h1 className="text-2xl font-bold text-center mb-6 text-gray-900">Platform Login</h1>
                 <form onSubmit={handleLogin} className="space-y-4">
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">Select Mock Role</label>

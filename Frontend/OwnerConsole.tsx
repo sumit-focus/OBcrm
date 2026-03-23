@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Building2, Users, FileText, AlertTriangle, CheckCircle, Clock, Activity, UploadCloud, Database } from 'lucide-react';
 
 const StatsCards = () => {
@@ -31,12 +31,12 @@ const StatsCards = () => {
 };
 
 const RiskPanel = () => {
-    const alerts = [
+    const [alerts, setAlerts] = useState([
         { id: 1, type: 'critical', msg: 'Tenant "Global Edu" setup stuck at 40% for 3 days.', time: '2 hours ago' },
         { id: 2, type: 'warning', msg: 'Failed import job #4029 (Duplicate Emails detected).', time: '5 hours ago' },
         { id: 3, type: 'info', msg: 'Tenant "Future Path" activated 5 new branches.', time: '1 day ago' },
         { id: 4, type: 'critical', msg: 'No active Admin assigned to tenant ID #1042.', time: '1 day ago' },
-    ];
+    ]);
 
     return (
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 flex-1">
@@ -44,20 +44,26 @@ const RiskPanel = () => {
                 <AlertTriangle className="w-5 h-5 mr-2 text-rose-500" />
                 Alerts & Risk Panel
             </h3>
-            <div className="space-y-4">
-                {alerts.map(alert => (
-                    <div key={alert.id} className={`p-4 rounded-lg border flex justify-between items-start ${alert.type === 'critical' ? 'bg-rose-50 border-rose-100 text-rose-800' :
+            {alerts.length > 0 ? (
+                <div className="space-y-4">
+                    {alerts.map(alert => (
+                        <div key={alert.id} className={`p-4 rounded-lg border flex justify-between items-start ${alert.type === 'critical' ? 'bg-rose-50 border-rose-100 text-rose-800' :
                             alert.type === 'warning' ? 'bg-amber-50 border-amber-100 text-amber-800' :
                                 'bg-blue-50 border-blue-100 text-blue-800'
-                        }`}>
-                        <div>
-                            <p className="text-sm font-medium">{alert.msg}</p>
-                            <p className="text-xs mt-1 opacity-70">{alert.time}</p>
+                            }`}>
+                            <div>
+                                <p className="text-sm font-medium">{alert.msg}</p>
+                                <p className="text-xs mt-1 opacity-70">{alert.time}</p>
+                            </div>
+                            <button onClick={() => setAlerts(alerts.filter(a => a.id !== alert.id))} className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline">Resolve</button>
                         </div>
-                        <button className="text-xs font-semibold underline hover:opacity-80">Resolve</button>
-                    </div>
-                ))}
-            </div>
+                    ))}
+                </div>
+            ) : (
+                <div className="p-6 text-center text-sm text-gray-500 bg-gray-50 rounded-lg border border-dashed border-gray-200">
+                    All alerts have been resolved.
+                </div>
+            )}
         </div>
     );
 };
@@ -68,6 +74,8 @@ const PlatformActivity = () => {
         { action: 'Tenant Suspended', tenant: 'Omega Visa', status: 'Manual Action', date: 'Yesterday, 04:20 PM' },
         { action: 'New Admin Assigned', tenant: 'Global Edu', status: 'System', date: 'Yesterday, 11:10 AM' },
         { action: 'Data Export Run', tenant: 'All Tenants', status: 'Success', date: 'Oct 24, 02:00 AM' },
+        { action: 'Billing Plan Upgraded', tenant: 'NextGen Education', status: 'Success', date: 'Oct 23, 09:15 AM' },
+        { action: 'Failed Login Attempt', tenant: 'System Security', status: 'Warning', date: 'Oct 23, 08:00 AM' },
     ];
 
     return (
