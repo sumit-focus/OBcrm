@@ -2,8 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useAuth } from '@/lib/context/AuthContext';
-import { Role } from '@/lib/types/auth';
+import { useAuth } from '@/context/AuthContext';
+import { Role } from '@/auth';
 import LoadingScreen from '@/components/ui/LoadingScreen';
 import AccessDenied from '@/components/ui/AccessDenied';
 

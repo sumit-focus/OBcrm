@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Sparkles } from 'lucide-react';
 import { ErrorState, LoadingState, StatusPill } from '@/components/app/shared';
-import { superAdminAPI } from '@/src/services/api';
+import { superAdminAPI } from '@/services/api';
 
 const STEPS = [
   'Consultancy Info',

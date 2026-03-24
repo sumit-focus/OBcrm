@@ -1,7 +1,7 @@
 import React from 'react';
 import SuperAdminLayout from '@/SuperAdminLayout';
 import OwnerConsole from '@/OwnerConsole';
-import { AuthProvider } from '@/AuthContext';
+import { AuthProvider } from '@/context/AuthContext';
 
 export default function SuperAdminPage() {
     return (

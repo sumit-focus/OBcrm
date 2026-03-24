@@ -44,9 +44,9 @@ import {
   getDefaultWorkspacePath,
   getWorkspaceLabel,
   isPlatformUser,
-} from '@/src/apps/shared/routing';
-import { superAdminAPI } from '@/src/services/api';
-import { hasPermission, normalizeRoleKey } from '@/src/services/access';
+} from '@/apps/shared/routing';
+import { superAdminAPI } from '@/services/api';
+import { hasPermission, normalizeRoleKey } from '@/services/access';
 
 const NAV_ITEMS = [
   {

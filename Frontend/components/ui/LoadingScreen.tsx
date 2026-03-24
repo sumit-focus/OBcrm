@@ -1,13 +1,10 @@
 'use client';
-
 import React from 'react';
-import { Loader2 } from 'lucide-react';
 
 export default function LoadingScreen() {
     return (
-        <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50/80 backdrop-blur-sm">
-            <Loader2 className="h-8 w-8 animate-spin text-indigo-600 mb-4" />
-            <p className="text-sm font-medium text-gray-500 animate-pulse">Loading workspace...</p>
+        <div className="flex h-screen w-full items-center justify-center bg-gray-50">
+            <div className="h-8 w-8 animate-spin rounded-full border-4 border-indigo-600 border-t-transparent"></div>
         </div>
     );
 }

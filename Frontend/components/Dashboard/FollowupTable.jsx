@@ -14,7 +14,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { leadAPI } from '@/services/api';
-import { getApiErrorMessage } from '@/src/services/apiUtils';
+import { getApiErrorMessage } from '@/services/apiUtils';
 
 const URGENCY_VARIANTS = {
   overdue: 'destructive',

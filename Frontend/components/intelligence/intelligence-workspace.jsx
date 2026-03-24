@@ -29,11 +29,11 @@ import {
   LoadingState,
   StatusPill,
 } from '@/components/app/shared';
-import { intelligenceAPI } from '@/src/services/api';
+import { intelligenceAPI } from '@/services/api';
 import {
   getSelectedBranchId,
   WORKSPACE_BRANCH_EVENT,
-} from '@/src/services/workspace';
+} from '@/services/workspace';
 
 const IntelligenceReportView = dynamic(() => import('./report-view'), {
   loading: () => <LoadingState label="Loading intelligence visualizations..." />,

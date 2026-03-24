@@ -1,6 +1,6 @@
 'use client';
 
-import TenantUsersPage from '@/src/apps/tenant/pages/TenantUsersPage';
+import TenantUsersPage from '@/apps/tenant/pages/TenantUsersPage';
 
 export default function TenantUsersRoute() {
   return <TenantUsersPage />;

@@ -57,8 +57,8 @@ export default function Header({ darkMode, setDarkMode }) {
       setSelectedBranch('');
       setBranchError(
         error?.response?.data?.message ||
-          error?.message ||
-          'Failed to load branches.'
+        error?.message ||
+        'Failed to load branches.'
       );
     } finally {
       setLoadingBranches(false);

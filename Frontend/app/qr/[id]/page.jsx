@@ -3,8 +3,8 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { QrCode } from 'lucide-react';
-import { publicAPI } from '@/src/services/api';
-import { DEFAULT_BRANDING, normalizeBranding } from '@/src/services/branding';
+import { publicAPI } from '@/services/api';
+import { DEFAULT_BRANDING, normalizeBranding } from '@/services/branding';
 
 export default function QRLandingPage() {
   const params = useParams();

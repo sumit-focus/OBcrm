@@ -1,59 +1,72 @@
 'use client';
-
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Menu, X } from 'lucide-react';
+import { usePathname } from 'next/navigation';
 
 interface DashboardShellProps {
-    sidebar: React.ReactNode;
-    topbar: React.ReactNode;
     children: React.ReactNode;
+    sidebar?: React.ReactNode;
+    topbar?: React.ReactNode;
+    mainClassName?: string;
+    sidebarWidth?: string;
 }
 
-export default function DashboardShell({ sidebar, topbar, children }: DashboardShellProps) {
-    const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+export default function DashboardShell({ children, sidebar, topbar, mainClassName = "flex-1 p-6", sidebarWidth = "ml-64" }: DashboardShellProps) {
+    const [isMobileOpen, setIsMobileOpen] = useState(false);
+    const pathname = usePathname();
+
+    // Close mobile menu automatically when the route changes
+    useEffect(() => {
+        setIsMobileOpen(false);
+    }, [pathname]);
+
+    // Ensure the margin only applies on desktop so the mobile view is full width
+    const desktopMargin = sidebarWidth.includes('md:') ? sidebarWidth : `max-md:ml-0 md:${sidebarWidth}`;
 
     return (
-        <div className="flex h-screen bg-gray-50 overflow-hidden font-sans">
-            {/* Mobile Sidebar Overlay */}
-            {isMobileMenuOpen && (
-                <div
-                    className="fixed inset-0 z-40 bg-gray-900/50 backdrop-blur-sm lg:hidden transition-opacity"
-                    onClick={() => setIsMobileMenuOpen(false)}
-                />
-            )}
-
-            {/* Sidebar Container */}
-            <div className={`
-                fixed inset-y-0 left-0 z-50 transform transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static lg:inset-auto lg:flex
-                ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}
-            `}>
+        <div className="min-h-screen bg-gray-50 flex">
+            {/* Desktop Sidebar - Hidden on mobile via parent wrapper */}
+            <div className="hidden md:block">
                 {sidebar}
             </div>
 
-            {/* Main Content Area */}
-            <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-                {/* Mobile Header Toggle */}
-                <div className="lg:hidden flex items-center justify-between p-4 bg-white border-b border-gray-200 z-30">
-                    <span className="font-bold text-gray-900 tracking-tight text-lg">Trust CRM</span>
-                    <button
-                        onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                        className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors focus:outline-none"
-                    >
-                        {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-                    </button>
-                </div>
+            {/* Mobile Sidebar Overlay */}
+            {isMobileOpen && (
+                <div className="fixed inset-0 z-[100] flex md:hidden animate-in fade-in duration-200">
+                    {/* Backdrop */}
+                    <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={() => setIsMobileOpen(false)} />
 
-                {/* Topbar (Hidden on strictly mobile if desired, or wrapped) */}
-                <div className="hidden lg:block z-20 flex-shrink-0">
-                    {topbar}
-                </div>
-
-                {/* Scrollable Main Area */}
-                <main className="flex-1 overflow-y-auto overflow-x-hidden relative focus:outline-none scroll-smooth">
-                    <div className="py-8 px-4 sm:px-6 md:px-8 max-w-7xl mx-auto w-full animate-in fade-in duration-500">
-                        {children}
+                    {/* Sidebar Drawer */}
+                    <div className="relative flex-1 flex flex-col max-w-[16rem] w-full h-full transform transition-transform slide-in-from-left duration-200 shadow-2xl">
+                        {/* Force the inner aside to fill this container and remove its default fixed positioning */}
+                        <div className="h-full w-full overflow-hidden [&>aside]:static [&>aside]:w-full [&>aside]:h-full [&>aside]:z-auto [&>aside]:shadow-none">
+                            {sidebar}
+                        </div>
+                        {/* Close Button outside the sidebar container */}
+                        <button
+                            onClick={() => setIsMobileOpen(false)}
+                            className="absolute -right-12 top-4 p-2 bg-white/10 hover:bg-white/20 text-white rounded-full backdrop-blur-md transition-colors"
+                            aria-label="Close menu"
+                        >
+                            <X className="w-5 h-5" />
+                        </button>
                     </div>
-                </main>
+                </div>
+            )}
+
+            {/* Main Content Area */}
+            <div className={`flex-1 flex flex-col min-w-0 w-full ${desktopMargin} transition-all duration-300`}>
+                {/* Mobile Hamburger Button - Fixed so it floats perfectly over the Header */}
+                <button
+                    onClick={() => setIsMobileOpen(true)}
+                    className="md:hidden fixed left-4 top-3.5 z-[60] p-1.5 bg-white border border-gray-200 rounded-lg text-gray-600 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-colors"
+                    aria-label="Open menu"
+                >
+                    <Menu className="w-5 h-5" />
+                </button>
+
+                {topbar}
+                <main className={mainClassName}>{children}</main>
             </div>
         </div>
     );

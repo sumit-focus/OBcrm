@@ -1,6 +1,6 @@
 'use client';
 
-import PlatformBillingPage from '@/src/apps/platform/pages/PlatformBillingPage';
+import PlatformBillingPage from '@/apps/platform/pages/PlatformBillingPage';
 
 export default function PlatformBillingRoute() {
   return <PlatformBillingPage />;

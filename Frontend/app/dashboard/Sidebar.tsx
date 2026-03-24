@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { useAuth } from '@/AuthContext';
+import { useAuth } from '@/context/AuthContext';
 import { Role } from '@/auth';
 import { LayoutDashboard, PhoneCall, CalendarClock, Users, UserPlus, GraduationCap, ClipboardList, BookOpen, CreditCard, FileCheck, Mail, Map, Target, Bell, BarChart, Star } from 'lucide-react';
 

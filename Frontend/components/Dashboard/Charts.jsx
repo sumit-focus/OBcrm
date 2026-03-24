@@ -111,8 +111,8 @@ export default function Charts() {
       setReports(null);
       setError(
         requestError?.response?.data?.message ||
-          requestError?.message ||
-          'Failed to load chart data.'
+        requestError?.message ||
+        'Failed to load chart data.'
       );
     } finally {
       setLoading(false);

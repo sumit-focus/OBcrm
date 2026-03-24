@@ -28,19 +28,19 @@ import {
   ScheduleFollowUpModal,
 } from '@/components/leads/follow-up-modals';
 import { useAuth } from '@/context/AuthContext';
-import LeadIntelligencePanel from '@/src/modules/lead-intelligence/components/LeadIntelligencePanel';
+import LeadIntelligencePanel from '@/modules/lead-intelligence/components/LeadIntelligencePanel';
 import {
   authAPI,
   branchAPI,
   leadAPI,
   leadIntelligenceAPI,
   transferAPI,
-} from '@/src/services/api';
-import { getEntityLabel, hasPermission } from '@/src/services/access';
+} from '@/services/api';
+import { getEntityLabel, hasPermission } from '@/services/access';
 import {
   getLeadAssignees,
   getLeadPrimaryAssignee,
-} from '@/src/modules/leads/utils/lead-presenters';
+} from '@/modules/leads/utils/lead-presenters';
 
 const LEAD_STATUSES = [
   'new',

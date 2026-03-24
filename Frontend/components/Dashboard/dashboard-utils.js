@@ -1,1 +1,1 @@
-export * from '@/src/modules/dashboard/utils/dashboard-utils';
+export * from '@/modules/dashboard/utils/dashboard-utils';

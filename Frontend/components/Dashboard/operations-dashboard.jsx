@@ -1,3 +1,3 @@
 'use client';
 
-export { default } from '@/src/modules/dashboard/components/OperationsDashboard';
+export { default } from '@/modules/dashboard/components/OperationsDashboard';

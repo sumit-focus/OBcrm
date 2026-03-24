@@ -16,7 +16,7 @@ import { leadAPI } from '@/services/api';
 import {
   getSelectedBranchId,
   WORKSPACE_BRANCH_EVENT,
-} from '@/src/services/workspace';
+} from '@/services/workspace';
 
 export default function PipelinePage() {
   const [loading, setLoading] = useState(true);

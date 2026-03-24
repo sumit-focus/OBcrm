@@ -13,7 +13,7 @@ import { ErrorState, LoadingState } from '@/components/app/shared';
 import LeadForm from '@/components/leads/lead-form';
 import { useAuth } from '@/context/AuthContext';
 import { authAPI, branchAPI, leadAPI } from '@/services/api';
-import { hasPermission } from '@/src/services/access';
+import { hasPermission } from '@/services/access';
 
 export default function LeadCreatePage() {
   const router = useRouter();

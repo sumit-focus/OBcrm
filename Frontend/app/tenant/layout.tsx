@@ -1,4 +1,4 @@
-import TenantAdminLayout from '@/src/apps/tenant/layout/TenantAdminLayout';
+import TenantAdminLayout from '@/apps/tenant/layout/TenantAdminLayout';
 
 export default function TenantLayout({
   children,

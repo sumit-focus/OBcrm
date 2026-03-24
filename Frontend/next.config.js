@@ -31,17 +31,37 @@ const normalizeBackendApiUrl = (value = '') => {
 
 const backendApiUrl = normalizeBackendApiUrl(
   process.env.NEXT_PUBLIC_API_URL ||
-    process.env.REACT_APP_API_URL ||
-    DEFAULT_DEPLOYED_API_URL
+  process.env.REACT_APP_API_URL ||
+  DEFAULT_DEPLOYED_API_URL
 );
 
 const nextConfig = {
   reactStrictMode: true,
+  // Drastically reduces Docker image size by tracing and copying only necessary files
+  output: 'standalone',
+  // Strips console.log in production but keeps errors/warnings for your Error Boundary
+  compiler: {
+    removeConsole: process.env.NODE_ENV === 'production' ? {
+      exclude: ['error', 'warn'],
+    } : false,
+  },
+  // Optimizes barrel files to ensure tree-shaking is incredibly efficient
+  experimental: {
+    optimizePackageImports: ['lucide-react'],
+  },
   env: {
     NEXT_PUBLIC_API_URL: backendApiUrl,
     REACT_APP_API_URL: backendApiUrl,
     NEXT_PUBLIC_APP_NAME:
       process.env.NEXT_PUBLIC_APP_NAME || 'Trust Education CRM',
+  },
+  images: {
+    remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: '**', // Allows all HTTPS domains. For strict production security, replace '**' with your specific image host (e.g., 's3.amazonaws.com').
+      },
+    ],
   },
   async rewrites() {
     if (!backendApiUrl) {

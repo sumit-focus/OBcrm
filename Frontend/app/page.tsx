@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import StaffLayout from '@/StaffLayout';
 import SectionHeader from '@/SectionHeader';
-import DataTable from '@/DataTable';
+import DataTable, { Column } from '@/DataTable';
 import StatusBadge from '@/StatusBadge';
 import api from '@/lib/api';
 
@@ -12,7 +12,7 @@ export default function TasksPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const columns = [
+  const columns: Column<any>[] = [
     { header: 'Task', accessor: 'title' as const },
     { header: 'Priority', accessor: (row: any) => <span className={`text-xs font-semibold ${row.priority === 'High' ? 'text-rose-600' : 'text-amber-600'}`}>{row.priority}</span> },
     { header: 'Status', accessor: (row: any) => <StatusBadge status={row.status} type={row.status === 'Pending' ? 'warning' : 'info'} /> },

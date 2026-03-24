@@ -141,8 +141,8 @@ const normalizeObjectIdArray = (value) =>
 const hasFullLeadAccess = (user) =>
   Boolean(
     user?.effectiveAccess?.isHeadOffice ||
-      hasPermission(user, 'leads', 'manage') ||
-      hasPermission(user, 'leads', 'assign')
+    hasPermission(user, 'leads', 'manage') ||
+    hasPermission(user, 'leads', 'assign')
   );
 
 const shouldAutoAssignToSelf = (user) =>
@@ -259,9 +259,9 @@ const sanitizeLeadPayload = (rawPayload = {}) => {
   const interestedCountry =
     normalizeString(
       rawPayload.interestedCountry ||
-        rawPayload.countryInterest ||
-        rawPayload.country ||
-        preferredCountries?.[0]
+      rawPayload.countryInterest ||
+      rawPayload.country ||
+      preferredCountries?.[0]
     ) || undefined;
 
   const tags = Array.isArray(rawPayload.tags)
@@ -279,9 +279,9 @@ const sanitizeLeadPayload = (rawPayload = {}) => {
   const primaryAssigneeId =
     normalizeString(
       rawPayload.primaryAssigneeId ||
-        rawPayload.assignedCounsellor ||
-        rawPayload.assignedTo ||
-        rawPayload.assignee
+      rawPayload.assignedCounsellor ||
+      rawPayload.assignedTo ||
+      rawPayload.assignee
     ) || undefined;
   const assigneeIds = normalizeObjectIdArray(
     rawPayload.assigneeIds || rawPayload.assignees || primaryAssigneeId || []
@@ -411,26 +411,26 @@ const getStageNumber = (status, workflowStages = []) => {
   }
 
   switch (status) {
-  case 'new':
-    return 1;
-  case 'contacted':
-  case 'qualified':
-    return 2;
-  case 'counselling_scheduled':
-  case 'counselling_done':
-    return 3;
-  case 'application_started':
-  case 'documents_pending':
-  case 'application_submitted':
-  case 'offer_received':
-    return 4;
-  case 'visa_applied':
-    return 5;
-  case 'enrolled':
-  case 'lost':
-    return 6;
-  default:
-    return 1;
+    case 'new':
+      return 1;
+    case 'contacted':
+    case 'qualified':
+      return 2;
+    case 'counselling_scheduled':
+    case 'counselling_done':
+      return 3;
+    case 'application_started':
+    case 'documents_pending':
+    case 'application_submitted':
+    case 'offer_received':
+      return 4;
+    case 'visa_applied':
+      return 5;
+    case 'enrolled':
+    case 'lost':
+      return 6;
+    default:
+      return 1;
   }
 };
 
@@ -479,7 +479,7 @@ const canWriteLead = (user, lead) => {
   if (
     leadAssigneeIds.includes(String(user?._id || '')) ||
     String(lead.primaryAssigneeId || lead.assignedCounsellor || lead.assignedTo || '') ===
-      String(user?._id || '')
+    String(user?._id || '')
   ) {
     return true;
   }
@@ -728,7 +728,12 @@ exports.getLeads = asyncHandler(async (req, res) => {
   const filterParts = [await getScopedLeadFilter(req)];
 
   if (status) {
-    filterParts.push({ status });
+    if (Array.isArray(status) || status.includes(',')) {
+      const statusArray = Array.isArray(status) ? status : status.split(',');
+      filterParts.push({ status: { $in: statusArray } });
+    } else {
+      filterParts.push({ status });
+    }
   }
   if (source) {
     filterParts.push({ source });

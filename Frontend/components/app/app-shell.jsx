@@ -22,13 +22,13 @@ import { useAuth } from '@/context/AuthContext';
 import { useBranding } from '@/context/BrandingContext';
 import { cn } from '@/lib/utils';
 import { formatRoleLabel, getInitials } from './shared';
-import { getDefaultWorkspacePath, isPlatformUser } from '@/src/apps/shared/routing';
-import { hasPermission, normalizeRoleKey } from '@/src/services/access';
-import { branchAPI, notificationAPI } from '@/src/services/api';
+import { getDefaultWorkspacePath, isPlatformUser } from '@/apps/shared/routing';
+import { hasPermission, normalizeRoleKey } from '@/services/access';
+import { branchAPI, notificationAPI } from '@/services/api';
 import {
   getSelectedBranchId,
   setSelectedBranchId as persistSelectedBranchId,
-} from '@/src/services/workspace';
+} from '@/services/workspace';
 
 const NAV_ITEMS = [
   {

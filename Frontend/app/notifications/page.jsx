@@ -10,8 +10,8 @@ import {
   StatusPill,
   formatDateTime,
 } from '@/components/app/shared';
-import { notificationAPI } from '@/src/services/api';
-import { useDashboardStore } from '@/src/stores/AppDataStore';
+import { notificationAPI } from '@/services/api';
+import { useDashboardStore } from '@/stores/AppDataStore';
 
 export default function NotificationsPage() {
   const [actionError, setActionError] = useState('');

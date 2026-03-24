@@ -10,11 +10,11 @@ import {
   StatusPill,
   formatCurrency,
 } from '@/components/app/shared';
-import { useDashboardStore } from '@/src/stores/AppDataStore';
+import { useDashboardStore } from '@/stores/AppDataStore';
 import {
   getSelectedBranchId,
   WORKSPACE_BRANCH_EVENT,
-} from '@/src/services/workspace';
+} from '@/services/workspace';
 
 export default function ReportsPage() {
   const [actionError, setActionError] = useState('');

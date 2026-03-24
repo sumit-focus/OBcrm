@@ -1,4 +1,4 @@
-import LeadsPage from '@/src/modules/leads/pages/LeadsPage';
+import LeadsPage from '@/modules/leads/pages/LeadsPage';
 
 export default function LeadsRoute() {
   return <LeadsPage />;

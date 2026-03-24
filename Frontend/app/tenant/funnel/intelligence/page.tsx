@@ -1,6 +1,6 @@
 'use client';
 
-import LeadIntelligenceWorkspacePage from '@/src/modules/lead-intelligence/pages/LeadIntelligenceWorkspacePage';
+import LeadIntelligenceWorkspacePage from '@/modules/lead-intelligence/pages/LeadIntelligenceWorkspacePage';
 
 export default function TenantFunnelIntelligenceRoute() {
   return <LeadIntelligenceWorkspacePage />;

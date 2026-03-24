@@ -8,8 +8,8 @@ import {
   LoadingState,
   StatusPill,
 } from '@/components/app/shared';
-import { authAPI, branchAPI, leadAPI, transferAPI } from '@/src/services/api';
-import { hasPermission } from '@/src/services/access';
+import { authAPI, branchAPI, leadAPI, transferAPI } from '@/services/api';
+import { hasPermission } from '@/services/access';
 import { useAuth } from '@/context/AuthContext';
 
 const inputClassName =

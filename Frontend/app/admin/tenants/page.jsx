@@ -10,8 +10,8 @@ import {
   StatusPill,
 } from '@/components/app/shared';
 import { useAuth } from '@/context/AuthContext';
-import { superAdminAPI } from '@/src/services/api';
-import { useTenantStore } from '@/src/stores/AppDataStore';
+import { superAdminAPI } from '@/services/api';
+import { useTenantStore } from '@/stores/AppDataStore';
 
 const inputClassName =
   'w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-teal-500 focus:bg-white';

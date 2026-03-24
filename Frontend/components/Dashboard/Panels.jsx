@@ -43,8 +43,8 @@ export default function Panels() {
       setNotifications([]);
       setError(
         requestError?.response?.data?.message ||
-          requestError?.message ||
-          'Failed to load dashboard panels.'
+        requestError?.message ||
+        'Failed to load dashboard panels.'
       );
     } finally {
       setLoading(false);

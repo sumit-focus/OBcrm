@@ -91,8 +91,8 @@ export default function KPICards() {
       setKpiData([]);
       setError(
         error?.response?.data?.message ||
-          error?.message ||
-          'Failed to load dashboard metrics.'
+        error?.message ||
+        'Failed to load dashboard metrics.'
       );
     } finally {
       setLoading(false);

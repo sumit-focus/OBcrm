@@ -1,4 +1,4 @@
-import PlatformAdminLayout from '@/src/apps/platform/layout/PlatformAdminLayout';
+import PlatformAdminLayout from '@/apps/platform/layout/PlatformAdminLayout';
 
 export default function PlatformLayout({
   children,
