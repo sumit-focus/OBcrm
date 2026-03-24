@@ -8,8 +8,8 @@ import {
   LoadingState,
   MetricCard,
 } from '@/components/app/shared';
-import { platformAPI, branchAPI } from '@/src/services/api';
-import { useBranding } from '@/context/BrandingContext';
+import api from '@/services/api';
+import { useTheme } from '@/context/ThemeContext';
 
 const inputClassName =
   'w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-teal-500 focus:bg-white';
@@ -42,7 +42,7 @@ const defaultBranchForm = {
 };
 
 export default function BrandingPage() {
-  const { refreshBranding } = useBranding();
+  const { setTheme } = useTheme();
   const [loading, setLoading] = useState(true);
   const [savingTenant, setSavingTenant] = useState(false);
   const [savingBranch, setSavingBranch] = useState(false);
@@ -59,8 +59,8 @@ export default function BrandingPage() {
 
     try {
       const [brandingResponse, branchesResponse] = await Promise.all([
-        platformAPI.getBranding(branchId ? { branchId } : {}),
-        branchAPI.getBranches(),
+        api.get('/branding', { params: branchId ? { branchId } : {} }),
+        api.get('/branches'),
       ]);
 
       const brandingData = brandingResponse.data?.data || {};
@@ -85,8 +85,8 @@ export default function BrandingPage() {
     } catch (requestError) {
       setError(
         requestError?.response?.data?.message ||
-          requestError?.message ||
-          'Failed to load branding workspace.'
+        requestError?.message ||
+        'Failed to load branding workspace.'
       );
     } finally {
       setLoading(false);
@@ -131,17 +131,22 @@ export default function BrandingPage() {
     setError('');
 
     try {
-      await platformAPI.updateBranding({
-        scope: 'tenant',
-        ...tenantForm,
-      });
-      await refreshBranding('');
+      await api.put('/branding/tenant', tenantForm);
+
+      // Update the global theme immediately so the UI reflects the changes
+      setTheme((prev) => ({
+        ...prev,
+        companyName: tenantForm.companyName || prev.companyName,
+        logoUrl: tenantForm.logo || prev.logoUrl,
+        primaryColor: tenantForm.primaryColor || prev.primaryColor,
+      }));
+
       await loadPage(selectedBranchId);
     } catch (requestError) {
       setError(
         requestError?.response?.data?.message ||
-          requestError?.message ||
-          'Failed to save tenant branding.'
+        requestError?.message ||
+        'Failed to save tenant branding.'
       );
     } finally {
       setSavingTenant(false);
@@ -158,18 +163,13 @@ export default function BrandingPage() {
     setError('');
 
     try {
-      await platformAPI.updateBranding({
-        scope: 'branch',
-        branchId: selectedBranchId,
-        ...branchForm,
-      });
-      await refreshBranding(selectedBranchId);
+      await api.put('/branding/branch', { branchId: selectedBranchId, ...branchForm });
       await loadPage(selectedBranchId);
     } catch (requestError) {
       setError(
         requestError?.response?.data?.message ||
-          requestError?.message ||
-          'Failed to save branch branding.'
+        requestError?.message ||
+        'Failed to save branch branding.'
       );
     } finally {
       setSavingBranch(false);
