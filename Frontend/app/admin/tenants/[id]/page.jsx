@@ -14,8 +14,8 @@ import {
   formatDateTime,
 } from '@/components/app/shared';
 import { useAuth } from '@/context/AuthContext';
-import { superAdminAPI } from '@/src/services/api';
-import { useTenantStore } from '@/src/stores/AppDataStore';
+import { superAdminAPI } from '@/services/api';
+import { useTenantStore } from '@/context/AppDataStore';
 
 const TABS = [
   ['overview', 'Overview'],

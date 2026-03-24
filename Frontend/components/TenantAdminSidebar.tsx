@@ -4,7 +4,7 @@
 import React, { useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useTheme } from '@/ThemeContext';
+import { useTheme } from '@/context/ThemeContext';
 import { LayoutDashboard, PhoneCall, Users, GraduationCap, ClipboardList, CreditCard, Building, Settings, PieChart } from 'lucide-react';
 
 const navItems = [
