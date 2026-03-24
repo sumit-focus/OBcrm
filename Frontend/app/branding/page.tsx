@@ -40,7 +40,7 @@ const defaultBranchForm = {
 };
 
 export default function BrandingPage() {
-    const { setTheme } = useTheme();
+    const { theme, setTheme } = useTheme();
     const [loading, setLoading] = useState(true);
     const [savingTenant, setSavingTenant] = useState(false);
     const [savingBranch, setSavingBranch] = useState(false);
@@ -131,12 +131,12 @@ export default function BrandingPage() {
         try {
             await api.put('/branding/tenant', tenantForm);
 
-            setTheme((prev) => ({
-                ...prev,
-                companyName: tenantForm.companyName || prev.companyName,
-                logoUrl: tenantForm.logo || prev.logoUrl,
-                primaryColor: tenantForm.primaryColor || prev.primaryColor,
-            }));
+            setTheme({
+                ...theme,
+                companyName: tenantForm.companyName || theme.companyName,
+                logoUrl: tenantForm.logo || theme.logoUrl,
+                primaryColor: tenantForm.primaryColor || theme.primaryColor,
+            });
 
             await loadPage(selectedBranchId);
         } catch (requestError: any) {

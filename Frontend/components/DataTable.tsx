@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useMemo } from 'react';
-import { usePagination } from '@/usePagination';
+import { usePagination } from '@/hooks/usePagination';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 export interface Column<T> {

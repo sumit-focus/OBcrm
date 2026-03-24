@@ -1,6 +1,7 @@
 'use client';
 
-import React, { createContext, useContext, ReactNode } from 'react';
+import React, { ReactNode } from 'react';
+import { useTheme } from '@/context/ThemeContext';
 
 interface BrandingContextType {
     brandName: string;
@@ -8,17 +9,16 @@ interface BrandingContextType {
     primaryColor?: string;
 }
 
-const BrandingContext = createContext<BrandingContextType>({
-    brandName: 'Trust Education',
-    primaryColor: '#4f46e5'
-});
-
+// Note: BrandingProvider is deprecated. State is now managed centrally by ThemeProvider.
 export function BrandingProvider({ children }: { children: ReactNode }) {
-    return (
-        <BrandingContext.Provider value={{ brandName: 'Trust Education', primaryColor: '#4f46e5' }}>
-            {children}
-        </BrandingContext.Provider>
-    );
+    return <>{children}</>;
 }
 
-export const useBranding = () => useContext(BrandingContext);
+export const useBranding = (): BrandingContextType => {
+    const { theme } = useTheme();
+    return {
+        brandName: theme.companyName,
+        logoUrl: theme.logoUrl,
+        primaryColor: theme.primaryColor,
+    };
+};
