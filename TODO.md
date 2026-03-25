@@ -1,21 +1,18 @@
-# Frontend Build Error Fix - STRICT DEBUG MODE
+# PHASE 1 — ENTERPRISE ARCHITECTURE HARDENING
 
-## Goal: Reduce 102 errors → 0 (syntax first)
+## Status: 🚀 In Progress
 
-### [ ] 1. Fix syntax/JSX in Frontend/app/leads/[id]/page.jsx
+### Steps:
 
-- DetailCard map structure
-- Corrupted classNames ('Asc' → proper)
-- Actions buttons/Links
-- Conditionals & wrappers
+- [ ] 1. Create centralized logging (Backend/utils/logger.js) and tracing (Backend/utils/tracer.js)
+- [ ] 2. Create baseRepository pattern (Backend/services/baseRepository.js)
+- [ ] 3. Create global error handling middleware (Backend/middleware/errorHandler.js)
+- [ ] 4. Update server.js to integrate logger, tracer, errorHandler
+- [ ] 5. Update tenant middleware to add requestId tracing
+- [ ] 6. Refactor lead.controller.js to use LeadService.js fully
+- [ ] 7. Ensure all controllers follow service pattern (spot check visa, student)
+- [ ] 8. Frontend: Verify lazy loading and role layouts
+- [ ] 9. Test all endpoints
+- [ ] 10. Mark PHASE 1 complete
 
-### [ ] 2. User validate build/Problems tab (expect syntax errors drop)
-
-### [ ] 3. Fix Module not found errors (STEP 3)
-
-### [ ] 4. Remove duplicates (STEP 4)
-
-### [ ] 5. Final build success
-
-Current errors: 102
-Updated: After each major step
+Next phases pending PHASE 1 completion.

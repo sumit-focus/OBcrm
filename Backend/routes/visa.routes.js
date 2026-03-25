@@ -54,4 +54,11 @@ router.post('/:id/biometrics/complete', ctrl.completeBiometrics);
 // ─── Risk Assessment ──────────────────────────────────────────────────────────
 router.post('/:id/risk-assessment', ctrl.runRiskAssessment);
 
+// ─── Email AI Tracking ────────────────────────────────────────────────────────
+router.post('/:id/sync-emails', ctrl.syncVisaEmails);
+router.post('/:id/process-email-signals', ctrl.processVisaEmailSignals);
+router.post('/:id/link-email', ctrl.linkEmailToVisaCase);
+router.get('/:id/timeline', ctrl.getVisaTimeline);
+router.post('/:id/manual-override', ctrl.manualStatusOverride);
+
 module.exports = router;

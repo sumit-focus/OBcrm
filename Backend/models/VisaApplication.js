@@ -297,7 +297,12 @@ const visaApplicationSchema = new mongoose.Schema(
         'rejected',
         'appeal_in_progress',
         'pre_departure_ready',
-        'completed',
+        'decision_pending',
+        'medical_pending',
+        'interview_scheduled',
+        'reapply_recommended',
+        'appeal_submitted',
+        'closed',
       ],
       default: 'not_started',
       index: true,
@@ -308,6 +313,19 @@ const visaApplicationSchema = new mongoose.Schema(
       default: 'active',
       index: true,
     },
+
+    // AI/Email Tracking
+    sourceOfUpdate: {
+      type: String,
+      enum: ['manual', 'email_ai', 'system_rule', 'admin_override'],
+      default: 'manual'
+    },
+    aiConfidenceScore: { type: Number, min: 0, max: 1 },
+    aiSummary: { type: String },
+    lastEmailSyncAt: { type: Date },
+    lastTrackedEmailId: { type: String },
+    embassyCountry: { type: String },
+    additionalDocsDueDate: { type: Date },
 
     // Assignment
     counsellor: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

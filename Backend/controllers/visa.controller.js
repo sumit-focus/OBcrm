@@ -1,38 +1,9 @@
 const VisaApplication = require('../models/VisaApplication');
 const VisaRule = require('../models/VisaRule');
-const Activity = require('../models/Activity');
+const visaService = require('../services/VisaApplicationService');
 const { sendSuccess, sendError } = require('../utils/responseHandler');
-const { generateVisaWorkflow } = require('../utils/visaWorkflowGenerator');
-const { assessVisaRisk } = require('../utils/visaRiskAssessment');
 
 const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
-
-const logActivity = async (companyId, entityId, action, description, userId, meta = {}) => {
-  try {
-    await Activity.create({
-      companyId,
-      module: 'visa',
-      entityType: 'visa_application',
-      entityId,
-      action,
-      description,
-      performedBy: userId,
-      metadata: meta,
-    });
-  } catch (e) {
-    console.error('Activity log error:', e.message);
-  }
-};
-
-const addTimeline = (visa, action, description, userId, meta = {}) => {
-  visa.timeline.push({
-    stage: visa.currentStage,
-    action,
-    description,
-    performedBy: userId,
-    metadata: meta,
-  });
-};
 
 // ─── Visa Rules ───────────────────────────────────────────────────────────────
 
@@ -85,71 +56,13 @@ exports.getVisaRuleByCountry = asyncHandler(async (req, res) => {
 // ─── Visa Applications ────────────────────────────────────────────────────────
 
 exports.getVisaApplications = asyncHandler(async (req, res) => {
-  const companyId = req.companyId;
-  const {
-    page = 1,
-    limit = 20,
-    currentStage,
-    destinationCountryCode,
-    status,
-    counsellor,
-    search,
-  } = req.query;
-
-  const filter = { companyId };
-  if (currentStage) filter.currentStage = currentStage;
-  if (destinationCountryCode) filter.destinationCountryCode = destinationCountryCode.toUpperCase();
-  if (status) filter.status = status;
-  if (counsellor) filter.counsellor = counsellor;
-  if (search) {
-    filter.$or = [
-      { destinationCountry: { $regex: search, $options: 'i' } },
-      { visaId: { $regex: search, $options: 'i' } },
-      { 'applicantSnapshot.firstName': { $regex: search, $options: 'i' } },
-      { universityName: { $regex: search, $options: 'i' } },
-    ];
-  }
-
-  const skip = (parseInt(page) - 1) * parseInt(limit);
-  const [applications, total] = await Promise.all([
-    VisaApplication.find(filter)
-      .select('-generatedChecklist -timeline -notes')
-      .populate('counsellor', 'name email')
-      .populate('lead', 'firstName lastName email phone')
-      .populate('student', 'name email')
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(parseInt(limit))
-      .lean(),
-    VisaApplication.countDocuments(filter),
-  ]);
-
-  sendSuccess(res, 200, 'Visa applications fetched', {
-    applications,
-    pagination: {
-      total,
-      page: parseInt(page),
-      limit: parseInt(limit),
-      pages: Math.ceil(total / parseInt(limit)),
-    },
-  });
+  const result = await visaService.getApplications(req.companyId, req.query);
+  sendSuccess(res, 200, 'Visa applications fetched', result);
 });
 
 exports.createVisaApplication = asyncHandler(async (req, res) => {
   const data = { ...req.body, companyId: req.companyId };
-  if (!data.counsellor) data.counsellor = req.user?._id;
-
-  const visa = await VisaApplication.create(data);
-  addTimeline(visa, 'created', 'Visa application created', req.user?._id);
-  await visa.save();
-  await logActivity(
-    req.companyId,
-    visa._id,
-    'created',
-    `Visa application ${visa.visaId} created`,
-    req.user?._id
-  );
-
+  const visa = await visaService.createApplication(data, req.user?._id);
   sendSuccess(res, 201, 'Visa application created', { visa });
 });
 
@@ -165,13 +78,29 @@ exports.getVisaApplicationById = asyncHandler(async (req, res) => {
 });
 
 exports.updateVisaApplication = asyncHandler(async (req, res) => {
-  const visa = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId });
-  if (!visa) return sendError(res, 404, 'Visa application not found');
+  // Prevent mass assignment by picking allowed fields
+  const allowedFields = [
+    'destinationCountry',
+    'destinationCountryCode',
+    'visaType',
+    'currentStage',
+    'status',
+    'counsellor',
+    'universityName',
+    'courseName',
+    'studyLevel',
+    'intakeDate',
+    'courseStartDate',
+    'courseDuration',
+    'applicantSnapshot'
+  ];
+  
+  const updateData = {};
+  allowedFields.forEach(field => {
+    if (req.body[field] !== undefined) updateData[field] = req.body[field];
+  });
 
-  Object.assign(visa, req.body);
-  addTimeline(visa, 'updated', 'Visa application updated', req.user?._id);
-  await visa.save();
-
+  const visa = await visaService.updateApplication(req.params.id, req.companyId, updateData, req.user?._id);
   sendSuccess(res, 200, 'Visa application updated', { visa });
 });
 
@@ -187,32 +116,7 @@ exports.deleteVisaApplication = asyncHandler(async (req, res) => {
 // ─── Workflow Actions ─────────────────────────────────────────────────────────
 
 exports.generateWorkflow = asyncHandler(async (req, res) => {
-  const visa = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId });
-  if (!visa) return sendError(res, 404, 'Visa application not found');
-
-  const countryCode = visa.destinationCountryCode?.toUpperCase();
-  const rule = await VisaRule.findOne({ countryCode, isActive: true });
-  if (!rule) return sendError(res, 404, `No visa rule found for country ${countryCode}`);
-
-  const workflowData = generateVisaWorkflow(visa, rule);
-  Object.assign(visa, workflowData);
-
-  addTimeline(
-    visa,
-    'workflow_generated',
-    `Workflow generated for ${visa.destinationCountry}`,
-    req.user?._id,
-    { countryCode }
-  );
-  await visa.save();
-  await logActivity(
-    req.companyId,
-    visa._id,
-    'workflow_generated',
-    'Workflow generated',
-    req.user?._id
-  );
-
+  const visa = await visaService.generateWorkflow(req.params.id, req.companyId, req.user?._id);
   sendSuccess(res, 200, 'Workflow generated', { visa });
 });
 
@@ -225,12 +129,12 @@ exports.updateStage = asyncHandler(async (req, res) => {
   visa.currentStage = stage;
   if (notes) visa.notes.push({ content: notes, createdBy: req.user?._id });
 
-  addTimeline(visa, 'stage_updated', `Stage changed from ${prevStage} to ${stage}`, req.user?._id, {
+  visaService.addTimeline(visa, 'stage_updated', `Stage changed from ${prevStage} to ${stage}`, req.user?._id, {
     from: prevStage,
     to: stage,
   });
   await visa.save();
-  await logActivity(
+  await visaService.logActivity(
     req.companyId,
     visa._id,
     'stage_updated',
@@ -246,38 +150,14 @@ exports.submitApplication = asyncHandler(async (req, res) => {
   if (!visa) return sendError(res, 404, 'Visa application not found');
 
   visa.currentStage = 'submitted';
-  addTimeline(visa, 'submitted', 'Visa application submitted to embassy', req.user?._id);
+  visaService.addTimeline(visa, 'submitted', 'Visa application submitted to embassy', req.user?._id);
   await visa.save();
 
   sendSuccess(res, 200, 'Application submitted', { visa });
 });
 
-exports.requestAdditionalDocs = asyncHandler(async (req, res) => {
-  const { items, deadline, notes } = req.body;
-  const visa = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId });
-  if (!visa) return sendError(res, 404, 'Visa application not found');
-
-  visa.currentStage = 'additional_docs_requested';
-  visa.additionalDocsRequest = {
-    requestedAt: new Date(),
-    deadline: deadline ? new Date(deadline) : null,
-    items,
-    notes,
-  };
-  addTimeline(
-    visa,
-    'additional_docs_requested',
-    'Embassy requested additional documents',
-    req.user?._id,
-    { items }
-  );
-  await visa.save();
-
-  sendSuccess(res, 200, 'Additional docs request recorded', { visa });
-});
-
 exports.approveVisa = asyncHandler(async (req, res) => {
-  const { validFrom, validTo, notes } = req.body;
+  const { validFrom, validTo } = req.body;
   const visa = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId });
   if (!visa) return sendError(res, 404, 'Visa application not found');
 
@@ -292,9 +172,9 @@ exports.approveVisa = asyncHandler(async (req, res) => {
     recordedAt: new Date(),
   };
 
-  addTimeline(visa, 'approved', 'Visa approved! 🎉', req.user?._id, { validFrom, validTo });
+  visaService.addTimeline(visa, 'approved', 'Visa approved! 🎉', req.user?._id, { validFrom, validTo });
   await visa.save();
-  await logActivity(
+  await visaService.logActivity(
     req.companyId,
     visa._id,
     'approved',
@@ -321,9 +201,9 @@ exports.rejectVisa = asyncHandler(async (req, res) => {
     recordedAt: new Date(),
   };
 
-  addTimeline(visa, 'rejected', `Visa rejected: ${rejectionReason}`, req.user?._id);
+  visaService.addTimeline(visa, 'rejected', `Visa rejected: ${rejectionReason}`, req.user?._id);
   await visa.save();
-  await logActivity(
+  await visaService.logActivity(
     req.companyId,
     visa._id,
     'rejected',
@@ -334,29 +214,35 @@ exports.rejectVisa = asyncHandler(async (req, res) => {
   sendSuccess(res, 200, 'Visa rejection recorded', { visa });
 });
 
-exports.appealVisa = asyncHandler(async (req, res) => {
-  const { appealNotes } = req.body;
+exports.requestAdditionalDocs = asyncHandler(async (req, res) => {
+  const { reason, documentsRequired } = req.body;
   const visa = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId });
   if (!visa) return sendError(res, 404, 'Visa application not found');
 
-  visa.currentStage = 'appeal_in_progress';
-  visa.decision.appealNotes = appealNotes;
-  addTimeline(visa, 'appeal_in_progress', 'Appeal filed', req.user?._id);
+  const prevStage = visa.currentStage;
+  visa.currentStage = 'additional_docs_requested';
+  
+  if (reason) {
+    visa.notes.push({ content: `Additional documents requested: ${reason}`, createdBy: req.user?._id });
+  }
+
+  visaService.addTimeline(visa, 'additional_docs_requested', reason || 'Additional documents requested', req.user?._id, {
+    from: prevStage,
+    to: 'additional_docs_requested',
+    documentsRequired: documentsRequired || [],
+  });
+  
   await visa.save();
+  
+  await visaService.logActivity(
+    req.companyId,
+    visa._id,
+    'additional_docs_requested',
+    `Additional documents requested for visa ${visa.visaId || visa._id}`,
+    req.user?._id
+  );
 
-  sendSuccess(res, 200, 'Appeal recorded', { visa });
-});
-
-exports.completePredeparture = asyncHandler(async (req, res) => {
-  const visa = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId });
-  if (!visa) return sendError(res, 404, 'Visa application not found');
-
-  visa.currentStage = 'completed';
-  visa.preDeparture.completedAt = new Date();
-  addTimeline(visa, 'completed', 'Pre-departure steps completed', req.user?._id);
-  await visa.save();
-
-  sendSuccess(res, 200, 'Pre-departure complete', { visa });
+  sendSuccess(res, 200, 'Additional documents requested successfully', { visa });
 });
 
 // ─── Checklist ────────────────────────────────────────────────────────────────
@@ -373,22 +259,6 @@ exports.getChecklist = asyncHandler(async (req, res) => {
   });
 });
 
-exports.addChecklistItem = asyncHandler(async (req, res) => {
-  const visa = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId });
-  if (!visa) return sendError(res, 404, 'Visa application not found');
-
-  visa.generatedChecklist.push({ ...req.body, status: 'pending' });
-  addTimeline(
-    visa,
-    'checklist_item_added',
-    `Checklist item added: ${req.body.documentName}`,
-    req.user?._id
-  );
-  await visa.save();
-
-  sendSuccess(res, 201, 'Checklist item added', { checklist: visa.generatedChecklist });
-});
-
 exports.updateChecklistItem = asyncHandler(async (req, res) => {
   const visa = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId });
   if (!visa) return sendError(res, 404, 'Visa application not found');
@@ -396,51 +266,15 @@ exports.updateChecklistItem = asyncHandler(async (req, res) => {
   const item = visa.generatedChecklist.id(req.params.itemId);
   if (!item) return sendError(res, 404, 'Checklist item not found');
 
-  Object.assign(item, req.body);
+  const allowedChecklistFields = ['status', 'comments', 'documentOwner', 'expiryDate'];
+  allowedChecklistFields.forEach(field => {
+    if (req.body[field] !== undefined) item[field] = req.body[field];
+  });
+
   item.isMissing = item.status === 'pending';
   await visa.save();
 
   sendSuccess(res, 200, 'Checklist item updated', { item });
-});
-
-exports.verifyChecklistItem = asyncHandler(async (req, res) => {
-  const visa = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId });
-  if (!visa) return sendError(res, 404, 'Visa application not found');
-
-  const item = visa.generatedChecklist.id(req.params.itemId);
-  if (!item) return sendError(res, 404, 'Checklist item not found');
-
-  item.status = 'verified';
-  item.verifiedAt = new Date();
-  item.verifiedBy = req.user?._id;
-  item.isMissing = false;
-  addTimeline(visa, 'document_verified', `Document verified: ${item.documentName}`, req.user?._id);
-  await visa.save();
-
-  sendSuccess(res, 200, 'Document verified', { item });
-});
-
-exports.rejectChecklistItem = asyncHandler(async (req, res) => {
-  const { rejectionReason } = req.body;
-  const visa = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId });
-  if (!visa) return sendError(res, 404, 'Visa application not found');
-
-  const item = visa.generatedChecklist.id(req.params.itemId);
-  if (!item) return sendError(res, 404, 'Checklist item not found');
-
-  item.status = 'rejected';
-  item.rejectedAt = new Date();
-  item.rejectionReason = rejectionReason;
-  item.isMissing = true;
-  addTimeline(
-    visa,
-    'document_rejected',
-    `Document rejected: ${item.documentName} — ${rejectionReason}`,
-    req.user?._id
-  );
-  await visa.save();
-
-  sendSuccess(res, 200, 'Document rejected', { item });
 });
 
 // ─── Financial Assessment ─────────────────────────────────────────────────────
@@ -460,10 +294,29 @@ exports.saveFinancialAssessment = asyncHandler(async (req, res) => {
   const visa = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId });
   if (!visa) return sendError(res, 404, 'Visa application not found');
 
-  Object.assign(visa.financialAssessment, req.body);
+  // WHITELIST for financial assessment to avoid escalation
+  const allowedFAFields = [
+    'requiredAmount',
+    'currency',
+    'availableFunds',
+    'tuitionDepositPaid',
+    'tuitionDepositAmount',
+    'sponsorDetails',
+    'sourceOfFunds',
+    'bankStatements',
+    'gicAmount',
+    'blockedAccountAmount',
+    'oshcStatus',
+    'ihsAmount'
+  ];
+
+  allowedFAFields.forEach(field => {
+    if (req.body[field] !== undefined) visa.financialAssessment[field] = req.body[field];
+  });
+
   visa.financialAssessment.assessedBy = req.user?._id;
   visa.financialAssessment.assessedAt = new Date();
-  addTimeline(visa, 'financial_assessment_updated', 'Financial assessment updated', req.user?._id);
+  visaService.addTimeline(visa, 'financial_assessment_updated', 'Financial assessment updated', req.user?._id);
   await visa.save();
 
   sendSuccess(res, 200, 'Financial assessment saved', {
@@ -472,174 +325,89 @@ exports.saveFinancialAssessment = asyncHandler(async (req, res) => {
 });
 
 exports.recalculateFinancial = asyncHandler(async (req, res) => {
-  const visa = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId });
-  if (!visa) return sendError(res, 404, 'Visa application not found');
-
-  const fa = visa.financialAssessment;
-  const available = fa.availableFunds || 0;
-  const required = fa.requiredAmount || 0;
-  const ratio = required > 0 ? available / required : 1;
-
-  const riskFlags = [];
-  if (ratio < 0.5) riskFlags.push('Available funds < 50% of required');
-  if (!fa.sponsorDetails?.name) riskFlags.push('No sponsor details provided');
-  if (!fa.sourceOfFunds?.length) riskFlags.push('No source of funds documented');
-
-  let recommendation;
-  if (ratio >= 1.5) recommendation = 'strong';
-  else if (ratio >= 1.0) recommendation = 'adequate';
-  else if (ratio >= 0.75) recommendation = 'borderline';
-  else recommendation = 'insufficient';
-
-  fa.riskFlags = riskFlags;
-  fa.recommendationResult = recommendation;
-  fa.affordabilitySummary = `Available ${available} vs Required ${required} ${fa.currency} — ${recommendation.toUpperCase()}`;
-  fa.assessedBy = req.user?._id;
-  fa.assessedAt = new Date();
-
-  await visa.save();
+  const fa = await visaService.recalculateFinancial(req.params.id, req.companyId, req.user?._id);
   sendSuccess(res, 200, 'Financial assessment recalculated', { financialAssessment: fa });
-});
-
-// ─── Interview / Biometrics ───────────────────────────────────────────────────
-
-exports.scheduleInterview = asyncHandler(async (req, res) => {
-  const { scheduledDate, venue, type, appointmentRef } = req.body;
-  const visa = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId });
-  if (!visa) return sendError(res, 404, 'Visa application not found');
-
-  visa.interview.scheduledDate = new Date(scheduledDate);
-  visa.interview.venue = venue;
-  visa.interview.type = type || 'embassy';
-  visa.interview.appointmentRef = appointmentRef;
-  visa.interview.status = 'scheduled';
-  visa.currentStage = 'interview_scheduled';
-
-  addTimeline(
-    visa,
-    'interview_scheduled',
-    `Interview scheduled at ${venue} on ${scheduledDate}`,
-    req.user?._id
-  );
-  await visa.save();
-
-  sendSuccess(res, 200, 'Interview scheduled', { interview: visa.interview });
-});
-
-exports.completeInterview = asyncHandler(async (req, res) => {
-  const { mockInterviewScore, outcomeNotes } = req.body;
-  const visa = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId });
-  if (!visa) return sendError(res, 404, 'Visa application not found');
-
-  visa.interview.status = 'completed';
-  visa.interview.completedAt = new Date();
-  visa.interview.mockInterviewScore = mockInterviewScore;
-  visa.interview.outcomeNotes = outcomeNotes;
-  visa.currentStage = 'interview_done';
-
-  addTimeline(
-    visa,
-    'interview_done',
-    `Interview completed. Score: ${mockInterviewScore}/10`,
-    req.user?._id
-  );
-  await visa.save();
-
-  sendSuccess(res, 200, 'Interview completed', { interview: visa.interview });
-});
-
-exports.scheduleBiometrics = asyncHandler(async (req, res) => {
-  const { scheduledDate, venue, appointmentRef } = req.body;
-  const visa = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId });
-  if (!visa) return sendError(res, 404, 'Visa application not found');
-
-  visa.biometrics.scheduledDate = new Date(scheduledDate);
-  visa.biometrics.venue = venue;
-  visa.biometrics.appointmentRef = appointmentRef;
-  visa.biometrics.status = 'scheduled';
-  visa.currentStage = 'biometrics_scheduled';
-
-  addTimeline(
-    visa,
-    'biometrics_scheduled',
-    `Biometrics scheduled at ${venue} on ${scheduledDate}`,
-    req.user?._id
-  );
-  await visa.save();
-
-  sendSuccess(res, 200, 'Biometrics scheduled', { biometrics: visa.biometrics });
-});
-
-exports.completeBiometrics = asyncHandler(async (req, res) => {
-  const visa = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId });
-  if (!visa) return sendError(res, 404, 'Visa application not found');
-
-  visa.biometrics.status = 'completed';
-  visa.biometrics.completedAt = new Date();
-  visa.currentStage = 'biometrics_done';
-
-  addTimeline(visa, 'biometrics_done', 'Biometrics completed', req.user?._id);
-  await visa.save();
-
-  sendSuccess(res, 200, 'Biometrics completed', { biometrics: visa.biometrics });
 });
 
 // ─── Risk Assessment ──────────────────────────────────────────────────────────
 
 exports.runRiskAssessment = asyncHandler(async (req, res) => {
-  const visa = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId });
-  if (!visa) return sendError(res, 404, 'Visa application not found');
+  const riskAssessment = await visaService.runRiskAssessment(req.params.id, req.companyId, req.body, req.user?._id);
+  sendSuccess(res, 200, 'Risk assessment complete', { riskAssessment });
+});
 
-  const checklistTotal = visa.generatedChecklist.length;
-  const checklistDone = visa.generatedChecklist.filter((i) => i.status === 'verified').length;
-  const docCompletionRate =
-    checklistTotal > 0 ? Math.round((checklistDone / checklistTotal) * 100) : 0;
+// ─── Email AI Tracking (New) ──────────────────────────────────────────────────
 
-  const fa = visa.financialAssessment || {};
-  const financialStrength =
-    fa.requiredAmount > 0
-      ? Math.min(100, Math.round((fa.availableFunds / fa.requiredAmount) * 100))
-      : 50;
+const visaEmailService = require('../services/VisaEmailService');
 
-  const {
-    academicGPA = 2.5,
-    englishTestType = 'none',
-    englishScore = 0,
-    gapYears = 0,
-    refusalCount = 0,
-    hasVisaHistory = false,
-    mockInterviewScore = 5,
-  } = req.body;
+exports.syncVisaEmails = asyncHandler(async (req, res) => {
+  // Placeholder for real email sync (IMAP/Gmail API)
+  // For now, expects email data in body
+  const { emails } = req.body;
+  const results = [];
+  
+  for (const emailData of emails || []) {
+    try {
+      const emailLog = await visaEmailService.linkEmailToVisa(req.params.id, req.companyId, emailData, req.user._id);
+      results.push(emailLog);
+    } catch (error) {
+      results.push({ error: error.message, emailData });
+    }
+  }
+  
+  sendSuccess(res, 200, 'Emails synced', { results });
+});
 
-  const result = assessVisaRisk({
-    academicGPA,
-    englishTestType,
-    englishScore,
-    destinationCountry: visa.destinationCountryCode,
-    financialStrength,
-    gapYears,
-    refusalCount,
-    hasVisaHistory,
-    docCompletionRate,
-    mockInterviewScore: visa.interview?.mockInterviewScore || mockInterviewScore,
-    ruleSnapshot: visa.ruleSnapshot,
-  });
-
-  visa.riskAssessment = {
-    ...result,
-    assessedAt: new Date(),
-    assessedBy: req.user?._id,
-  };
-
-  addTimeline(
-    visa,
-    'risk_assessed',
-    `Risk assessment: ${result.riskCategory} (${result.visaSuccessProbability}%)`,
-    req.user?._id
+exports.processVisaEmailSignals = asyncHandler(async (req, res) => {
+  const { emailId, override } = req.body;
+  const result = await visaEmailService.applyVisaEmailOutcome(
+    req.params.id, 
+    req.companyId, 
+    emailId, 
+    req.user._id, 
+    override || false
   );
-  await visa.save();
+  sendSuccess(res, 200, 'Email signal processed', result);
+});
 
-  sendSuccess(res, 200, 'Risk assessment complete', { riskAssessment: visa.riskAssessment });
+exports.linkEmailToVisaCase = asyncHandler(async (req, res) => {
+  const emailData = req.body;
+  const emailLog = await visaEmailService.linkEmailToVisa(req.params.id, req.companyId, emailData, req.user._id);
+  sendSuccess(res, 201, 'Email linked to visa', { emailLog });
+});
+
+exports.getVisaTimeline = asyncHandler(async (req, res) => {
+  const visa = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId })
+    .populate('timeline.performedBy', 'name email');
+  if (!visa) return sendError(res, 404, 'Visa not found');
+  
+  const emails = await visaEmailService.getEmailsForVisa(req.params.id, req.companyId);
+  
+  sendSuccess(res, 200, 'Visa timeline', {
+    timeline: visa.timeline,
+    emails,
+    currentStage: visa.currentStage,
+    sourceOfUpdate: visa.sourceOfUpdate,
+    aiConfidenceScore: visa.aiConfidenceScore,
+  });
+});
+
+exports.manualStatusOverride = asyncHandler(async (req, res) => {
+  const { stage, reason } = req.body;
+  const visa = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId });
+  if (!visa) return sendError(res, 404, 'Visa not found');
+  
+  const prevStage = visa.currentStage;
+  visa.currentStage = stage;
+  visa.sourceOfUpdate = 'admin_override';
+  if (reason) {
+    visa.notes.push({ content: `Manual override to ${stage}: ${reason}`, createdBy: req.user._id });
+  }
+  
+  visaService.addTimeline(visa, 'manual_override', `Admin override: ${prevStage} → ${stage}`, req.user._id);
+  await visa.save();
+  
+  sendSuccess(res, 200, 'Status overridden', { visa });
 });
 
 // ─── Dashboard Analytics ──────────────────────────────────────────────────────
@@ -651,11 +419,7 @@ exports.getVisaDashboard = asyncHandler(async (req, res) => {
   const [totalApplications, byCountry, byStage, approvedCount, rejectedCount] = await Promise.all([
     VisaApplication.countDocuments({ companyId }),
     VisaApplication.aggregate([
-      {
-        $match: {
-          companyId: companyObjectId,
-        },
-      },
+      { $match: { companyId: companyObjectId } },
       {
         $group: {
           _id: '$destinationCountryCode',

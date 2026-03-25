@@ -4,7 +4,7 @@ import Header from "@/components/Header";
 import RoleGuard from "@/RoleGuard";
 import { ThemeProvider } from "@/context/ThemeContext";
 import DashboardShell from "@/components/Dashboard/DashboardShell";
-const SuperAdminSidebar = () => <div />; // Stub for missing SuperAdminSidebar.tsx
+import SuperAdminSidebar from '@/components/SuperAdminSidebar'; // Proper import - component exists per file structure
 
 interface SuperAdminLayoutProps {
     children: React.ReactNode;

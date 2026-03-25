@@ -34,6 +34,13 @@ process.on('unhandledRejection', (err) => {
 });
 
 const { app, allowedOrigins } = createApp({ nodeEnv: NODE_ENV });
+
+const tracer = require('./utils/tracer');
+const errorHandler = require('./middleware/errorHandler');
+
+app.use(tracer.middleware());
+app.use(errorHandler);
+
 const server = app.listen(PORT, () => {
   console.log(`Server running on port ${PORT} [${NODE_ENV}]`);
   console.log(`Allowed web origins: ${allowedOrigins.join(', ')}`);
