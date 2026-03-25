@@ -7,7 +7,7 @@ const {
   addOfficeVisit,
   updateProfileData
 } = require('../controllers/clientProfile.controller');
-const { protect } = require('../middleware/auth');
+const { protect } = require('../middleware/AuthMiddleware');
 
 router.use(protect);
 

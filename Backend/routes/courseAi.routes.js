@@ -5,7 +5,7 @@ const {
   toggleShortlist,
   getRecommendations
 } = require('../controllers/courseAi.controller');
-const { protect } = require('../middleware/auth');
+const { protect } = require('../middleware/AuthMiddleware');
 
 router.use(protect);
 

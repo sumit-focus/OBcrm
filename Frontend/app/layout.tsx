@@ -3,7 +3,7 @@ import { Inter } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/context/AuthContext';
 import { BrandingProvider } from '@/context/BrandingContext';
-import { AppDataProvider } from '@/src/stores/AppDataStore';
+import { AppDataProvider } from '@/context/AppDataStore';
 import { ConfirmProvider } from '@/components/ConfirmProvider';
 import { Toaster } from '@/components/ui/toaster';
 

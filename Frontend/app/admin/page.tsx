@@ -1,17 +1,37 @@
 'use client';
 
-import SectionHeader from '@/components/SectionHeader';
+import Link from 'next/link';
+import AppShell from '@/components/app/app-shell';
 
-export default function AdminDashboardPage() {
-    return (
-        <div className="animate-in fade-in duration-500 max-w-7xl mx-auto">
-            <SectionHeader
-                title="Admin Dashboard"
-                description="Welcome to the tenant administration console."
-            />
-            <div className="p-8 text-center text-gray-500 border border-dashed border-gray-200 bg-gray-50 rounded-xl mt-6">
-                Dashboard metrics and overview will go here. Please use the sidebar to navigate to Leads &amp; Pipeline.
-            </div>
+export default function AdminPage() {
+  return (
+    <AppShell
+      title="Admin Dashboard"
+      description="Platform administration and tenant management."
+    >
+      <div className="space-y-6">
+        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+          <h1 className="text-2xl font-bold text-slate-900">Admin Console</h1>
+          <p className="mt-2 text-slate-600">
+            Manage tenants, billing, and platform settings.
+          </p>
+          <div className="mt-6 flex gap-4">
+            <Link
+              href="/platform/tenants"
+              className="rounded-xl border border-slate-200 px-6 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+            >
+              Manage Tenants
+            </Link>
+            <Link
+              href="/platform/billing"
+              className="rounded-xl border border-slate-200 px-6 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+            >
+              Billing
+            </Link>
+          </div>
         </div>
-    );
+      </div>
+    </AppShell>
+  );
 }
+

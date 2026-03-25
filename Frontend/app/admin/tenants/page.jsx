@@ -10,8 +10,8 @@ import {
   StatusPill,
 } from '@/components/app/shared';
 import { useAuth } from '@/context/AuthContext';
-import { superAdminAPI } from '@/services/api';
-import { useTenantStore } from '@/stores/AppDataStore';
+import api from '@/services/api';
+import { useTenantStore } from '@/context/AppDataStore';
 
 const inputClassName =
   'w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-teal-500 focus:bg-white';
@@ -49,7 +49,7 @@ export default function SuperAdminTenantsPage() {
   }, [loadTenantsStore]);
 
   useEffect(() => {
-    loadTenants(initialFilters).catch(() => {});
+    loadTenants(initialFilters).catch(() => { });
   }, [initialFilters, loadTenants]);
 
   const error = actionError || storeError;
@@ -86,14 +86,14 @@ export default function SuperAdminTenantsPage() {
     setBusyId(tenantId);
     setActionError('');
     try {
-      const response = await superAdminAPI.impersonateTenant(tenantId);
+      const response = await api.post(`/super-admin/tenants/${tenantId}/impersonate`);
       await login(response.data?.data);
       router.push('/tenant/dashboard');
     } catch (requestError) {
       setActionError(
         requestError?.response?.data?.message ||
-          requestError?.message ||
-          'Failed to impersonate tenant.'
+        requestError?.message ||
+        'Failed to impersonate tenant.'
       );
     } finally {
       setBusyId('');
@@ -104,13 +104,13 @@ export default function SuperAdminTenantsPage() {
     setBusyId(tenantId);
     setActionError('');
     try {
-      await superAdminAPI.updateTenantStatus(tenantId, { status });
+      await api.patch(`/super-admin/tenants/${tenantId}/status`, { status });
       await loadTenants(filters);
     } catch (requestError) {
       setActionError(
         requestError?.response?.data?.message ||
-          requestError?.message ||
-          'Failed to update tenant status.'
+        requestError?.message ||
+        'Failed to update tenant status.'
       );
     } finally {
       setBusyId('');
@@ -125,14 +125,14 @@ export default function SuperAdminTenantsPage() {
     setBulkBusy(true);
     setActionError('');
     try {
-      await Promise.all(selectedIds.map((tenantId) => superAdminAPI.updateTenantStatus(tenantId, { status })));
+      await Promise.all(selectedIds.map((tenantId) => api.patch(`/super-admin/tenants/${tenantId}/status`, { status })));
       setSelectedIds([]);
       await loadTenants(filters);
     } catch (requestError) {
       setActionError(
         requestError?.response?.data?.message ||
-          requestError?.message ||
-          'Failed to apply bulk tenant update.'
+        requestError?.message ||
+        'Failed to apply bulk tenant update.'
       );
     } finally {
       setBulkBusy(false);
@@ -173,11 +173,10 @@ export default function SuperAdminTenantsPage() {
           <button
             type="button"
             onClick={() => setViewMode('grid')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition ${
-              viewMode === 'grid'
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition ${viewMode === 'grid'
                 ? 'bg-slate-900 text-white'
                 : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-            }`}
+              }`}
           >
             <Grid3X3 className="h-4 w-4" />
             Grid
@@ -185,11 +184,10 @@ export default function SuperAdminTenantsPage() {
           <button
             type="button"
             onClick={() => setViewMode('table')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition ${
-              viewMode === 'table'
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition ${viewMode === 'table'
                 ? 'bg-slate-900 text-white'
                 : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-            }`}
+              }`}
           >
             <LayoutList className="h-4 w-4" />
             Table

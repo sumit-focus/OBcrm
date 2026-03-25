@@ -1,21 +1,29 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import StaffLayout from '@/StaffLayout';
-import SectionHeader from '@/SectionHeader';
-import DataTable, { Column } from '@/DataTable';
-import StatusBadge from '@/StatusBadge';
+import StaffLayout from '@/components/layouts/StaffLayout';
+import SectionHeader from '@/components/SectionHeader';
+import DataTable, { Column } from '@/components/DataTable';
+import StatusBadge from '@/components/StatusBadge';
 import api from '@/lib/api';
 
+interface Task {
+  id: string;
+  title: string;
+  priority: string;
+  status: string;
+  dueDate: string;
+}
+
 export default function TasksPage() {
-  const [tasks, setTasks] = useState<any[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const columns: Column<any>[] = [
+  const columns: Column<Task>[] = [
     { header: 'Task', accessor: 'title' as const },
-    { header: 'Priority', accessor: (row: any) => <span className={`text-xs font-semibold ${row.priority === 'High' ? 'text-rose-600' : 'text-amber-600'}`}>{row.priority}</span> },
-    { header: 'Status', accessor: (row: any) => <StatusBadge status={row.status} type={row.status === 'Pending' ? 'warning' : 'info'} /> },
+    { header: 'Priority', accessor: (row: Task) => <span className={`text-xs font-semibold ${row.priority === 'High' ? 'text-rose-600' : 'text-amber-600'}`}>{row.priority}</span> },
+    { header: 'Status', accessor: (row: Task) => <StatusBadge status={row.status} type={row.status === 'Pending' ? 'warning' : 'info'} /> },
     { header: 'Due Date', accessor: 'dueDate' as const },
   ];
 
@@ -25,8 +33,8 @@ export default function TasksPage() {
         setIsLoading(true);
         const response = await api.get('/tasks');
         setTasks(response.data?.data || []);
-      } catch (err: any) {
-        setError(err.response?.data?.message || err.message || 'Failed to fetch tasks');
+      } catch (err: unknown) {
+        setError((err as any)?.response?.data?.message || (err as Error)?.message || 'Failed to fetch tasks');
       } finally {
         setIsLoading(false);
       }

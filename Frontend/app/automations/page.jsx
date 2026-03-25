@@ -10,7 +10,7 @@ import {
   StatusPill,
   formatDateTime,
 } from '@/components/app/shared';
-import { platformAPI } from '@/src/services/api';
+import api from '@/services/api';
 
 const inputClassName =
   'w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-teal-500 focus:bg-white';
@@ -37,14 +37,14 @@ export default function AutomationsPage() {
     setLoading(true);
     setError('');
     try {
-      const response = await platformAPI.getAutomations();
+      const response = await api.get('/platform/automations');
       setRules(response.data?.data?.rules || []);
       setLogs(response.data?.data?.logs || []);
     } catch (requestError) {
       setError(
         requestError?.response?.data?.message ||
-          requestError?.message ||
-          'Failed to load automations.'
+        requestError?.message ||
+        'Failed to load automations.'
       );
     } finally {
       setLoading(false);
@@ -61,7 +61,7 @@ export default function AutomationsPage() {
     setError('');
 
     try {
-      await platformAPI.saveAutomation({
+      await api.post('/platform/automations', {
         ...form,
         conditions: JSON.parse(form.conditionsJson),
         actions: JSON.parse(form.actionsJson),
@@ -71,8 +71,8 @@ export default function AutomationsPage() {
     } catch (requestError) {
       setError(
         requestError?.response?.data?.message ||
-          requestError?.message ||
-          'Failed to save automation rule.'
+        requestError?.message ||
+        'Failed to save automation rule.'
       );
     } finally {
       setSaving(false);

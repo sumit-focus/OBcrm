@@ -9,7 +9,7 @@ import {
   LoadingState,
   StatusPill,
 } from '@/components/app/shared';
-import { platformAPI } from '@/src/services/api';
+import { platformAPI } from '@/services/api';
 
 const inputClassName =
   'w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-teal-500 focus:bg-white';

@@ -11,7 +11,7 @@ import {
   formatDateTime,
 } from '@/components/app/shared';
 import { notificationAPI } from '@/services/api';
-import { useDashboardStore } from '@/stores/AppDataStore';
+import { useDashboardStore } from '@/src/stores/AppDataStore';
 
 export default function NotificationsPage() {
   const [actionError, setActionError] = useState('');
@@ -32,7 +32,7 @@ export default function NotificationsPage() {
         ...(nextFilter !== 'all' && nextFilter !== 'unread' ? { type: nextFilter } : {}),
         limit: 50,
       });
-    } catch (requestError) {
+    } catch (requestError: any) {
       setActionError(
         requestError?.response?.data?.message ||
           requestError?.message ||
@@ -48,11 +48,11 @@ export default function NotificationsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleMarkRead = async (notificationId) => {
+  const handleMarkRead = async (notificationId: string) => {
     try {
       await notificationAPI.markRead(notificationId);
       await loadNotifications();
-    } catch (requestError) {
+    } catch (requestError: any) {
       setActionError(
         requestError?.response?.data?.message ||
           requestError?.message ||
@@ -65,7 +65,7 @@ export default function NotificationsPage() {
     try {
       await notificationAPI.markAllRead();
       await loadNotifications();
-    } catch (requestError) {
+    } catch (requestError: any) {
       setActionError(
         requestError?.response?.data?.message ||
           requestError?.message ||
@@ -184,3 +184,4 @@ export default function NotificationsPage() {
     </AppShell>
   );
 }
+

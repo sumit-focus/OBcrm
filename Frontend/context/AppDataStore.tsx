@@ -8,3 +8,18 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
 };
 
 export const useAppData = () => useContext(AppDataContext);
+
+export const useTenantStore = () => ({
+    tenants: [],
+    loadingTenants: false,
+    error: null,
+    loadTenants: async () => { },
+});
+
+export const useDashboardStore = () => ({
+    notifications: [],
+    notificationMeta: { unreadCount: 0, byType: [] },
+    loadingNotifications: false,
+    error: null,
+    loadNotifications: async () => {},
+});

@@ -12,7 +12,7 @@ import {
   formatCurrency,
   formatDate,
 } from '@/components/app/shared';
-import { platformAPI } from '@/src/services/api';
+import api from '@/services/api';
 
 export default function BillingPage() {
   const [loading, setLoading] = useState(true);
@@ -23,14 +23,14 @@ export default function BillingPage() {
     setLoading(true);
     setError('');
     try {
-      const response = await platformAPI.getBillingOverview();
+      const response = await api.get('/platform/billing');
       setBilling(response.data?.data || null);
     } catch (requestError) {
       setBilling(null);
       setError(
         requestError?.response?.data?.message ||
-          requestError?.message ||
-          'Failed to load billing overview.'
+        requestError?.message ||
+        'Failed to load billing overview.'
       );
     } finally {
       setLoading(false);

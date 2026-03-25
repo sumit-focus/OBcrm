@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { ErrorState, LoadingState } from '@/components/app/shared';
-import { intelligenceAPI } from '@/src/services/api';
+import { intelligenceAPI } from '@/services/api';
 
 const IntelligenceReportView = dynamic(
   () => import('@/components/intelligence/report-view'),

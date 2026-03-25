@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { ArrowLeft, Download, Sparkles } from 'lucide-react';
 import AppShell from '@/components/app/app-shell';
 import { ErrorState, LoadingState } from '@/components/app/shared';
-import { intelligenceAPI } from '@/src/services/api';
+import { intelligenceAPI } from '@/services/api';
 
 const IntelligenceReportView = dynamic(
   () => import('@/components/intelligence/report-view'),

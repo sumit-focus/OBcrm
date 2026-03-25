@@ -19,7 +19,7 @@ import {
 import { CompleteFollowUpModal } from '@/components/leads/follow-up-modals';
 import { useAuth } from '@/context/AuthContext';
 import { leadAPI } from '@/services/api';
-import { useLeadStore } from '@/src/stores/AppDataStore';
+import { useLeadStore } from '@/context/AppDataStore';
 import { CalendarCheck2, Clock3, RefreshCw, UserRoundCheck } from 'lucide-react';
 
 export default function FollowUpsPage() {

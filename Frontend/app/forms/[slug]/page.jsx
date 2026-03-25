@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { Mail, MapPinned, Phone, Send } from 'lucide-react';
-import { publicAPI } from '@/src/services/api';
-import { DEFAULT_BRANDING, normalizeBranding } from '@/src/services/branding';
+import { publicAPI } from '@/services/api';
+import { DEFAULT_BRANDING, normalizeBranding } from '@/services/branding';
 
 const inputClassName =
   'w-full rounded-2xl border border-slate-200 bg-white/90 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-teal-500';

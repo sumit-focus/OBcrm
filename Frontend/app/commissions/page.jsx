@@ -8,13 +8,8 @@ import {
   LoadingState,
   StatusPill,
 } from '@/components/app/shared';
-import {
-  agentAPI,
-  commissionAPI,
-  leadAPI,
-  studentAPI,
-} from '@/src/services/api';
-import { hasPermission } from '@/src/services/access';
+import api from '@/services/api';
+import { hasPermission } from '@/services/access';
 import { useAuth } from '@/context/AuthContext';
 
 const inputClassName =
@@ -45,10 +40,10 @@ export default function CommissionsPage() {
     setError('');
     try {
       const [commissionsResponse, agentsResponse, leadsResponse, studentsResponse] = await Promise.all([
-        commissionAPI.getCommissions(),
-        agentAPI.getAgents(),
-        leadAPI.getLeads({ limit: 100 }),
-        studentAPI.getAllStudents(1, 100, ''),
+        api.get('/commissions'),
+        api.get('/agents'),
+        api.get('/leads', { params: { limit: 100 } }),
+        api.get('/students', { params: { page: 1, limit: 100, search: '' } }),
       ]);
       setCommissions(commissionsResponse.data?.data?.commissions || []);
       setAgents(agentsResponse.data?.data || []);
@@ -57,8 +52,8 @@ export default function CommissionsPage() {
     } catch (requestError) {
       setError(
         requestError?.response?.data?.message ||
-          requestError?.message ||
-          'Failed to load commission workspace.'
+        requestError?.message ||
+        'Failed to load commission workspace.'
       );
     } finally {
       setLoading(false);
@@ -74,7 +69,7 @@ export default function CommissionsPage() {
     setSaving(true);
     setError('');
     try {
-      await commissionAPI.createCommission({
+      await api.post('/commissions', {
         ...form,
         commissionAmount: Number(form.commissionAmount || 0),
       });
@@ -83,8 +78,8 @@ export default function CommissionsPage() {
     } catch (requestError) {
       setError(
         requestError?.response?.data?.message ||
-          requestError?.message ||
-          'Failed to create commission.'
+        requestError?.message ||
+        'Failed to create commission.'
       );
     } finally {
       setSaving(false);
@@ -93,13 +88,13 @@ export default function CommissionsPage() {
 
   const handleStatusUpdate = async (commissionId, status) => {
     try {
-      await commissionAPI.updateCommissionStatus(commissionId, { status });
+      await api.patch(`/commissions/${commissionId}/status`, { status });
       await loadData();
     } catch (requestError) {
       setError(
         requestError?.response?.data?.message ||
-          requestError?.message ||
-          'Failed to update commission status.'
+        requestError?.message ||
+        'Failed to update commission status.'
       );
     }
   };

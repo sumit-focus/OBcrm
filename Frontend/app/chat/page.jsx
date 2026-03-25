@@ -13,9 +13,9 @@ import {
   getInitials,
   upsertById,
 } from '@/components/app/shared';
-import { chatAPI } from '@/services/api';
+import api from '@/services/api';
 import { useAuth } from '@/context/AuthContext';
-import { getChatSocket } from '@/src/services/socket';
+import { getChatSocket } from '@/services/socket';
 
 const sortConversations = (items = []) =>
   [...items].sort(
@@ -114,7 +114,7 @@ export default function ChatPage() {
       return;
     }
 
-    await chatAPI.markSeen(conversationId);
+    await api.post(`/chat/conversations/${conversationId}/seen`);
   };
 
   const openConversation = async (conversationId) => {
@@ -124,7 +124,7 @@ export default function ChatPage() {
     setError('');
 
     try {
-      const response = await chatAPI.getMessages(conversationId);
+      const response = await api.get(`/chat/conversations/${conversationId}/messages`);
       setMessages(response.data?.data?.messages || []);
 
       if (socketRef.current) {
@@ -135,8 +135,8 @@ export default function ChatPage() {
     } catch (requestError) {
       setError(
         requestError?.response?.data?.message ||
-          requestError?.message ||
-          'Failed to load conversation messages.'
+        requestError?.message ||
+        'Failed to load conversation messages.'
       );
     } finally {
       setMessagesLoading(false);
@@ -153,8 +153,8 @@ export default function ChatPage() {
 
     try {
       const [usersResponse, conversationsResponse] = await Promise.all([
-        chatAPI.getUsers(),
-        chatAPI.getConversations(),
+        api.get('/chat/users'),
+        api.get('/chat/conversations'),
       ]);
 
       const nextUsers = usersResponse.data?.data?.users || [];
@@ -171,8 +171,8 @@ export default function ChatPage() {
     } catch (requestError) {
       setError(
         requestError?.response?.data?.message ||
-          requestError?.message ||
-          'Failed to load chat workspace.'
+        requestError?.message ||
+        'Failed to load chat workspace.'
       );
     } finally {
       setLoading(false);
@@ -209,7 +209,7 @@ export default function ChatPage() {
         setMessages((current) => upsertMessage(current, message));
 
         if (message.sender?.id !== user?.id) {
-          markConversationSeen(conversationId).catch(() => {});
+          markConversationSeen(conversationId).catch(() => { });
         }
       }
     };
@@ -276,7 +276,7 @@ export default function ChatPage() {
 
   const startConversation = async (participantId) => {
     try {
-      const response = await chatAPI.createConversation(participantId);
+      const response = await api.post('/chat/conversations', { participantId });
       const conversation = response.data?.data?.conversation;
 
       if (!conversation?.id) {
@@ -288,8 +288,8 @@ export default function ChatPage() {
     } catch (requestError) {
       setError(
         requestError?.response?.data?.message ||
-          requestError?.message ||
-          'Failed to start conversation.'
+        requestError?.message ||
+        'Failed to start conversation.'
       );
     }
   };
@@ -326,7 +326,7 @@ export default function ChatPage() {
           );
         });
       } else {
-        const response = await chatAPI.sendMessage({
+        const response = await api.post('/chat/messages', {
           conversationId: activeConversation.id,
           participantId: activeConversation.counterpart?.id,
           text,
@@ -339,8 +339,8 @@ export default function ChatPage() {
       setComposer(text);
       setError(
         requestError?.response?.data?.message ||
-          requestError?.message ||
-          'Failed to send message.'
+        requestError?.message ||
+        'Failed to send message.'
       );
     } finally {
       setSending(false);
@@ -397,11 +397,10 @@ export default function ChatPage() {
                 ) : (
                   filteredConversations.map((conversation) => (
                     <button
-                      className={`w-full rounded-3xl border p-4 text-left transition ${
-                        activeConversationId === conversation.id
+                      className={`w-full rounded-3xl border p-4 text-left transition ${activeConversationId === conversation.id
                           ? 'border-slate-900 bg-slate-900 text-white'
                           : 'border-slate-200 bg-slate-50 text-slate-900 hover:border-slate-300'
-                      }`}
+                        }`}
                       key={conversation.id}
                       onClick={() => openConversation(conversation.id)}
                       type="button"
@@ -410,11 +409,10 @@ export default function ChatPage() {
                         <div>
                           <p className="font-semibold">{conversation.title}</p>
                           <p
-                            className={`mt-1 text-sm ${
-                              activeConversationId === conversation.id
+                            className={`mt-1 text-sm ${activeConversationId === conversation.id
                                 ? 'text-slate-300'
                                 : 'text-slate-500'
-                            }`}
+                              }`}
                           >
                             {conversation.lastMessageText || 'No messages yet'}
                           </p>
@@ -515,17 +513,15 @@ export default function ChatPage() {
                             key={message.id}
                           >
                             <div
-                              className={`max-w-[75%] rounded-[1.75rem] px-4 py-3 ${
-                                isMine
+                              className={`max-w-[75%] rounded-[1.75rem] px-4 py-3 ${isMine
                                   ? 'bg-slate-900 text-white'
                                   : 'bg-slate-100 text-slate-900'
-                              }`}
+                                }`}
                             >
                               <p className="text-sm leading-6">{message.text}</p>
                               <div
-                                className={`mt-2 text-xs ${
-                                  isMine ? 'text-slate-300' : 'text-slate-500'
-                                }`}
+                                className={`mt-2 text-xs ${isMine ? 'text-slate-300' : 'text-slate-500'
+                                  }`}
                               >
                                 {formatDateTime(message.createdAt)}
                                 {isMine && message.isSeen
