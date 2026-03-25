@@ -3,6 +3,8 @@ const cors = require('cors');
 const morgan = require('morgan');
 const helmet = require('helmet');
 const compression = require('compression');
+const rateLimit = require('express-rate-limit');
+const mongoSanitize = require('express-mongo-sanitize');
 const { buildOriginList, isOriginAllowed } = require('../../utils/origins');
 const { registerRoutes } = require('./registerRoutes');
 
@@ -14,8 +16,30 @@ function createApp({ nodeEnv = process.env.NODE_ENV || 'development' } = {}) {
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
 
+  // Security Middlewares
   app.use(helmet());
+  app.use(mongoSanitize());
   app.use(compression());
+
+  // Global Rate Limiting
+  const limiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 300, // Limit each IP to 300 requests per windowMs
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      success: false,
+      message: 'Too many requests from this IP. Please try again later.',
+    },
+    skip: (req) => {
+      // Optional: skip rate limiting for internal/specific paths if needed
+      return req.path === '/health' || req.path === '/';
+    },
+  });
+
+  if (isProduction) {
+    app.use('/api', limiter);
+  }
 
   app.use(
     cors({
@@ -28,7 +52,7 @@ function createApp({ nodeEnv = process.env.NODE_ENV || 'development' } = {}) {
           return callback(null, true);
         }
 
-        if (!isProduction) {
+        if (!nodeEnv.includes('prod')) {
           return callback(null, true);
         }
 
@@ -65,11 +89,11 @@ function createApp({ nodeEnv = process.env.NODE_ENV || 'development' } = {}) {
       uptime: process.uptime(),
       timestamp: new Date().toISOString(),
       mongo: !isMongoConfigured ? 'not_configured' : isMongoConnected ? 'connected' : 'disconnected',
-      note: !isMongoConfigured
-        ? 'MONGO_URI not set; skipping Mongo connection for health check.'
-        : undefined,
     });
   });
+
+  const { setupSwagger } = require('../config/swagger');
+  setupSwagger(app);
 
   registerRoutes(app);
 
