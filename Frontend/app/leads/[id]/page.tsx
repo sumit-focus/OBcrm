@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import { RefreshCw } from 'lucide-react';
 
@@ -13,7 +13,7 @@ import {
   formatDateTime,
 } from '@/components/app/shared';
 import { useAuth } from '@/context/AuthContext';
-import { authAPI, branchAPI, leadAPI, transferAPI } from '@/services/api';
+import { leadAPI as api } from '@/services/api';
 import { getEntityLabel, hasPermission } from '@/services/access';
 
 const LEAD_STATUSES = [
@@ -62,44 +62,44 @@ export default function LeadDetailPage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [lead, setLead] = useState(null);
-  const [assignments, setAssignments] = useState([]);
+  const [lead, setLead] = useState<any>(null);
+  const [assignments, setAssignments] = useState<any[]>([]);
 
   const canAssign = hasPermission(user, 'leads', 'assign');
   const entityLabel = getEntityLabel(lead, 'Client');
 
-  const loadLead = async () => {
+  const loadLead = useCallback(async () => {
     if (!leadId) return;
     setLoading(true);
     setError('');
     try {
-      const response = await leadAPI.getLeadById(leadId);
+      const response = await api.getLead(leadId);
       const data = response.data?.data || {};
       setLead(data.lead || null);
       setAssignments(data.assignments || []);
-    } catch (requestError) {
+    } catch (requestError: any) {
       setError(
         requestError?.response?.data?.message ||
-        requestError?.message ||
+        (requestError as Error)?.message ||
         'Failed to load the lead.'
       );
     } finally {
       setLoading(false);
     }
-  };
+  }, [leadId]);
 
   useEffect(() => {
     loadLead();
-  }, [leadId]);
+  }, [leadId, loadLead]);
 
-  const runAction = async (callback, fallbackMessage) => {
+const runAction = async (callback: () => Promise<void>, fallbackMessage: string) => {
     try {
       await callback();
       await loadLead();
-    } catch (requestError) {
+    } catch (requestError: any) {
       setError(
         requestError?.response?.data?.message ||
-        requestError?.message ||
+        (requestError as Error)?.message ||
         fallbackMessage
       );
     }
@@ -148,7 +148,7 @@ export default function LeadDetailPage() {
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500 mb-4">
               Status
             </p>
-            <StatusPill status={lead.status} />
+            <StatusPill tone={lead.status}>{lead.status}</StatusPill>
             {assignments.length > 0 && (
               <div className="mt-4">
                 <p className="text-sm font-semibold text-slate-900 mb-2">Assignments</p>

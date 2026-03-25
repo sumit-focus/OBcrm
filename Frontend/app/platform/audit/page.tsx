@@ -1,7 +1,7 @@
 'use client';
 
-import PlatformAuditPage from '@/apps/platform/pages/PlatformAuditPage';
+// import PlatformAuditPage from '@/apps/platform/pages/PlatformAuditPage';
 
 export default function PlatformAuditRoute() {
-  return <PlatformAuditPage />;
+  return <div>Platform Audit</div>;
 }

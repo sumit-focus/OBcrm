@@ -10,7 +10,7 @@ import {
   StatusPill,
   formatDateTime,
 } from '@/components/app/shared';
-import { notificationAPI } from '@/services/api';
+import api from '@/services/api';
 import { useDashboardStore } from '@/src/stores/AppDataStore';
 
 export default function NotificationsPage() {

@@ -9,8 +9,8 @@ import {
   MetricCard,
   StatusPill,
   formatCurrency,
-} from '@/components/app/shared';
-import { useDashboardStore } from '@/stores/AppDataStore';
+} from '@/components/app/shared.js';
+import { useDashboardStore } from '@/src/stores/AppDataStore';
 import {
   getSelectedBranchId,
   WORKSPACE_BRANCH_EVENT,

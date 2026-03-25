@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
-import { Role } from '@/lib/types/auth';
+import { Role } from '@/lib/auth';
 
 function LoginForm() {
     const { login } = useAuth();

@@ -1,11 +1,11 @@
 'use client';
 
 import React from 'react';
-import TenantAdminSidebar from '@/TenantAdminSidebar';
-import Header from '@/Header';
-import { ThemeProvider } from '@/ThemeContext';
+import TenantAdminSidebar from '@/components/TenantAdminSidebar';
+import Header from '@/components/Header';
+import { ThemeProvider } from '@/context/ThemeContext';
 import RoleGuard from '@/RoleGuard';
-import DashboardShell from '@/components/dashboard/DashboardShell';
+import DashboardShell from '@/components/Dashboard/DashboardShell';
 
 export default function TenantAdminLayout({ children }: { children: React.ReactNode }) {
     return (

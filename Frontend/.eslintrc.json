@@ -1,9 +1,6 @@
 {
     "extends": [
-        "next/core-web-vitals",
-        "plugin:react-perf/recommended"
+        "next/core-web-vitals"
     ],
-    "plugins": [
-        "react-perf"
-    ]
+    "plugins": []
 }

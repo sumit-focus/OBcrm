@@ -116,7 +116,7 @@ export default function TenantList() {
                             ) : (
                                 <tr>
                                     <td colSpan={7} className="px-6 py-12 text-center text-gray-500">
-                                        No tenants found matching "{search}".
+                                        No tenants found matching &quot;{search}&quot;.
                                     </td>
                                 </tr>
                             )}

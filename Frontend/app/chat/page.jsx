@@ -13,7 +13,7 @@ import {
   getInitials,
   upsertById,
 } from '@/components/app/shared';
-import api from '@/services/api';
+import { chatAPI as api } from '@/services/api';
 import { useAuth } from '@/context/AuthContext';
 import { getChatSocket } from '@/services/socket';
 

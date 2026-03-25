@@ -8,7 +8,35 @@ import {
   LoadingState,
   StatusPill,
 } from '@/components/app/shared';
-import api from '@/services/api';
+import { commissionAPI, agentAPI, leadAPI, studentAPI } from '@/services/api';
+
+const api = {
+    get: (url, config) => {
+        if (url === '/commissions') {
+            return commissionAPI.getCommissions(config);
+        }
+        if (url === '/agents') {
+            return agentAPI.getAgents(config);
+        }
+        if (url === '/leads') {
+            return leadAPI.getLeads(config);
+        }
+        if (url === '/students') {
+            return studentAPI.getStudents(config);
+        }
+    },
+    post: (url, data) => {
+        if (url === '/commissions') {
+            return commissionAPI.createCommission(data);
+        }
+    },
+    patch: (url, data) => {
+        if (url.includes('/commissions/')) {
+            const id = url.split('/')[2];
+            return commissionAPI.updateCommission(id, data);
+        }
+    }
+};
 import { hasPermission } from '@/services/access';
 import { useAuth } from '@/context/AuthContext';
 

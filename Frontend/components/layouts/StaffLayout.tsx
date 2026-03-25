@@ -1,8 +1,8 @@
 'use client';
 import React from 'react';
-import Header from '@/Header';
-import Sidebar from '@/Sidebar';
-import DashboardShell from '@/components/dashboard/DashboardShell';
+import Header from '@/components/Header';
+import Sidebar from '@/components/Sidebar';
+import DashboardShell from '@/components/Dashboard/DashboardShell';
 
 export default function StaffLayout({ children }: { children: React.ReactNode }) {
     return (

@@ -11,7 +11,7 @@ import {
   LoadingState,
   StatusPill,
   formatDate,
-} from '@/components/app/shared';
+} from '@/components/app/shared.js';
 import { leadAPI } from '@/services/api';
 import {
   getSelectedBranchId,

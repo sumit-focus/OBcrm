@@ -20,7 +20,7 @@ export default function Header() {
                 <h1 className="text-2xl font-semibold text-gray-800">
                     Good Morning, {user?.name || 'User'}
                 </h1>
-                <p className="text-sm text-gray-500">Here is what's happening today.</p>
+                <p className="text-sm text-gray-500">Here is what&apos;s happening today.</p>
             </div>
 
             <div className="flex items-center space-x-6">

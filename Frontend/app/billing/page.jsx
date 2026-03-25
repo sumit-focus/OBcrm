@@ -12,7 +12,7 @@ import {
   formatCurrency,
   formatDate,
 } from '@/components/app/shared';
-import api from '@/services/api';
+import { platformAPI as api } from '@/services/api';
 
 export default function BillingPage() {
   const [loading, setLoading] = useState(true);

@@ -1,8 +1,8 @@
 'use client';
 import React from 'react';
-import SuperAdminSidebar from '@/SuperAdminSidebar';
-import Header from '@/Header';
-import DashboardShell from '@/components/dashboard/DashboardShell';
+import SuperAdminSidebar from '@/components/SuperAdminSidebar';
+import Header from '@/components/Header';
+import DashboardShell from '@/components/Dashboard/DashboardShell';
 
 export default function SuperAdminShell({ children }: { children: React.ReactNode }) {
     return (

@@ -10,7 +10,7 @@ import {
   StatusPill,
   formatDateTime,
 } from '@/components/app/shared';
-import api from '@/services/api';
+import { platformAPI as api } from '@/services/api';
 
 const inputClassName =
   'w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-teal-500 focus:bg-white';

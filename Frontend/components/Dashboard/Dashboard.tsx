@@ -129,7 +129,7 @@ const RightSidebar = () => {
             <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
                 <h3 className="font-semibold text-gray-800 mb-4">Team Updates</h3>
                 <div className="space-y-3">
-                    <div className="flex items-center text-sm"><span className="w-2 h-2 rounded-full bg-pink-500 mr-2"></span> 🎂 Mike's Birthday Tomorrow</div>
+                    <div className="flex items-center text-sm"><span className="w-2 h-2 rounded-full bg-pink-500 mr-2"></span> 🎂 Mike&apos;s Birthday Tomorrow</div>
                     <div className="flex items-center text-sm"><span className="w-2 h-2 rounded-full bg-orange-500 mr-2"></span> 🏖️ Sarah is on Leave Today</div>
                     <div className="flex items-center text-sm"><span className="w-2 h-2 rounded-full bg-purple-500 mr-2"></span> 🎉 2nd Work Anniversary for David</div>
                 </div>

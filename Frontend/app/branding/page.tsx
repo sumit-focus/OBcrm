@@ -6,7 +6,26 @@ import { Palette, Wand2 } from 'lucide-react';
 import AppShell from '@/components/app/app-shell';
 // @ts-ignore
 import { ErrorState, LoadingState, MetricCard } from '@/components/app/shared';
-import api from '@/services/api';
+import { organizationAPI, branchAPI } from '@/services/api';
+
+const api = {
+    get: (url: string, config: any) => {
+        if (url === '/branding') {
+            return organizationAPI.getOrganization(config);
+        }
+        if (url === '/branches') {
+            return branchAPI.getBranches(config);
+        }
+    },
+    put: (url: string, data: any) => {
+        if (url === '/branding/tenant') {
+            return organizationAPI.updateOrganization(data);
+        }
+        if (url === '/branding/branch') {
+            return branchAPI.updateBranch(data.branchId, data);
+        }
+    }
+};
 import { useTheme } from '@/context/ThemeContext';
 
 const inputClassName =
@@ -58,8 +77,12 @@ export default function BrandingPage() {
         try {
             const [brandingResponse, branchesResponse] = await Promise.all([
                 api.get('/branding', { params: branchId ? { branchId } : {} }),
-                api.get('/branches'),
+                api.get('/branches', {}),
             ]);
+
+            if (!brandingResponse || !branchesResponse) {
+                throw new Error('Failed to load branding data.');
+            }
 
             const brandingData = brandingResponse.data?.data || {};
             const branchList = branchesResponse.data?.data || [];

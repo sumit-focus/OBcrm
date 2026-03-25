@@ -10,7 +10,7 @@ import {
   StatusPill,
 } from '@/components/app/shared';
 import { useAuth } from '@/context/AuthContext';
-import api from '@/services/api';
+import { superAdminAPI as api } from '@/services/api';
 import { useTenantStore } from '@/context/AppDataStore';
 
 const inputClassName =

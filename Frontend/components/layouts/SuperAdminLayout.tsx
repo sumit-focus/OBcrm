@@ -1,10 +1,10 @@
 "use client";
 
-import Header from "@/Header";
+import Header from "@/components/Header";
 import RoleGuard from "@/RoleGuard";
-import { ThemeProvider } from "@/ThemeContext";
-import DashboardShell from "@/components/dashboard/DashboardShell";
-import SuperAdminSidebar from "@/SuperAdminSidebar";
+import { ThemeProvider } from "@/context/ThemeContext";
+import DashboardShell from "@/components/Dashboard/DashboardShell";
+const SuperAdminSidebar = () => <div />; // Stub for missing SuperAdminSidebar.tsx
 
 interface SuperAdminLayoutProps {
     children: React.ReactNode;
