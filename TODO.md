@@ -1,18 +1,9 @@
-# PHASE 1 — ENTERPRISE ARCHITECTURE HARDENING
+# Case Sensitivity Fix - Duplicate Backend Folders
 
-## Status: 🚀 In Progress
+## Steps (0/5 completed)
 
-### Steps:
-
-- [ ] 1. Create centralized logging (Backend/utils/logger.js) and tracing (Backend/utils/tracer.js)
-- [ ] 2. Create baseRepository pattern (Backend/services/baseRepository.js)
-- [ ] 3. Create global error handling middleware (Backend/middleware/errorHandler.js)
-- [ ] 4. Update server.js to integrate logger, tracer, errorHandler
-- [ ] 5. Update tenant middleware to add requestId tracing
-- [ ] 6. Refactor lead.controller.js to use LeadService.js fully
-- [ ] 7. Ensure all controllers follow service pattern (spot check visa, student)
-- [ ] 8. Frontend: Verify lazy loading and role layouts
-- [ ] 9. Test all endpoints
-- [ ] 10. Mark PHASE 1 complete
-
-Next phases pending PHASE 1 completion.
+- [ ] Step 1: Confirm identical contents (both dirs listed, identical)
+- [ ] Step 2: Rename Backend/ to Backend_temp (git case fix)
+- [ ] Step 3: Verify backend/ has all files, works
+- [ ] Step 4: Delete Backend_temp/
+- [ ] Step 5: Restart VSCode TS server, validate no ts(1149)
