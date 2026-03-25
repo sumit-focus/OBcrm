@@ -1,57 +1,58 @@
 {
-    "name": "trust-education-crm-erp",
-    "version": "1.0.1",
-    "description": "Enterprise CRM/ERP for Education Consultancy",
-    "dependencies": {
-        "compression": "^1.7.4",
-        "cors": "^2.8.5",
-        "express": "^4.18.2",
-        "helmet": "^7.0.0",
-        "mongoose": "^7.5.0",
-        "morgan": "^1.10.0"
-    },
-    "scripts": {
-        "postinstall": "npm run install:backend && npm run install:frontend",
-        "install:backend": "cd Backend && npm install --legacy-peer-deps",
-        "install:frontend": "cd Frontend && npm install --legacy-peer-deps",
-        "build": "npm run build:backend && npm run build:frontend",
-        "build:frontend": "cd Frontend && npm run build",
-        "build:backend": "node -e \"console.log('Backend build step not required')\"",
-        "start": "npm run start:backend",
-        "start:frontend": "cd Frontend && npm start",
-        "start:backend": "cd Backend && npm start",
-        "start:fullstack": "concurrently \"npm run start:backend\" \"npm run start:frontend\"",
-        "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
-        "seed:backend": "cd Backend && npm run seed",
-        "dev:backend": "cd Backend && npm run dev",
-        "dev:frontend": "cd Frontend && npm run dev",
-        "lint": "npm run lint:backend && npm run lint:frontend",
-        "lint:backend": "cd Backend && npm run lint",
-        "lint:frontend": "cd Frontend && npm run lint",
-        "lint:fix": "npm run lint:fix:backend && npm run lint:fix:frontend",
-        "lint:fix:backend": "cd Backend && npm run lint:fix",
-        "lint:fix:frontend": "cd Frontend && npm run lint:fix",
-        "format": "npm run format:backend && npm run format:frontend",
-        "format:backend": "cd Backend && npm run format",
-        "format:frontend": "cd Frontend && npm run format",
-        "test:system": "cd Backend && node integration_test.js",
-        "prepare": "husky install"
-    },
-    "keywords": [
-        "crm",
-        "erp",
-        "education",
-        "consultancy"
-    ],
-    "author": "Trust Education",
-    "license": "ISC",
-    "engines": {
-        "node": "20.x"
-    },
-    "devDependencies": {
-        "@eslint/js": "^9.39.4",
-        "concurrently": "^9.2.1",
-        "eslint": "^9.39.4",
-        "husky": "^9.1.7"
-    }
+  "name": "trust-education-crm-erp",
+  "version": "1.0.1",
+  "description": "Enterprise CRM/ERP for Education Consultancy",
+  "dependencies": {
+    "compression": "^1.7.4",
+    "cors": "^2.8.5",
+    "express": "^4.18.2",
+    "helmet": "^7.0.0",
+    "mongoose": "^7.5.0",
+    "morgan": "^1.10.0"
+  },
+  "scripts": {
+    "postinstall": "npm run install:backend && npm run install:frontend",
+    "install:backend": "cd backend && npm install --legacy-peer-deps",
+    "install:frontend": "cd Frontend && npm install --legacy-peer-deps",
+    "build": "npm run build:backend && npm run build:frontend",
+    "build:frontend": "cd Frontend && npm run build",
+    "build:backend": "node -e \"console.log('Backend build step not required')\"",
+    "start": "npm run start:backend",
+    "start:frontend": "cd Frontend && npm start",
+    "start:backend": "cd backend && npm start",
+    "start:fullstack": "concurrently \"npm run start:backend\" \"npm run start:frontend\"",
+    "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "seed:backend": "cd backend && npm run seed",
+    "dev:backend": "cd backend && npm run dev",
+    "dev:frontend": "cd Frontend && npm run dev",
+    "lint": "npm run lint:backend && npm run lint:frontend",
+    "lint:backend": "cd backend && npm run lint",
+    "lint:frontend": "cd Frontend && npm run lint",
+    "lint:fix": "npm run lint:fix:backend && npm run lint:fix:frontend",
+    "lint:fix:backend": "cd backend && npm run lint:fix",
+    "lint:fix:frontend": "cd Frontend && npm run lint:fix",
+    "format": "npm run format:backend && npm run format:frontend",
+    "format:backend": "cd backend && npm run format",
+    "format:frontend": "cd Frontend && npm run format",
+    "test:system": "cd backend && npm test",
+    "prepare": "husky install"
+  },
+  "keywords": [
+    "crm",
+    "erp",
+    "education",
+    "consultancy"
+  ],
+  "author": "Trust Education",
+  "license": "ISC",
+  "engines": {
+    "node": "20.x"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.4",
+    "concurrently": "^9.2.1",
+    "eslint": "^9.39.4",
+    "husky": "^9.1.7"
+  }
 }
+
