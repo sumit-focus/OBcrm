@@ -9,11 +9,16 @@ const AutomationLog = require('../models/AutomationLog');
 const PublicLeadForm = require('../models/PublicLeadForm');
 const QRCode = require('../models/QRCode');
 const Invoice = require('../models/Invoice');
+const BillingProfile = require('../models/BillingProfile');
 const Commission = require('../models/Commission');
 const AuditLog = require('../models/AuditLog');
 const { sendSuccess, sendError } = require('../utils/responseHandler');
 const { getEffectiveBranding, normalizeBranding } = require('../utils/branding');
 const { getEffectiveSubscription, getPlanConfig } = require('../services/subscription.service');
+const {
+  buildInvoiceSummary: buildTenantInvoiceSummary,
+  getTenantBillingInvoices,
+} = require('../services/tenantBilling.service');
 const { getUserBranchIds, mergeFiltersWithAnd } = require('../services/accessControl.service');
 
 const FRONTEND_BASE_URL = String(
@@ -538,10 +543,12 @@ exports.getBillingOverview = async (req, res) => {
   try {
     const branch = await resolveBranchScope(req, req.query.branchId).catch(() => null);
     const filter = buildScopedFilter(req, branch?._id || null);
-    const [subscription, invoices, commissions] = await Promise.all([
+    const [subscription, billingProfile, invoices, commissions, subscriptionInvoices] = await Promise.all([
       getEffectiveSubscription(req.companyId),
+      BillingProfile.findOne({ companyId: req.companyId }).lean(),
       Invoice.find(filter).sort({ createdAt: -1 }).limit(20).lean(),
       Commission.find(filter).sort({ createdAt: -1 }).limit(20).lean(),
+      getTenantBillingInvoices(req.companyId, { limit: 20 }),
     ]);
 
     const invoiceSummary = invoices.reduce(
@@ -575,6 +582,9 @@ exports.getBillingOverview = async (req, res) => {
     return sendSuccess(res, 200, 'Billing overview fetched successfully', {
       subscription,
       planConfig: subscription?.planConfig || getPlanConfig(subscription.plan),
+      billingProfile,
+      subscriptionInvoiceSummary: buildTenantInvoiceSummary(subscriptionInvoices),
+      subscriptionInvoices,
       invoiceSummary,
       commissionSummary,
       recentInvoices: invoices,

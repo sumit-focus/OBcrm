@@ -25,6 +25,12 @@ router.put(
   checkPlatformControlAccess('manage'),
   controller.updateTenantSubscription
 );
+router.post('/tenants/:id/invoices', checkPlatformControlAccess('manage'), controller.createTenantInvoice);
+router.patch(
+  '/tenants/:id/invoices/:invoiceId',
+  checkPlatformControlAccess('manage'),
+  controller.updateTenantInvoice
+);
 router.post(
   '/tenants/:id/apply-template',
   checkPlatformControlAccess('manage'),

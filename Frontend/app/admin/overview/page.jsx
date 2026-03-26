@@ -119,7 +119,7 @@ export default function SuperAdminOverviewPage() {
 
       <div>
         <p className="ds-eyebrow">
-          Super Admin Dashboard
+          Platform Owner Dashboard
         </p>
         <h1 className="ds-title mt-2">
           Multi-tenant SaaS overview

@@ -220,14 +220,14 @@ export default function SuperAdminOnboardingPage() {
 
       <div>
         <p className="text-xs font-semibold uppercase tracking-[0.25em] text-teal-700">
-          Onboarding Wizard
+          Platform Owner Onboarding
         </p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-950">
           Create a new consultancy tenant
         </h1>
         <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-600">
-          Set up the tenancy, assign the commercial plan, choose a reusable template, seed
-          branches, and activate the admin workspace in one guided flow.
+          Define the client tenant, assign the commercial plan, seed branches, and approve any
+          AI-assisted workflow or dashboard recommendations before activation.
         </p>
       </div>
 
@@ -415,8 +415,8 @@ export default function SuperAdminOnboardingPage() {
             </h2>
             <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-600">
               Generate a suggested plan, template, roles, workflow defaults, dashboard priorities,
-              and quick actions from the onboarding profile. Nothing is applied unless you approve
-              it during activation.
+              and quick actions from the onboarding profile. Nothing is applied unless the Platform
+              Owner approves it during activation.
             </p>
           </div>
           <button type="button" onClick={generateRecommendation} disabled={generatingRecommendation} className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60">

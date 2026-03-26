@@ -45,7 +45,9 @@ export default function SuperAdminTenantDetailPage() {
     invoiceNumber: '',
     amount: '',
     currency: 'USD',
-    status: 'draft',
+    status: 'pending',
+    planKey: '',
+    billingPeriodLabel: '',
     dueAt: '',
     notes: '',
   });
@@ -103,6 +105,11 @@ export default function SuperAdminTenantDetailPage() {
         suspensionReason: payload?.subscription?.suspensionReason || '',
       });
       setSelectedTemplateKey(payload?.templates?.[0]?.key || '');
+      setManualInvoiceForm((current) => ({
+        ...current,
+        planKey: payload?.subscription?.plan || current.planKey,
+        currency: payload?.billingProfile?.currency || current.currency || 'USD',
+      }));
     } catch (requestError) {
       return;
     }
@@ -149,6 +156,15 @@ export default function SuperAdminTenantDetailPage() {
     ],
     [detail]
   );
+  const tenantInvoices = detail?.tenantInvoices || [];
+  const tenantInvoiceSummary = detail?.tenantInvoiceSummary || {
+    paid: 0,
+    pending: 0,
+    overdue: 0,
+    paidCount: 0,
+    pendingCount: 0,
+    overdueCount: 0,
+  };
 
   const handleImpersonate = async () => {
     setSaving(true);
@@ -217,21 +233,24 @@ export default function SuperAdminTenantDetailPage() {
     setSaving(true);
     setActionError('');
     try {
-      await superAdminAPI.updateTenantSubscription(id, {
-        manualInvoice: {
-          invoiceNumber: manualInvoiceForm.invoiceNumber,
-          amount: Number(manualInvoiceForm.amount || 0),
-          currency: manualInvoiceForm.currency || 'USD',
-          status: manualInvoiceForm.status || 'draft',
-          dueAt: manualInvoiceForm.dueAt || null,
-          notes: manualInvoiceForm.notes || '',
-        },
+      await superAdminAPI.createTenantInvoice(id, {
+        invoiceNumber: manualInvoiceForm.invoiceNumber,
+        amount: Number(manualInvoiceForm.amount || 0),
+        currency: manualInvoiceForm.currency || 'USD',
+        status: manualInvoiceForm.status || 'pending',
+        planKey: manualInvoiceForm.planKey || detail?.subscription?.plan || '',
+        planName: detail?.subscription?.planConfig?.name || detail?.subscription?.plan || '',
+        billingPeriodLabel: manualInvoiceForm.billingPeriodLabel || '',
+        dueDate: manualInvoiceForm.dueAt || null,
+        notes: manualInvoiceForm.notes || '',
       });
       setManualInvoiceForm({
         invoiceNumber: '',
         amount: '',
         currency: 'USD',
-        status: 'draft',
+        status: 'pending',
+        planKey: detail?.subscription?.plan || '',
+        billingPeriodLabel: '',
         dueAt: '',
         notes: '',
       });
@@ -241,6 +260,23 @@ export default function SuperAdminTenantDetailPage() {
         requestError?.response?.data?.message ||
           requestError?.message ||
           'Failed to add manual invoice.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const updateInvoiceStatus = async (invoiceId, status) => {
+    setSaving(true);
+    setActionError('');
+    try {
+      await superAdminAPI.updateTenantInvoice(id, invoiceId, { status });
+      await loadDetail();
+    } catch (requestError) {
+      setActionError(
+        requestError?.response?.data?.message ||
+          requestError?.message ||
+          'Failed to update tenant invoice.'
       );
     } finally {
       setSaving(false);
@@ -632,15 +668,55 @@ export default function SuperAdminTenantDetailPage() {
 
             {activeTab === 'billing' ? (
               <div className="space-y-6">
+                <div className="grid gap-4 md:grid-cols-3">
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                    <p className="text-sm font-semibold text-slate-900">Collected</p>
+                    <p className="mt-2 text-2xl font-semibold text-slate-950">
+                      {formatCurrency(
+                        tenantInvoiceSummary.paid || 0,
+                        detail?.billingProfile?.currency || 'USD'
+                      )}
+                    </p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      {tenantInvoiceSummary.paidCount || 0} paid invoices
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                    <p className="text-sm font-semibold text-slate-900">Pending</p>
+                    <p className="mt-2 text-2xl font-semibold text-slate-950">
+                      {formatCurrency(
+                        tenantInvoiceSummary.pending || 0,
+                        detail?.billingProfile?.currency || 'USD'
+                      )}
+                    </p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      {tenantInvoiceSummary.pendingCount || 0} open invoices
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                    <p className="text-sm font-semibold text-slate-900">Overdue</p>
+                    <p className="mt-2 text-2xl font-semibold text-slate-950">
+                      {formatCurrency(
+                        tenantInvoiceSummary.overdue || 0,
+                        detail?.billingProfile?.currency || 'USD'
+                      )}
+                    </p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      {tenantInvoiceSummary.overdueCount || 0} overdue invoices
+                    </p>
+                  </div>
+                </div>
+
                 <form className="rounded-2xl border border-slate-200 p-4" onSubmit={addManualInvoice}>
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <p className="font-semibold text-slate-900">Manual invoice support</p>
+                      <p className="font-semibold text-slate-900">Owner invoice issuance</p>
                       <p className="mt-1 text-sm text-slate-500">
-                        Add a billing record when payment gateway automation is not enabled.
+                        Create a subscription invoice for this tenant. Billing stays invoice-based
+                        and fully controlled by the platform owner.
                       </p>
                     </div>
-                    <StatusPill tone="pending">Manual billing</StatusPill>
+                    <StatusPill tone="pending">Invoice based</StatusPill>
                   </div>
                   <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                     <label className="block space-y-2">
@@ -658,16 +734,28 @@ export default function SuperAdminTenantDetailPage() {
                     <label className="block space-y-2">
                       <span className="text-sm font-semibold text-slate-700">Status</span>
                       <select className={inputClassName} value={manualInvoiceForm.status} onChange={(event) => setManualInvoiceForm((current) => ({ ...current, status: event.target.value }))}>
-                        <option value="draft">Draft</option>
-                        <option value="due">Due</option>
+                        <option value="pending">Pending</option>
                         <option value="paid">Paid</option>
-                        <option value="failed">Failed</option>
+                        <option value="overdue">Overdue</option>
                         <option value="void">Void</option>
+                      </select>
+                    </label>
+                    <label className="block space-y-2">
+                      <span className="text-sm font-semibold text-slate-700">Plan</span>
+                      <select className={inputClassName} value={manualInvoiceForm.planKey} onChange={(event) => setManualInvoiceForm((current) => ({ ...current, planKey: event.target.value }))}>
+                        <option value="">Current plan</option>
+                        {(detail?.billingPlans || []).map((plan) => (
+                          <option key={plan.key} value={plan.key}>{plan.name}</option>
+                        ))}
                       </select>
                     </label>
                     <label className="block space-y-2">
                       <span className="text-sm font-semibold text-slate-700">Due date</span>
                       <input type="date" className={inputClassName} value={manualInvoiceForm.dueAt} onChange={(event) => setManualInvoiceForm((current) => ({ ...current, dueAt: event.target.value }))} />
+                    </label>
+                    <label className="block space-y-2">
+                      <span className="text-sm font-semibold text-slate-700">Billing period</span>
+                      <input className={inputClassName} value={manualInvoiceForm.billingPeriodLabel} onChange={(event) => setManualInvoiceForm((current) => ({ ...current, billingPeriodLabel: event.target.value }))} placeholder="April 2026" />
                     </label>
                     <label className="block space-y-2 md:col-span-2 xl:col-span-3">
                       <span className="text-sm font-semibold text-slate-700">Notes</span>
@@ -675,25 +763,66 @@ export default function SuperAdminTenantDetailPage() {
                     </label>
                   </div>
                   <button type="submit" disabled={saving} className="mt-4 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60">
-                    {saving ? 'Saving...' : 'Add invoice record'}
+                    {saving ? 'Saving...' : 'Create invoice'}
                   </button>
                 </form>
 
                 <div className="space-y-3">
-                  {(detail?.subscription?.paymentHistory || detail?.tenant?.billing?.paymentHistory || []).map((payment, index) => (
-                    <div key={`${payment.invoiceNumber || 'payment'}-${index}`} className="rounded-2xl border border-slate-200 p-4">
+                  {tenantInvoices.length ? tenantInvoices.map((invoice, index) => (
+                    <div key={`${invoice.invoiceNumber || 'payment'}-${index}`} className="rounded-2xl border border-slate-200 p-4">
                       <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                         <div>
-                          <p className="font-semibold text-slate-900">{payment.invoiceNumber || payment.providerInvoiceId || 'Payment'}</p>
-                          <p className="mt-1 text-sm text-slate-500">Due {formatDate(payment.dueAt)} / Paid {formatDate(payment.paidAt)}</p>
+                          <p className="font-semibold text-slate-900">{invoice.invoiceNumber || 'Invoice'}</p>
+                          <p className="mt-1 text-sm text-slate-500">
+                            {(invoice.planName || invoice.planKey || detail?.subscription?.plan || 'Plan')} / {invoice.billingPeriodLabel || 'Manual period'}
+                          </p>
+                          <p className="mt-1 text-sm text-slate-500">
+                            Due {formatDate(invoice.dueDate)} / Paid {formatDate(invoice.paidAt)}
+                          </p>
                         </div>
-                        <div className="flex items-center gap-3">
-                          <StatusPill tone={payment.status === 'paid' ? 'completed' : 'pending'}>{payment.status}</StatusPill>
-                          <p className="font-semibold text-slate-900">{formatCurrency(payment.amount, payment.currency || 'USD')}</p>
+                        <div className="flex flex-wrap items-center gap-3">
+                          <StatusPill tone={invoice.status === 'paid' ? 'completed' : invoice.status === 'overdue' ? 'overdue' : 'pending'}>{invoice.status}</StatusPill>
+                          <p className="font-semibold text-slate-900">{formatCurrency(invoice.amount, invoice.currency || 'USD')}</p>
+                          <div className="flex flex-wrap gap-2">
+                            {invoice.status !== 'paid' ? (
+                              <button
+                                type="button"
+                                onClick={() => updateInvoiceStatus(invoice._id, 'paid')}
+                                disabled={saving}
+                                className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60"
+                              >
+                                Mark paid
+                              </button>
+                            ) : null}
+                            {invoice.status !== 'overdue' ? (
+                              <button
+                                type="button"
+                                onClick={() => updateInvoiceStatus(invoice._id, 'overdue')}
+                                disabled={saving}
+                                className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60"
+                              >
+                                Mark overdue
+                              </button>
+                            ) : null}
+                            {invoice.status !== 'pending' ? (
+                              <button
+                                type="button"
+                                onClick={() => updateInvoiceStatus(invoice._id, 'pending')}
+                                disabled={saving}
+                                className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60"
+                              >
+                                Reset pending
+                              </button>
+                            ) : null}
+                          </div>
                         </div>
                       </div>
                     </div>
-                  ))}
+                  )) : (
+                    <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">
+                      No owner-issued subscription invoices have been created for this tenant yet.
+                    </div>
+                  )}
                 </div>
               </div>
             ) : null}

@@ -4,6 +4,7 @@ const Role = require('../models/Role');
 const PermissionBundle = require('../models/PermissionBundle');
 const User = require('../models/User');
 const AuditLog = require('../models/AuditLog');
+const BillingProfile = require('../models/BillingProfile');
 const SLAConfig = require('../models/SLAConfig');
 const CountryWorkflow = require('../models/CountryWorkflow');
 const { sendSuccess, sendError } = require('../utils/responseHandler');
@@ -13,6 +14,10 @@ const {
   getEffectiveSubscription,
   getPlanConfig,
 } = require('../services/subscription.service');
+const {
+  buildInvoiceSummary,
+  getTenantBillingInvoices,
+} = require('../services/tenantBilling.service');
 const {
   normalizeCountry,
   normalizeStage,
@@ -85,7 +90,19 @@ exports.getOrganizationSummary = async (req, res) => {
     const userFilter = branchIds.length ? { branchId: { $in: branchIds } } : {};
     const auditFilter = branchIds.length ? { branchId: { $in: branchIds } } : {};
 
-    const [company, branches, roles, bundles, users, slaConfig, workflows, recentAuditLogs, subscription] = await Promise.all([
+    const [
+      company,
+      branches,
+      roles,
+      bundles,
+      users,
+      slaConfig,
+      workflows,
+      recentAuditLogs,
+      subscription,
+      billingProfile,
+      subscriptionInvoices,
+    ] = await Promise.all([
       Company.findById(req.companyId).lean(),
       Branch.find({ companyId: req.companyId, deletedAt: null, ...branchFilter })
         .sort({ isHeadOffice: -1, name: 1 })
@@ -106,6 +123,8 @@ exports.getOrganizationSummary = async (req, res) => {
         .limit(20)
         .lean(),
       getEffectiveSubscription(req.companyId),
+      BillingProfile.findOne({ companyId: req.companyId }).lean(),
+      getTenantBillingInvoices(req.companyId, { limit: 10 }),
     ]);
 
     return sendSuccess(res, 200, 'Organization summary fetched', {
@@ -118,6 +137,9 @@ exports.getOrganizationSummary = async (req, res) => {
       countryWorkflows: workflows,
       subscription,
       planConfig: subscription?.planConfig || getPlanConfig(subscription?.plan),
+      billingProfile,
+      subscriptionInvoices,
+      subscriptionInvoiceSummary: buildInvoiceSummary(subscriptionInvoices),
       recentAuditLogs,
       counts: {
         branches: branches.length,
@@ -473,10 +495,17 @@ exports.saveCountryWorkflow = async (req, res) => {
 
 exports.getSubscriptionSummary = async (req, res) => {
   try {
-    const subscription = await getEffectiveSubscription(req.companyId);
+    const [subscription, billingProfile, subscriptionInvoices] = await Promise.all([
+      getEffectiveSubscription(req.companyId),
+      BillingProfile.findOne({ companyId: req.companyId }).lean(),
+      getTenantBillingInvoices(req.companyId, { limit: 20 }),
+    ]);
     return sendSuccess(res, 200, 'Subscription summary fetched successfully', {
       subscription,
       planConfig: subscription?.planConfig || getPlanConfig(subscription.plan),
+      billingProfile,
+      subscriptionInvoices,
+      subscriptionInvoiceSummary: buildInvoiceSummary(subscriptionInvoices),
     });
   } catch (error) {
     return sendError(res, 500, 'Failed to fetch subscription summary', error.message);
@@ -487,6 +516,6 @@ exports.updateSubscription = async (req, res) => {
   return sendError(
     res,
     403,
-    'Subscription changes are managed by the Super Admin control center. Tenant admins can only view billing details.'
+    'Subscription changes are managed by the Platform Owner control center. Tenant admins can only view billing details.'
   );
 };

@@ -53,25 +53,23 @@ export default function PlatformBillingPage() {
         accent: 'bg-emerald-600',
       },
       {
-        label: 'Trial Tenants',
-        value: overview?.billingOverview?.trialTenants || 0,
-        helper: 'Still within supervised onboarding',
+        label: 'Pending Payments',
+        value: formatCurrency(overview?.billingOverview?.pendingPayments || 0),
+        helper: `${overview?.billingOverview?.pendingInvoices || 0} open invoices`,
         icon: CreditCard,
         accent: 'bg-sky-600',
       },
       {
-        label: 'MRR Approx.',
-        value: formatCurrency(overview?.billingOverview?.mrr || 0),
-        helper: `ARR ${formatCurrency(overview?.billingOverview?.arr || 0)}`,
+        label: 'Collected Revenue',
+        value: formatCurrency(overview?.billingOverview?.totalRevenue || 0),
+        helper: `MRR approx. ${formatCurrency(overview?.billingOverview?.mrr || 0)}`,
         icon: Receipt,
         accent: 'bg-slate-900',
       },
       {
-        label: 'Renewal Risk',
-        value:
-          (overview?.billingOverview?.expiringSubscriptions || 0) +
-          (overview?.billingOverview?.overdueRenewals || 0),
-        helper: `${overview?.billingOverview?.overdueRenewals || 0} overdue`,
+        label: 'Overdue Invoices',
+        value: overview?.billingOverview?.overdueInvoices || 0,
+        helper: `${formatCurrency(overview?.billingOverview?.overdueAmount || 0)} at risk`,
         icon: AlertTriangle,
         accent: 'bg-amber-600',
       },
@@ -114,9 +112,9 @@ export default function PlatformBillingPage() {
         <p className="ds-eyebrow">Billing Control</p>
         <h1 className="ds-title mt-2">Centralized subscription governance</h1>
         <p className="ds-copy mt-2 max-w-4xl">
-          Super Admin owns pricing, plan lifecycle, renewal supervision, and payment status.
-          Tenant admins can view billing details, but only platform operators can modify
-          subscriptions or plan rules.
+          The Platform Owner controls plan rules, invoice generation, renewal supervision, and
+          tenant commercial status. Tenant admins can review billing details, but only the owner
+          control plane can issue invoices, mark payments, or suspend subscriptions.
         </p>
       </div>
 
@@ -244,6 +242,63 @@ export default function PlatformBillingPage() {
           </div>
         </section>
       </div>
+
+      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+              Invoice Ledger
+            </p>
+            <h2 className="mt-2 text-xl font-semibold text-slate-900">
+              Recent owner-issued tenant invoices
+            </h2>
+          </div>
+          <Link href="/platform/tenants" className="ds-button-secondary">
+            Review tenants
+          </Link>
+        </div>
+
+        <div className="mt-6 space-y-3">
+          {(overview?.recentTenantInvoices || []).length ? (
+            (overview?.recentTenantInvoices || []).slice(0, 8).map((invoice: any) => (
+              <div key={invoice._id} className="rounded-2xl border border-slate-200 p-4">
+                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                  <div>
+                    <p className="font-semibold text-slate-900">{invoice.invoiceNumber}</p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      {invoice.planName || invoice.planKey || 'Plan'} / {invoice.billingPeriodLabel || 'Manual period'}
+                    </p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      Due {formatBillingDate(invoice.dueDate)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <StatusPill
+                      tone={
+                        invoice.status === 'paid'
+                          ? 'completed'
+                          : invoice.status === 'overdue'
+                            ? 'overdue'
+                            : 'pending'
+                      }
+                    >
+                      {invoice.status}
+                    </StatusPill>
+                    <p className="font-semibold text-slate-900">
+                      {formatCurrency(invoice.amount || 0, invoice.currency || 'USD')}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ))
+          ) : (
+            <EmptyState
+              title="No platform invoices yet"
+              description="Owner-issued subscription invoices will appear here as tenants are billed manually."
+            />
+          )}
+        </div>
+      </section>
 
       <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex items-start justify-between gap-3">

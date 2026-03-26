@@ -18,6 +18,10 @@ export const superAdminAPI = {
     apiClient.patch(`/super-admin/tenants/${id}/status`, data),
   updateTenantSubscription: (id: string, data: Data) =>
     apiClient.put(`/super-admin/tenants/${id}/subscription`, data),
+  createTenantInvoice: (id: string, data: Data) =>
+    apiClient.post(`/super-admin/tenants/${id}/invoices`, data),
+  updateTenantInvoice: (id: string, invoiceId: string, data: Data) =>
+    apiClient.patch(`/super-admin/tenants/${id}/invoices/${invoiceId}`, data),
   applyTemplate: (id: string, templateKey: string) =>
     apiClient.post(`/super-admin/tenants/${id}/apply-template`, { templateKey }),
   impersonateTenant: (id: string) => apiClient.post(`/super-admin/tenants/${id}/impersonate`),

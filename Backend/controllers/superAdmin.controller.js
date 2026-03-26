@@ -11,9 +11,11 @@ const WebsiteIntegrationSetting = require('../models/WebsiteIntegrationSetting')
 const AutomationRule = require('../models/AutomationRule');
 const Template = require('../models/Template');
 const BillingPlanConfig = require('../models/BillingPlanConfig');
+const BillingProfile = require('../models/BillingProfile');
 const NotificationTemplate = require('../models/NotificationTemplate');
 const DashboardConfig = require('../models/DashboardConfig');
 const AssignmentRuleConfig = require('../models/AssignmentRuleConfig');
+const TenantBillingInvoice = require('../models/TenantBillingInvoice');
 const { sendSuccess, sendError } = require('../utils/responseHandler');
 const { buildEffectiveAccess } = require('../services/accessControl.service');
 const {
@@ -37,6 +39,12 @@ const {
   applyTenantSetupRecommendation,
   getTenantSetupRecommendations,
 } = require('../services/tenantSetupRecommendation.service');
+const {
+  buildInvoiceSummary,
+  createTenantBillingInvoice,
+  getTenantBillingInvoices,
+  updateTenantBillingInvoice,
+} = require('../services/tenantBilling.service');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 const PLATFORM_TEAM_ROLES = ['super_admin', 'super_admin_manager'];
@@ -212,6 +220,19 @@ const buildBillingKpis = (subscriptions = [], planLookup = {}) => {
     ...summary,
     mrr: Number(summary.mrr.toFixed(2)),
     arr: Number(summary.arr.toFixed(2)),
+  };
+};
+
+const buildTenantInvoiceKpis = (invoices = []) => {
+  const summary = buildInvoiceSummary(invoices);
+
+  return {
+    totalRevenue: Number(summary.paid.toFixed(2)),
+    pendingPayments: Number(summary.pending.toFixed(2)),
+    overdueAmount: Number(summary.overdue.toFixed(2)),
+    overdueInvoices: summary.overdueCount,
+    pendingInvoices: summary.pendingCount,
+    totalInvoices: invoices.length,
   };
 };
 
@@ -527,6 +548,7 @@ exports.getOverview = async (req, res) => {
       billingPlans,
       recentAuditLogs,
       subscriptions,
+      tenantInvoices,
     ] = await Promise.all([
       Company.countDocuments({ deletedAt: null }),
       Subscription.countDocuments({ status: { $in: ['trial', 'active'] } }),
@@ -537,6 +559,7 @@ exports.getOverview = async (req, res) => {
       BillingPlanConfig.find({ isActive: true }).sort({ sortOrder: 1, name: 1 }).lean(),
       AuditLog.find({}).sort({ createdAt: -1 }).limit(12).lean(),
       Subscription.find({}).lean(),
+      TenantBillingInvoice.find({}).sort({ dueDate: -1, createdAt: -1 }).lean(),
     ]);
 
     const tenants = await Promise.all(companies.map((company) => buildTenantSummary(company)));
@@ -558,6 +581,7 @@ exports.getOverview = async (req, res) => {
       return acc;
     }, {});
     const billingOverview = buildBillingKpis(subscriptions, billingPlanLookup);
+    const invoiceOverview = buildTenantInvoiceKpis(tenantInvoices);
 
     sendSuccess(res, 200, 'Super admin overview fetched successfully', {
       kpis: {
@@ -566,11 +590,15 @@ exports.getOverview = async (req, res) => {
         totalUsers,
         totalBranches,
       },
-      billingOverview,
+      billingOverview: {
+        ...billingOverview,
+        ...invoiceOverview,
+      },
       tenants,
       templates,
       billingPlans,
       recentAuditLogs,
+      recentTenantInvoices: tenantInvoices,
       subscriptionDistribution,
       moduleUsage,
       supportTools: {
@@ -578,6 +606,7 @@ exports.getOverview = async (req, res) => {
         pastDueTenants: tenants.filter((tenant) => tenant.billingStatus === 'past_due').length,
         lowHealthTenants: tenants.filter((tenant) => tenant.healthScore < 70).length,
         onboardingAlerts: tenants.filter((tenant) => tenant.warnings.length >= 3).length,
+        overdueInvoices: invoiceOverview.overdueInvoices,
       },
     });
   } catch (error) {
@@ -659,6 +688,8 @@ exports.getTenantDetail = async (req, res) => {
       auditLogs,
       templates,
       billingPlans,
+      billingProfile,
+      tenantInvoices,
     ] = await Promise.all([
       getEffectiveSubscription(company._id),
       Branch.find({ companyId: company._id, deletedAt: null })
@@ -680,6 +711,8 @@ exports.getTenantDetail = async (req, res) => {
       AuditLog.find({ companyId: company._id }).sort({ createdAt: -1 }).limit(50).lean(),
       Template.find({ status: 'active' }).sort({ usageCount: -1, name: 1 }).lean(),
       BillingPlanConfig.find({ isActive: true }).sort({ sortOrder: 1, name: 1 }).lean(),
+      BillingProfile.findOne({ companyId: company._id }).lean(),
+      getTenantBillingInvoices(company._id, { limit: 50 }),
     ]);
 
     const health = buildHealthState({
@@ -708,6 +741,9 @@ exports.getTenantDetail = async (req, res) => {
       assignmentRules,
       templates,
       billingPlans,
+      billingProfile,
+      tenantInvoices,
+      tenantInvoiceSummary: buildInvoiceSummary(tenantInvoices),
       auditLogs,
       health,
       usageAlerts: [
@@ -834,6 +870,18 @@ exports.createTenant = async (req, res) => {
     });
 
     await ensureCompanySaaSSetup(company._id);
+    await BillingProfile.findOneAndUpdate(
+      { companyId: company._id },
+      {
+        $set: {
+          billingEmail: consultancy.email,
+          currency: consultancy.currency || 'USD',
+          billingCycle: plan.billingCycle || 'monthly',
+          status: plan.status === 'past_due' ? 'past_due' : 'active',
+        },
+      },
+      { upsert: true, new: true }
+    );
 
     const headOfficeBranch =
       (await Branch.findOne({ companyId: company._id, isHeadOffice: true })) ||
@@ -1090,6 +1138,10 @@ exports.updateTenantSubscription = async (req, res) => {
     }
 
     const resolvedPlan = await getResolvedPlan(req.body.plan || subscription.plan || 'starter');
+    const manualInvoicePayload =
+      req.body.manualInvoice && typeof req.body.manualInvoice === 'object'
+        ? req.body.manualInvoice
+        : null;
     subscription.plan = resolvedPlan.key;
     subscription.status = req.body.status || subscription.status;
     subscription.billingCycle = req.body.billingCycle || subscription.billingCycle;
@@ -1143,24 +1195,6 @@ exports.updateTenantSubscription = async (req, res) => {
       typeof req.body.suspensionReason === 'string'
         ? req.body.suspensionReason.trim()
         : subscription.suspensionReason;
-
-    if (req.body.manualInvoice && typeof req.body.manualInvoice === 'object') {
-      const invoice = req.body.manualInvoice;
-      subscription.paymentHistory = Array.isArray(subscription.paymentHistory)
-        ? subscription.paymentHistory
-        : [];
-      subscription.paymentHistory.unshift({
-        amount: Number(invoice.amount || 0),
-        currency: invoice.currency || 'USD',
-        status: invoice.status || 'draft',
-        invoiceNumber: invoice.invoiceNumber || '',
-        providerInvoiceId: invoice.providerInvoiceId || '',
-        hostedInvoiceUrl: invoice.hostedInvoiceUrl || '',
-        dueAt: normalizeDateValue(invoice.dueAt),
-        paidAt: normalizeDateValue(invoice.paidAt),
-        notes: invoice.notes || '',
-      });
-    }
     await subscription.save();
     clearSubscriptionCache(company._id);
 
@@ -1194,6 +1228,26 @@ exports.updateTenantSubscription = async (req, res) => {
     company.pauseReason = subscription.suspensionReason || company.pauseReason || '';
     await company.save();
 
+    let createdInvoice = null;
+    if (manualInvoicePayload) {
+      const created = await createTenantBillingInvoice({
+        companyId: company._id,
+        payload: {
+          invoiceNumber: manualInvoicePayload.invoiceNumber,
+          amount: manualInvoicePayload.amount,
+          currency: manualInvoicePayload.currency,
+          status: manualInvoicePayload.status,
+          dueDate: manualInvoicePayload.dueAt,
+          paidAt: manualInvoicePayload.paidAt,
+          notes: manualInvoicePayload.notes,
+          planKey: resolvedPlan.key,
+          planName: resolvedPlan.name,
+        },
+        actorUserId: req.user._id,
+      });
+      createdInvoice = created.invoice;
+    }
+
     await logOwnerAction(req, {
       companyId: company._id,
       action: 'tenant_subscription_updated',
@@ -1207,9 +1261,102 @@ exports.updateTenantSubscription = async (req, res) => {
     return sendSuccess(res, 200, 'Tenant subscription updated successfully', {
       subscription,
       planConfig: resolvedPlan,
+      invoice: createdInvoice,
     });
   } catch (error) {
     return sendError(res, 500, 'Failed to update tenant subscription', error.message);
+  }
+};
+
+exports.createTenantInvoice = async (req, res) => {
+  try {
+    const company = await Company.findById(req.params.id).lean();
+    if (!company) {
+      return sendError(res, 404, 'Tenant not found');
+    }
+
+    if (typeof req.body.amount === 'undefined' || !req.body.dueDate) {
+      return sendError(res, 400, 'amount and dueDate are required');
+    }
+
+    const created = await createTenantBillingInvoice({
+      companyId: company._id,
+      payload: req.body,
+      actorUserId: req.user._id,
+    });
+
+    await logOwnerAction(req, {
+      companyId: company._id,
+      action: 'tenant_invoice_created',
+      module: 'billing',
+      resource: 'tenant_invoice',
+      resourceId: created.invoice._id,
+      resourceName: created.invoice.invoiceNumber,
+      changes: {
+        after: {
+          amount: created.invoice.amount,
+          dueDate: created.invoice.dueDate,
+          status: created.invoice.status,
+        },
+      },
+    });
+
+    return sendSuccess(res, 201, 'Tenant invoice created successfully', {
+      invoice: created.invoice,
+      summary: created.summary,
+      billingProfile: created.billingProfile,
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return sendError(res, 409, 'An invoice with this number already exists for the tenant');
+    }
+    return sendError(res, 400, 'Failed to create tenant invoice', error.message);
+  }
+};
+
+exports.updateTenantInvoice = async (req, res) => {
+  try {
+    const company = await Company.findById(req.params.id).lean();
+    if (!company) {
+      return sendError(res, 404, 'Tenant not found');
+    }
+
+    const updated = await updateTenantBillingInvoice({
+      companyId: company._id,
+      invoiceId: req.params.invoiceId,
+      payload: req.body,
+      actorUserId: req.user._id,
+    });
+
+    await logOwnerAction(req, {
+      companyId: company._id,
+      action: 'tenant_invoice_updated',
+      module: 'billing',
+      resource: 'tenant_invoice',
+      resourceId: updated.invoice._id,
+      resourceName: updated.invoice.invoiceNumber,
+      changes: {
+        after: {
+          amount: updated.invoice.amount,
+          dueDate: updated.invoice.dueDate,
+          status: updated.invoice.status,
+        },
+      },
+    });
+
+    return sendSuccess(res, 200, 'Tenant invoice updated successfully', {
+      invoice: updated.invoice,
+      summary: updated.summary,
+      billingProfile: updated.billingProfile,
+    });
+  } catch (error) {
+    if (error.message === 'Tenant invoice not found') {
+      return sendError(res, 404, error.message);
+    }
+    if (error.code === 11000) {
+      return sendError(res, 409, 'An invoice with this number already exists for the tenant');
+    }
+    return sendError(res, 400, 'Failed to update tenant invoice', error.message);
   }
 };
 

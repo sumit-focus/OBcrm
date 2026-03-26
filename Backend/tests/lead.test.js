@@ -12,6 +12,7 @@ const Lead = require('../models/Lead');
 const Student = require('../models/Student');
 const Applicant = require('../models/Applicant');
 const Subscription = require('../models/Subscription');
+const TenantBillingInvoice = require('../models/TenantBillingInvoice');
 const User = require('../models/User');
 const DashboardConfig = require('../models/DashboardConfig');
 
@@ -502,5 +503,130 @@ describe('Platform Billing And AI Setup Flow', () => {
     }).lean();
     expect(createdDashboardConfig).toBeTruthy();
     expect((createdDashboardConfig.widgets || []).length).toBeGreaterThan(0);
+  });
+
+  it('only applies AI setup after approval and keeps the non-approved path inert', async () => {
+    const recommendationResponse = await request(app)
+      .post('/api/super-admin/onboarding/recommendations')
+      .set(auth(superAdminToken))
+      .send({
+        consultancy: {
+          name: 'Approval Check Consultancy',
+          email: 'approval-check@example.com',
+          country: 'Nepal',
+        },
+        onboardingProfile: {
+          targetDestinationCountries: 'Australia',
+          serviceOfferings: 'Study Abroad',
+          businessModel: 'consultancy',
+          teamSize: 6,
+        },
+      });
+
+    expect(recommendationResponse.statusCode).toBe(200);
+
+    const tenantCreateResponse = await request(app)
+      .post('/api/super-admin/tenants')
+      .set(auth(superAdminToken))
+      .send({
+        consultancy: {
+          name: 'Approval Off Tenant',
+          email: 'approval-off-tenant@example.com',
+          country: 'Nepal',
+          timezone: 'Asia/Kathmandu',
+        },
+        adminUser: {
+          name: 'Approval Off Admin',
+          email: 'approval-off-admin@example.com',
+          password: 'Password123!',
+        },
+        aiSetup: {
+          applyRecommendations: false,
+          recommendation: recommendationResponse.body.data.recommendation,
+        },
+      });
+
+    expect(tenantCreateResponse.statusCode).toBe(201);
+    expect(tenantCreateResponse.body.data.aiDashboardConfig).toBeFalsy();
+
+    const createdTenantId = String(tenantCreateResponse.body.data.tenant.id);
+    const createdSubscription = await Subscription.findOne({ companyId: createdTenantId }).lean();
+    expect(createdSubscription.featureAccess.aiSetupAssistant).not.toBe(true);
+  });
+});
+
+describe('Owner Billing Invoice Flow', () => {
+  it('lets the platform owner issue tenant invoices, update status, and exposes them read-only to the tenant', async () => {
+    const createInvoiceResponse = await request(app)
+      .post(`/api/super-admin/tenants/${companyId}/invoices`)
+      .set(auth(superAdminToken))
+      .send({
+        amount: 249,
+        currency: 'USD',
+        status: 'pending',
+        dueDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        billingPeriodLabel: 'April 2026',
+        notes: 'Owner-issued monthly invoice',
+      });
+
+    expect(createInvoiceResponse.statusCode).toBe(201);
+    const tenantInvoiceId = String(createInvoiceResponse.body.data.invoice._id);
+    const tenantInvoiceNumber = createInvoiceResponse.body.data.invoice.invoiceNumber;
+
+    const storedInvoice = await TenantBillingInvoice.findById(tenantInvoiceId).lean();
+    expect(storedInvoice).toBeTruthy();
+    expect(String(storedInvoice.companyId)).toBe(companyId);
+    expect(storedInvoice.status).toBe('pending');
+
+    const tenantDetailResponse = await request(app)
+      .get(`/api/super-admin/tenants/${companyId}`)
+      .set(auth(superAdminToken));
+    expect(tenantDetailResponse.statusCode).toBe(200);
+    expect(
+      tenantDetailResponse.body.data.tenantInvoices.some(
+        (invoice) => invoice.invoiceNumber === tenantInvoiceNumber
+      )
+    ).toBe(true);
+
+    const tenantBillingResponse = await request(app)
+      .get('/api/organization/subscription')
+      .set(auth(adminToken));
+    expect(tenantBillingResponse.statusCode).toBe(200);
+    expect(
+      tenantBillingResponse.body.data.subscriptionInvoices.some(
+        (invoice) => invoice.invoiceNumber === tenantInvoiceNumber
+      )
+    ).toBe(true);
+
+    const otherTenantBillingResponse = await request(app)
+      .get('/api/organization/subscription')
+      .set(auth(adminTwoToken));
+    expect(otherTenantBillingResponse.statusCode).toBe(200);
+    expect(
+      otherTenantBillingResponse.body.data.subscriptionInvoices.some(
+        (invoice) => invoice.invoiceNumber === tenantInvoiceNumber
+      )
+    ).toBe(false);
+
+    const markPaidResponse = await request(app)
+      .patch(`/api/super-admin/tenants/${companyId}/invoices/${tenantInvoiceId}`)
+      .set(auth(superAdminToken))
+      .send({ status: 'paid' });
+    expect(markPaidResponse.statusCode).toBe(200);
+
+    const refreshedSubscription = await Subscription.findOne({ companyId }).lean();
+    expect(refreshedSubscription.paymentStatus).toBe('paid');
+
+    const suspendTenantResponse = await request(app)
+      .patch(`/api/super-admin/tenants/${companyId}/status`)
+      .set(auth(superAdminToken))
+      .send({ status: 'suspended', pauseReason: 'Manual billing hold' });
+    expect(suspendTenantResponse.statusCode).toBe(200);
+
+    const reactivateTenantResponse = await request(app)
+      .patch(`/api/super-admin/tenants/${companyId}/status`)
+      .set(auth(superAdminToken))
+      .send({ status: 'active' });
+    expect(reactivateTenantResponse.statusCode).toBe(200);
   });
 });

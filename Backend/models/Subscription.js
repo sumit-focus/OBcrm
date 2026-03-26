@@ -84,7 +84,7 @@ const subscriptionSchema = new mongoose.Schema(
           currency: { type: String, default: 'USD' },
           status: {
             type: String,
-            enum: ['draft', 'due', 'paid', 'failed', 'void'],
+            enum: ['draft', 'due', 'pending', 'paid', 'overdue', 'failed', 'void'],
             default: 'draft',
           },
           invoiceNumber: String,

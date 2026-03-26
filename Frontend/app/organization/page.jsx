@@ -492,7 +492,7 @@ export default function OrganizationPage() {
                 </div>
                 <div className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
                   <CreditCard className="h-4 w-4" />
-                  Stripe-ready foundation
+                  Owner-controlled billing
                 </div>
               </div>
 
@@ -581,6 +581,58 @@ export default function OrganizationPage() {
                   </div>
                 </div>
 
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div className="rounded-2xl border border-slate-200 p-4">
+                    <p className="text-sm font-semibold text-slate-900">Subscription invoices</p>
+                    <div className="mt-3 space-y-2 text-sm text-slate-600">
+                      <p>
+                        Paid: {summary?.subscriptionInvoiceSummary?.paidCount || 0}
+                      </p>
+                      <p>
+                        Pending: {summary?.subscriptionInvoiceSummary?.pendingCount || 0}
+                      </p>
+                      <p>
+                        Overdue: {summary?.subscriptionInvoiceSummary?.overdueCount || 0}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="rounded-2xl border border-slate-200 p-4">
+                    <p className="text-sm font-semibold text-slate-900">Recent billing notices</p>
+                    {(summary?.subscriptionInvoices || []).length ? (
+                      <div className="mt-3 space-y-2 text-sm text-slate-600">
+                        {(summary.subscriptionInvoices || []).slice(0, 3).map((invoice) => (
+                          <div
+                            key={invoice._id}
+                            className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50 px-3 py-2"
+                          >
+                            <div>
+                              <p className="font-medium text-slate-900">{invoice.invoiceNumber}</p>
+                              <p className="text-xs text-slate-500">
+                                Due {new Date(invoice.dueDate).toLocaleDateString()}
+                              </p>
+                            </div>
+                            <StatusPill
+                              tone={
+                                invoice.status === 'paid'
+                                  ? 'completed'
+                                  : invoice.status === 'overdue'
+                                    ? 'overdue'
+                                    : 'pending'
+                              }
+                            >
+                              {invoice.status}
+                            </StatusPill>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="mt-3 text-sm text-slate-500">
+                        Owner-issued subscription invoices will appear here when billing is active.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
                 {summary?.subscription?.limitStatus?.warnings?.length ? (
                   <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
                     <p className="font-semibold">Plan usage notice</p>
@@ -594,8 +646,8 @@ export default function OrganizationPage() {
 
                 <div className="rounded-2xl bg-slate-50 p-4 text-sm text-slate-600">
                   Subscription pricing, activation, suspension, upgrades, and invoice controls are
-                  managed by the Super Admin control center. Tenant admins can review billing here
-                  but cannot change commercial settings directly.
+                  managed by the Platform Owner control center. Tenant admins can review plan,
+                  invoice, and status details here but cannot change commercial settings directly.
                 </div>
               </div>
             </section>
