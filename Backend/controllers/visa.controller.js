@@ -96,7 +96,7 @@ exports.updateVisaApplication = asyncHandler(async (req, res) => {
   ];
   
   const updateData = {};
-  allowedFields.forEach(field => {
+  allowedFields.forEach((field) => {
     if (req.body[field] !== undefined) updateData[field] = req.body[field];
   });
 
@@ -267,7 +267,7 @@ exports.updateChecklistItem = asyncHandler(async (req, res) => {
   if (!item) return sendError(res, 404, 'Checklist item not found');
 
   const allowedChecklistFields = ['status', 'comments', 'documentOwner', 'expiryDate'];
-  allowedChecklistFields.forEach(field => {
+  allowedChecklistFields.forEach((field) => {
     if (req.body[field] !== undefined) item[field] = req.body[field];
   });
 
@@ -310,7 +310,7 @@ exports.saveFinancialAssessment = asyncHandler(async (req, res) => {
     'ihsAmount'
   ];
 
-  allowedFAFields.forEach(field => {
+  allowedFAFields.forEach((field) => {
     if (req.body[field] !== undefined) visa.financialAssessment[field] = req.body[field];
   });
 

@@ -42,7 +42,7 @@ class VisaEmailService {
     let suggestedStage = null;
 
     for (const [category, keywords] of Object.entries(patterns)) {
-      const matches = keywords.filter(kw => text.includes(kw));
+      const matches = keywords.filter((kw) => text.includes(kw));
       if (matches.length > 0) {
         const score = matches.length * 0.3; // Multi-hit bonus
         if (score > confidence) {
@@ -71,7 +71,7 @@ class VisaEmailService {
       classification,
       confidence,
       suggestedVisaStage: suggestedStage,
-      aiSummary: `AI detected ${classification} signal (confidence: ${(confidence*100).toFixed(0)}%)`,
+      aiSummary: `AI detected ${classification} signal (confidence: ${(confidence * 100).toFixed(0)}%)`,
       evidence: evidence.slice(0, 5),
       requiresHumanReview,
       extractedSignals: evidence,
@@ -214,9 +214,9 @@ class VisaEmailService {
       visaApplicationId: visaId,
       companyId,
     })
-    .sort({ receivedAt: -1 })
-    .populate('appliedBy', 'name email')
-    .lean();
+      .sort({ receivedAt: -1 })
+      .populate('appliedBy', 'name email')
+      .lean();
   }
 }
 

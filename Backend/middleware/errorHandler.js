@@ -21,7 +21,7 @@ const errorHandler = (err, req, res, next) => {
     return res.status(400).json({
       success: false,
       message: 'Validation failed',
-      errors: Object.values(err.errors).map(e => e.message),
+      errors: Object.values(err.errors).map((e) => e.message),
       requestId
     });
   }

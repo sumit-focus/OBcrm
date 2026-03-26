@@ -4,10 +4,7 @@ const User = require('../models/User');
 const Company = require('../models/Company');
 const Branch = require('../models/Branch');
 const { sendSuccess, sendError } = require('../utils/responseHandler');
-const {
-  serializeAuthUser,
-  serializeCompactUser,
-} = require('../src/modules/auth/auth.presenter');
+
 const {
   ensureCompanySaaSSetup,
   getDefaultRoleKey,
@@ -23,7 +20,7 @@ const TOKEN_EXPIRES = '7d';
 // ==================== COMPANY REGISTRATION ====================
 // Called when a new company onboards - creates company & first admin
 exports.registerCompany = async (req, res) => {
-  console.log('[registerCompany] Called with body:', req.body);
+
   try {
     const { companyName, email, password, name, country } = req.body;
 
@@ -31,7 +28,7 @@ exports.registerCompany = async (req, res) => {
       return sendError(res, 400, 'companyName, email, password, and name are required');
     }
 
-    console.log('[registerCompany] Validation passed, checking company existence...');
+
 
     // Check if company already exists
     const existingCompany = await Company.findOne({ email });
@@ -39,7 +36,7 @@ exports.registerCompany = async (req, res) => {
       return sendError(res, 409, 'Company with this email already exists');
     }
 
-    console.log('[registerCompany] Company not found, checking user email...');
+
 
     // Check if user email is globally unique
     const existingUser = await User.findOne({ email });
@@ -50,7 +47,7 @@ exports.registerCompany = async (req, res) => {
     // Generate a unique companyId
     const companyIdStr = 'COMP_' + Math.random().toString(36).substring(2, 15).toUpperCase();
 
-    console.log('[registerCompany] Creating new company...');
+
 
     // Create new company normally now that owner is optional
     const companyDoc = {
@@ -73,14 +70,14 @@ exports.registerCompany = async (req, res) => {
     };
 
     const companyModel = new Company(companyDoc);
-    console.log('[registerCompany] About to save company...');
+
     const company = await companyModel.save();
-    console.log('[registerCompany] Company saved successfully with ID:', company._id);
+
 
     await ensureCompanySaaSSetup(company._id);
     const headOfficeBranch = await Branch.findOne({ companyId: company._id, isHeadOffice: true });
 
-    console.log('[registerCompany] Creating admin user...');
+
     const user = new User({
       companyId: company._id,
       branchId: headOfficeBranch?._id,
@@ -94,18 +91,13 @@ exports.registerCompany = async (req, res) => {
       isActive: true,
     });
 
-    console.log('[registerCompany] About to save user...');
-    await user.save();
-    console.log('[registerCompany] User saved successfully');
 
-    console.log('[registerCompany] User created, updating company owner...');
-
-    await Company.findByIdAndUpdate(company._id, {
+    await user.save();\n\n    await Company.findByIdAndUpdate(company._id, {
       owner: user._id,
       headOfficeBranchId: headOfficeBranch?._id,
     });
 
-    console.log('[registerCompany] Generating token...');
+
 
     // Generate JWT
     const token = jwt.sign(
@@ -114,17 +106,13 @@ exports.registerCompany = async (req, res) => {
       { expiresIn: TOKEN_EXPIRES }
     );
 
-    const serializedUser = await serializeAuthUser(user, company);
-
-    console.log('[registerCompany] SUCCESS');
-
-    sendSuccess(res, 201, 'Company registered successfully', {
+    const serializedUser = await serializeAuthUser(user, company);\n\n    sendSuccess(res, 201, 'Company registered successfully', {
       token,
       company: { id: company._id, name: company.name },
       user: serializedUser,
     });
   } catch (error) {
-    console.error('[registerCompany] ERROR:', error);
+  console.error(error);
     if (error.code === 11000) {
       return sendError(res, 409, 'Email already in use', error.message);
     }
