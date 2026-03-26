@@ -26,6 +26,11 @@ const emptyTemplateForm = {
   qrForms: true,
   advancedWorkflows: true,
   automations: true,
+  notifications: true,
+  bulkImports: false,
+  billing: true,
+  aiSetupAssistant: true,
+  premiumAnalytics: false,
 };
 
 const emptyBillingPlanForm = {
@@ -36,6 +41,12 @@ const emptyBillingPlanForm = {
   priceYearly: 0,
   userLimit: 10,
   branchLimit: 2,
+  storageLimitGb: 5,
+  documentLimit: 500,
+  leadLimitMonthly: 500,
+  applicationLimitMonthly: 200,
+  trialEligible: true,
+  trialDays: 14,
   reports: true,
   publicForms: true,
   websiteIntegration: true,
@@ -43,6 +54,13 @@ const emptyBillingPlanForm = {
   automations: false,
   advancedWorkflows: false,
   customBranding: false,
+  bulkImports: false,
+  notifications: true,
+  transfers: true,
+  commissions: true,
+  billing: true,
+  aiSetupAssistant: false,
+  premiumAnalytics: false,
 };
 
 export default function SuperAdminTemplatesPage() {
@@ -80,7 +98,22 @@ export default function SuperAdminTemplatesPage() {
   }, []);
 
   const featureKeys = useMemo(
-    () => ['reports', 'publicForms', 'websiteIntegration', 'qrForms', 'automations', 'advancedWorkflows', 'customBranding'],
+    () => [
+      'reports',
+      'publicForms',
+      'websiteIntegration',
+      'qrForms',
+      'automations',
+      'advancedWorkflows',
+      'customBranding',
+      'bulkImports',
+      'notifications',
+      'transfers',
+      'commissions',
+      'billing',
+      'aiSetupAssistant',
+      'premiumAnalytics',
+    ],
     []
   );
 
@@ -140,6 +173,12 @@ export default function SuperAdminTemplatesPage() {
         priceYearly: Number(billingPlanForm.priceYearly || 0),
         userLimit: Number(billingPlanForm.userLimit || 0),
         branchLimit: Number(billingPlanForm.branchLimit || 0),
+        storageLimitGb: Number(billingPlanForm.storageLimitGb || 0),
+        documentLimit: Number(billingPlanForm.documentLimit || 0),
+        leadLimitMonthly: Number(billingPlanForm.leadLimitMonthly || 0),
+        applicationLimitMonthly: Number(billingPlanForm.applicationLimitMonthly || 0),
+        trialEligible: Boolean(billingPlanForm.trialEligible),
+        trialDays: Number(billingPlanForm.trialDays || 0),
         featureAccess: Object.fromEntries(featureKeys.map((key) => [key, Boolean(billingPlanForm[key])])),
       });
       setBillingPlanForm(emptyBillingPlanForm);
@@ -256,6 +295,9 @@ export default function SuperAdminTemplatesPage() {
                 <p className="mt-2 text-sm text-slate-600">
                   {plan.userLimit} users / {plan.branchLimit} branches
                 </p>
+                <p className="mt-2 text-sm text-slate-600">
+                  {plan.leadLimitMonthly || 0} leads / {plan.applicationLimitMonthly || 0} applications monthly
+                </p>
               </article>
             ))}
           </div>
@@ -271,8 +313,17 @@ export default function SuperAdminTemplatesPage() {
               <input className={inputClassName} placeholder="Yearly price" type="number" value={billingPlanForm.priceYearly} onChange={(event) => setBillingPlanForm((current) => ({ ...current, priceYearly: event.target.value }))} />
               <input className={inputClassName} placeholder="User limit" type="number" value={billingPlanForm.userLimit} onChange={(event) => setBillingPlanForm((current) => ({ ...current, userLimit: event.target.value }))} />
               <input className={inputClassName} placeholder="Branch limit" type="number" value={billingPlanForm.branchLimit} onChange={(event) => setBillingPlanForm((current) => ({ ...current, branchLimit: event.target.value }))} />
+              <input className={inputClassName} placeholder="Storage limit (GB)" type="number" value={billingPlanForm.storageLimitGb} onChange={(event) => setBillingPlanForm((current) => ({ ...current, storageLimitGb: event.target.value }))} />
+              <input className={inputClassName} placeholder="Document limit" type="number" value={billingPlanForm.documentLimit} onChange={(event) => setBillingPlanForm((current) => ({ ...current, documentLimit: event.target.value }))} />
+              <input className={inputClassName} placeholder="Lead limit / month" type="number" value={billingPlanForm.leadLimitMonthly} onChange={(event) => setBillingPlanForm((current) => ({ ...current, leadLimitMonthly: event.target.value }))} />
+              <input className={inputClassName} placeholder="Application limit / month" type="number" value={billingPlanForm.applicationLimitMonthly} onChange={(event) => setBillingPlanForm((current) => ({ ...current, applicationLimitMonthly: event.target.value }))} />
+              <input className={inputClassName} placeholder="Trial days" type="number" value={billingPlanForm.trialDays} onChange={(event) => setBillingPlanForm((current) => ({ ...current, trialDays: event.target.value }))} />
             </div>
             <textarea className={inputClassName} rows={3} placeholder="Description" value={billingPlanForm.description} onChange={(event) => setBillingPlanForm((current) => ({ ...current, description: event.target.value }))} />
+            <label className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+              <input type="checkbox" checked={Boolean(billingPlanForm.trialEligible)} onChange={(event) => setBillingPlanForm((current) => ({ ...current, trialEligible: event.target.checked }))} />
+              Trial eligible
+            </label>
             <div className="grid gap-3 md:grid-cols-2">
               {featureKeys.map((key) => (
                 <label key={key} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">

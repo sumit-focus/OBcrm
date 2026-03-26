@@ -117,7 +117,7 @@ exports.getOrganizationSummary = async (req, res) => {
       slaConfig,
       countryWorkflows: workflows,
       subscription,
-      planConfig: getPlanConfig(subscription?.plan),
+      planConfig: subscription?.planConfig || getPlanConfig(subscription?.plan),
       recentAuditLogs,
       counts: {
         branches: branches.length,
@@ -476,7 +476,7 @@ exports.getSubscriptionSummary = async (req, res) => {
     const subscription = await getEffectiveSubscription(req.companyId);
     return sendSuccess(res, 200, 'Subscription summary fetched successfully', {
       subscription,
-      planConfig: getPlanConfig(subscription.plan),
+      planConfig: subscription?.planConfig || getPlanConfig(subscription.plan),
     });
   } catch (error) {
     return sendError(res, 500, 'Failed to fetch subscription summary', error.message);
@@ -484,76 +484,9 @@ exports.getSubscriptionSummary = async (req, res) => {
 };
 
 exports.updateSubscription = async (req, res) => {
-  try {
-    const currentSubscription = await getEffectiveSubscription(req.companyId);
-    const plan = String(req.body.plan || currentSubscription.plan || 'starter').toLowerCase();
-    const planConfig = getPlanConfig(plan);
-
-    currentSubscription.plan = plan;
-    currentSubscription.status = req.body.status || currentSubscription.status;
-    currentSubscription.billingCycle = req.body.billingCycle || currentSubscription.billingCycle;
-    currentSubscription.userLimit = normalizeNumber(
-      req.body.userLimit,
-      planConfig.userLimit
-    );
-    currentSubscription.branchLimit = normalizeNumber(
-      req.body.branchLimit,
-      planConfig.branchLimit
-    );
-    currentSubscription.featureAccess = {
-      ...planConfig.featureAccess,
-      ...(currentSubscription.featureAccess?.toObject
-        ? currentSubscription.featureAccess.toObject()
-        : currentSubscription.featureAccess || {}),
-      ...(req.body.featureAccess || {}),
-    };
-    currentSubscription.provider = req.body.provider || currentSubscription.provider;
-    currentSubscription.providerCustomerId =
-      req.body.providerCustomerId || currentSubscription.providerCustomerId;
-    currentSubscription.providerSubscriptionId =
-      req.body.providerSubscriptionId || currentSubscription.providerSubscriptionId;
-    currentSubscription.currentPeriodStart =
-      req.body.currentPeriodStart || currentSubscription.currentPeriodStart;
-    currentSubscription.currentPeriodEnd =
-      req.body.currentPeriodEnd || currentSubscription.currentPeriodEnd;
-    currentSubscription.nextInvoiceDate =
-      req.body.nextInvoiceDate || currentSubscription.nextInvoiceDate;
-    await currentSubscription.save();
-
-    await Company.findByIdAndUpdate(req.companyId, {
-      $set: {
-        'subscription.plan':
-          plan === 'growth' ? 'professional' : plan === 'starter' ? 'free' : plan,
-        'subscription.status':
-          ['inactive', 'past_due'].includes(currentSubscription.status)
-            ? 'suspended'
-            : currentSubscription.status,
-        'limits.maxUsers': currentSubscription.userLimit,
-      },
-    });
-
-    await AuditLog.logAction({
-      companyId: req.companyId,
-      branchId: req.user?.branchId?._id || req.user?.branchId,
-      userId: req.user._id,
-      userName: req.user.name,
-      userEmail: req.user.email,
-      userRole: req.user.role,
-      action: 'subscription_updated',
-      actionType: 'billing',
-      module: 'settings',
-      resource: 'subscription',
-      resourceId: currentSubscription._id,
-      targetId: currentSubscription._id,
-      resourceName: currentSubscription.plan,
-      changes: { after: req.body },
-    });
-
-    return sendSuccess(res, 200, 'Subscription updated successfully', {
-      subscription: currentSubscription,
-      planConfig,
-    });
-  } catch (error) {
-    return sendError(res, 400, 'Failed to update subscription', error.message);
-  }
+  return sendError(
+    res,
+    403,
+    'Subscription changes are managed by the Super Admin control center. Tenant admins can only view billing details.'
+  );
 };

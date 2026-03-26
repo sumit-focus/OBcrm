@@ -41,12 +41,30 @@ export default function SuperAdminTenantDetailPage() {
   const [actionError, setActionError] = useState('');
   const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'overview');
   const [selectedTemplateKey, setSelectedTemplateKey] = useState('');
+  const [manualInvoiceForm, setManualInvoiceForm] = useState({
+    invoiceNumber: '',
+    amount: '',
+    currency: 'USD',
+    status: 'draft',
+    dueAt: '',
+    notes: '',
+  });
   const [subscriptionForm, setSubscriptionForm] = useState({
     plan: '',
     status: '',
+    paymentStatus: 'pending',
     billingCycle: 'monthly',
     userLimit: 0,
     branchLimit: 0,
+    storageLimitGb: 0,
+    documentLimit: 0,
+    leadLimitMonthly: 0,
+    applicationLimitMonthly: 0,
+    trialStartedAt: '',
+    trialEndsAt: '',
+    renewalDate: '',
+    nextInvoiceDate: '',
+    suspensionReason: '',
   });
   const {
     tenantDetail: detail,
@@ -62,9 +80,27 @@ export default function SuperAdminTenantDetailPage() {
       setSubscriptionForm({
         plan: payload?.subscription?.plan || '',
         status: payload?.subscription?.status || '',
+        paymentStatus: payload?.subscription?.paymentStatus || 'pending',
         billingCycle: payload?.subscription?.billingCycle || 'monthly',
         userLimit: payload?.subscription?.userLimit || 0,
         branchLimit: payload?.subscription?.branchLimit || 0,
+        storageLimitGb: payload?.subscription?.storageLimitGb || 0,
+        documentLimit: payload?.subscription?.documentLimit || 0,
+        leadLimitMonthly: payload?.subscription?.leadLimitMonthly || 0,
+        applicationLimitMonthly: payload?.subscription?.applicationLimitMonthly || 0,
+        trialStartedAt: payload?.subscription?.trialStartedAt
+          ? new Date(payload.subscription.trialStartedAt).toISOString().slice(0, 10)
+          : '',
+        trialEndsAt: payload?.subscription?.trialEndsAt
+          ? new Date(payload.subscription.trialEndsAt).toISOString().slice(0, 10)
+          : '',
+        renewalDate: payload?.subscription?.renewalDate
+          ? new Date(payload.subscription.renewalDate).toISOString().slice(0, 10)
+          : '',
+        nextInvoiceDate: payload?.subscription?.nextInvoiceDate
+          ? new Date(payload.subscription.nextInvoiceDate).toISOString().slice(0, 10)
+          : '',
+        suspensionReason: payload?.subscription?.suspensionReason || '',
       });
       setSelectedTemplateKey(payload?.templates?.[0]?.key || '');
     } catch (requestError) {
@@ -159,6 +195,10 @@ export default function SuperAdminTenantDetailPage() {
         ...subscriptionForm,
         userLimit: Number(subscriptionForm.userLimit || 0),
         branchLimit: Number(subscriptionForm.branchLimit || 0),
+        storageLimitGb: Number(subscriptionForm.storageLimitGb || 0),
+        documentLimit: Number(subscriptionForm.documentLimit || 0),
+        leadLimitMonthly: Number(subscriptionForm.leadLimitMonthly || 0),
+        applicationLimitMonthly: Number(subscriptionForm.applicationLimitMonthly || 0),
       });
       await loadDetail();
     } catch (requestError) {
@@ -166,6 +206,41 @@ export default function SuperAdminTenantDetailPage() {
         requestError?.response?.data?.message ||
           requestError?.message ||
           'Failed to save subscription.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const addManualInvoice = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    setActionError('');
+    try {
+      await superAdminAPI.updateTenantSubscription(id, {
+        manualInvoice: {
+          invoiceNumber: manualInvoiceForm.invoiceNumber,
+          amount: Number(manualInvoiceForm.amount || 0),
+          currency: manualInvoiceForm.currency || 'USD',
+          status: manualInvoiceForm.status || 'draft',
+          dueAt: manualInvoiceForm.dueAt || null,
+          notes: manualInvoiceForm.notes || '',
+        },
+      });
+      setManualInvoiceForm({
+        invoiceNumber: '',
+        amount: '',
+        currency: 'USD',
+        status: 'draft',
+        dueAt: '',
+        notes: '',
+      });
+      await loadDetail();
+    } catch (requestError) {
+      setActionError(
+        requestError?.response?.data?.message ||
+          requestError?.message ||
+          'Failed to add manual invoice.'
       );
     } finally {
       setSaving(false);
@@ -361,7 +436,7 @@ export default function SuperAdminTenantDetailPage() {
 
             {activeTab === 'subscription' ? (
               <form className="space-y-4" onSubmit={saveSubscription}>
-                <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                   <label className="block space-y-2">
                     <span className="text-sm font-semibold text-slate-700">Plan</span>
                     <select className={inputClassName} value={subscriptionForm.plan} onChange={(event) => setSubscriptionForm((current) => ({ ...current, plan: event.target.value }))}>
@@ -383,6 +458,24 @@ export default function SuperAdminTenantDetailPage() {
                     </select>
                   </label>
                   <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-slate-700">Payment status</span>
+                    <select className={inputClassName} value={subscriptionForm.paymentStatus} onChange={(event) => setSubscriptionForm((current) => ({ ...current, paymentStatus: event.target.value }))}>
+                      <option value="pending">Pending</option>
+                      <option value="paid">Paid</option>
+                      <option value="past_due">Past due</option>
+                      <option value="failed">Failed</option>
+                      <option value="manual_review">Manual review</option>
+                      <option value="waived">Waived</option>
+                    </select>
+                  </label>
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-slate-700">Billing cycle</span>
+                    <select className={inputClassName} value={subscriptionForm.billingCycle} onChange={(event) => setSubscriptionForm((current) => ({ ...current, billingCycle: event.target.value }))}>
+                      <option value="monthly">Monthly</option>
+                      <option value="yearly">Yearly</option>
+                    </select>
+                  </label>
+                  <label className="block space-y-2">
                     <span className="text-sm font-semibold text-slate-700">User Limit</span>
                     <input type="number" min="1" className={inputClassName} value={subscriptionForm.userLimit} onChange={(event) => setSubscriptionForm((current) => ({ ...current, userLimit: event.target.value }))} />
                   </label>
@@ -390,6 +483,52 @@ export default function SuperAdminTenantDetailPage() {
                     <span className="text-sm font-semibold text-slate-700">Branch Limit</span>
                     <input type="number" min="1" className={inputClassName} value={subscriptionForm.branchLimit} onChange={(event) => setSubscriptionForm((current) => ({ ...current, branchLimit: event.target.value }))} />
                   </label>
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-slate-700">Storage limit (GB)</span>
+                    <input type="number" min="0" className={inputClassName} value={subscriptionForm.storageLimitGb} onChange={(event) => setSubscriptionForm((current) => ({ ...current, storageLimitGb: event.target.value }))} />
+                  </label>
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-slate-700">Document limit</span>
+                    <input type="number" min="0" className={inputClassName} value={subscriptionForm.documentLimit} onChange={(event) => setSubscriptionForm((current) => ({ ...current, documentLimit: event.target.value }))} />
+                  </label>
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-slate-700">Lead limit / month</span>
+                    <input type="number" min="0" className={inputClassName} value={subscriptionForm.leadLimitMonthly} onChange={(event) => setSubscriptionForm((current) => ({ ...current, leadLimitMonthly: event.target.value }))} />
+                  </label>
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-slate-700">Application limit / month</span>
+                    <input type="number" min="0" className={inputClassName} value={subscriptionForm.applicationLimitMonthly} onChange={(event) => setSubscriptionForm((current) => ({ ...current, applicationLimitMonthly: event.target.value }))} />
+                  </label>
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-slate-700">Trial start</span>
+                    <input type="date" className={inputClassName} value={subscriptionForm.trialStartedAt} onChange={(event) => setSubscriptionForm((current) => ({ ...current, trialStartedAt: event.target.value }))} />
+                  </label>
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-slate-700">Trial end</span>
+                    <input type="date" className={inputClassName} value={subscriptionForm.trialEndsAt} onChange={(event) => setSubscriptionForm((current) => ({ ...current, trialEndsAt: event.target.value }))} />
+                  </label>
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-slate-700">Renewal date</span>
+                    <input type="date" className={inputClassName} value={subscriptionForm.renewalDate} onChange={(event) => setSubscriptionForm((current) => ({ ...current, renewalDate: event.target.value }))} />
+                  </label>
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-slate-700">Next invoice date</span>
+                    <input type="date" className={inputClassName} value={subscriptionForm.nextInvoiceDate} onChange={(event) => setSubscriptionForm((current) => ({ ...current, nextInvoiceDate: event.target.value }))} />
+                  </label>
+                  <label className="block space-y-2 md:col-span-2 xl:col-span-3">
+                    <span className="text-sm font-semibold text-slate-700">Suspension reason</span>
+                    <input className={inputClassName} value={subscriptionForm.suspensionReason} onChange={(event) => setSubscriptionForm((current) => ({ ...current, suspensionReason: event.target.value }))} />
+                  </label>
+                </div>
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+                  Usage snapshot: {detail?.subscription?.usage?.activeUsers || 0}/
+                  {detail?.subscription?.userLimit || 0} users,{' '}
+                  {detail?.subscription?.usage?.branches || 0}/
+                  {detail?.subscription?.branchLimit || 0} branches,{' '}
+                  {detail?.subscription?.usage?.leadsThisMonth || 0}/
+                  {detail?.subscription?.leadLimitMonthly || 0} leads,{' '}
+                  {detail?.subscription?.usage?.applicationsThisMonth || 0}/
+                  {detail?.subscription?.applicationLimitMonthly || 0} applications.
                 </div>
                 <button type="submit" disabled={saving || !subscriptionForm.plan || !subscriptionForm.status} className="rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60">
                   {saving ? 'Saving...' : 'Save Subscription'}
@@ -416,6 +555,35 @@ export default function SuperAdminTenantDetailPage() {
                     <p className="mt-1 text-sm text-slate-500">Application: {(workflow.applicationStages || []).map((stage) => stage.label).join(' -> ')}</p>
                   </div>
                 ))}
+                {(detail?.dashboardConfigs || []).length ? (
+                  <div className="rounded-2xl border border-slate-200 p-4">
+                    <p className="font-semibold text-slate-900">Tenant dashboard configuration</p>
+                    <div className="mt-3 space-y-3">
+                      {(detail.dashboardConfigs || []).map((config) => (
+                        <div key={config._id} className="rounded-2xl bg-slate-50 p-4">
+                          <div className="flex items-center justify-between gap-3">
+                            <div>
+                              <p className="font-semibold text-slate-900">{config.name}</p>
+                              <p className="mt-1 text-sm text-slate-500">
+                                {config.scope} / {config.key}
+                              </p>
+                            </div>
+                            <StatusPill tone={config.isActive ? 'completed' : 'lost'}>
+                              {config.isActive ? 'Active' : 'Inactive'}
+                            </StatusPill>
+                          </div>
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            {(config.widgets || []).map((widget) => (
+                              <StatusPill key={`${config._id}-${widget.key || widget.title}`} tone="pending">
+                                {widget.title || widget.key}
+                              </StatusPill>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
               </div>
             ) : null}
 
@@ -463,21 +631,70 @@ export default function SuperAdminTenantDetailPage() {
             ) : null}
 
             {activeTab === 'billing' ? (
-              <div className="space-y-3">
-                {(detail?.subscription?.paymentHistory || detail?.tenant?.billing?.paymentHistory || []).map((payment, index) => (
-                  <div key={`${payment.invoiceNumber || 'payment'}-${index}`} className="rounded-2xl border border-slate-200 p-4">
-                    <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-                      <div>
-                        <p className="font-semibold text-slate-900">{payment.invoiceNumber || payment.providerInvoiceId || 'Payment'}</p>
-                        <p className="mt-1 text-sm text-slate-500">Due {formatDate(payment.dueAt)} / Paid {formatDate(payment.paidAt)}</p>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <StatusPill tone={payment.status === 'paid' ? 'completed' : 'pending'}>{payment.status}</StatusPill>
-                        <p className="font-semibold text-slate-900">{formatCurrency(payment.amount, payment.currency || 'USD')}</p>
+              <div className="space-y-6">
+                <form className="rounded-2xl border border-slate-200 p-4" onSubmit={addManualInvoice}>
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="font-semibold text-slate-900">Manual invoice support</p>
+                      <p className="mt-1 text-sm text-slate-500">
+                        Add a billing record when payment gateway automation is not enabled.
+                      </p>
+                    </div>
+                    <StatusPill tone="pending">Manual billing</StatusPill>
+                  </div>
+                  <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    <label className="block space-y-2">
+                      <span className="text-sm font-semibold text-slate-700">Invoice number</span>
+                      <input className={inputClassName} value={manualInvoiceForm.invoiceNumber} onChange={(event) => setManualInvoiceForm((current) => ({ ...current, invoiceNumber: event.target.value }))} />
+                    </label>
+                    <label className="block space-y-2">
+                      <span className="text-sm font-semibold text-slate-700">Amount</span>
+                      <input type="number" min="0" className={inputClassName} value={manualInvoiceForm.amount} onChange={(event) => setManualInvoiceForm((current) => ({ ...current, amount: event.target.value }))} />
+                    </label>
+                    <label className="block space-y-2">
+                      <span className="text-sm font-semibold text-slate-700">Currency</span>
+                      <input className={inputClassName} value={manualInvoiceForm.currency} onChange={(event) => setManualInvoiceForm((current) => ({ ...current, currency: event.target.value }))} />
+                    </label>
+                    <label className="block space-y-2">
+                      <span className="text-sm font-semibold text-slate-700">Status</span>
+                      <select className={inputClassName} value={manualInvoiceForm.status} onChange={(event) => setManualInvoiceForm((current) => ({ ...current, status: event.target.value }))}>
+                        <option value="draft">Draft</option>
+                        <option value="due">Due</option>
+                        <option value="paid">Paid</option>
+                        <option value="failed">Failed</option>
+                        <option value="void">Void</option>
+                      </select>
+                    </label>
+                    <label className="block space-y-2">
+                      <span className="text-sm font-semibold text-slate-700">Due date</span>
+                      <input type="date" className={inputClassName} value={manualInvoiceForm.dueAt} onChange={(event) => setManualInvoiceForm((current) => ({ ...current, dueAt: event.target.value }))} />
+                    </label>
+                    <label className="block space-y-2 md:col-span-2 xl:col-span-3">
+                      <span className="text-sm font-semibold text-slate-700">Notes</span>
+                      <input className={inputClassName} value={manualInvoiceForm.notes} onChange={(event) => setManualInvoiceForm((current) => ({ ...current, notes: event.target.value }))} />
+                    </label>
+                  </div>
+                  <button type="submit" disabled={saving} className="mt-4 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60">
+                    {saving ? 'Saving...' : 'Add invoice record'}
+                  </button>
+                </form>
+
+                <div className="space-y-3">
+                  {(detail?.subscription?.paymentHistory || detail?.tenant?.billing?.paymentHistory || []).map((payment, index) => (
+                    <div key={`${payment.invoiceNumber || 'payment'}-${index}`} className="rounded-2xl border border-slate-200 p-4">
+                      <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+                        <div>
+                          <p className="font-semibold text-slate-900">{payment.invoiceNumber || payment.providerInvoiceId || 'Payment'}</p>
+                          <p className="mt-1 text-sm text-slate-500">Due {formatDate(payment.dueAt)} / Paid {formatDate(payment.paidAt)}</p>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <StatusPill tone={payment.status === 'paid' ? 'completed' : 'pending'}>{payment.status}</StatusPill>
+                          <p className="font-semibold text-slate-900">{formatCurrency(payment.amount, payment.currency || 'USD')}</p>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             ) : null}
 

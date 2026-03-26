@@ -574,7 +574,7 @@ exports.getBillingOverview = async (req, res) => {
 
     return sendSuccess(res, 200, 'Billing overview fetched successfully', {
       subscription,
-      planConfig: getPlanConfig(subscription.plan),
+      planConfig: subscription?.planConfig || getPlanConfig(subscription.plan),
       invoiceSummary,
       commissionSummary,
       recentInvoices: invoices,

@@ -12,7 +12,7 @@ import {
   formatCurrency,
   formatDate,
 } from '@/components/app/shared';
-import { platformAPI as api } from '@/services/api';
+import { platformAPI } from '@/services/api';
 
 export default function BillingPage() {
   const [loading, setLoading] = useState(true);
@@ -23,7 +23,7 @@ export default function BillingPage() {
     setLoading(true);
     setError('');
     try {
-      const response = await api.get('/platform/billing');
+      const response = await platformAPI.getBillingOverview();
       setBilling(response.data?.data || null);
     } catch (requestError) {
       setBilling(null);

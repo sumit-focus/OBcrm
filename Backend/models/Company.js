@@ -67,7 +67,7 @@ const companySchema = new mongoose.Schema(
       },
       status: {
         type: String,
-        enum: ['active', 'trial', 'suspended', 'cancelled'],
+        enum: ['active', 'trial', 'past_due', 'suspended', 'cancelled'],
         default: 'trial',
       },
       startDate: {
@@ -337,7 +337,7 @@ companySchema.methods.checkLimit = function (limitType) {
 
 // Method: Is company in active state
 companySchema.methods.isInGoodStanding = function () {
-  return this.isActive && !this.isPaused && this.subscription.status !== 'suspended';
+  return this.isActive && !this.isPaused && !['suspended', 'past_due'].includes(this.subscription.status);
 };
 
 module.exports = mongoose.model('Company', companySchema);

@@ -6,6 +6,9 @@ const usageSchema = new mongoose.Schema(
     branches: { type: Number, default: 0 },
     apiCallsThisMonth: { type: Number, default: 0 },
     leadsThisMonth: { type: Number, default: 0 },
+    applicationsThisMonth: { type: Number, default: 0 },
+    documentsCount: { type: Number, default: 0 },
+    storageUsedGb: { type: Number, default: 0 },
   },
   { _id: false }
 );
@@ -27,6 +30,10 @@ const subscriptionSchema = new mongoose.Schema(
     },
     userLimit: { type: Number, default: 10 },
     branchLimit: { type: Number, default: 2 },
+    storageLimitGb: { type: Number, default: 5 },
+    documentLimit: { type: Number, default: 500 },
+    leadLimitMonthly: { type: Number, default: 500 },
+    applicationLimitMonthly: { type: Number, default: 200 },
     status: {
       type: String,
       enum: ['trial', 'active', 'past_due', 'inactive', 'cancelled'],
@@ -52,13 +59,24 @@ const subscriptionSchema = new mongoose.Schema(
       qrForms: { type: Boolean, default: false },
       billing: { type: Boolean, default: true },
       stripeReady: { type: Boolean, default: false },
+      aiSetupAssistant: { type: Boolean, default: false },
+      premiumAnalytics: { type: Boolean, default: false },
     },
     provider: { type: String, default: 'manual' },
     providerCustomerId: { type: String, trim: true },
     providerSubscriptionId: { type: String, trim: true },
+    paymentStatus: {
+      type: String,
+      enum: ['pending', 'paid', 'past_due', 'failed', 'manual_review', 'waived'],
+      default: 'pending',
+    },
+    trialStartedAt: { type: Date },
+    trialEndsAt: { type: Date },
     currentPeriodStart: { type: Date, default: Date.now },
     currentPeriodEnd: { type: Date },
+    renewalDate: { type: Date },
     nextInvoiceDate: { type: Date },
+    suspensionReason: { type: String, trim: true },
     paymentHistory: {
       type: [
         {

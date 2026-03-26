@@ -9,8 +9,6 @@ import {
   ChevronRight,
   Circle,
   CreditCard,
-  FileBarChart2,
-  FileCog,
   LayoutDashboard,
   Layers3,
   LogOut,
@@ -26,7 +24,6 @@ import {
   Sparkles,
   SunMedium,
   Users,
-  Workflow,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
@@ -62,42 +59,16 @@ const NAV_ITEMS = [
     basePath: '/platform/tenants',
   },
   {
-    href: '/platform/onboarding',
-    label: 'Onboarding',
-    icon: Sparkles,
-    basePath: '/platform/onboarding',
-  },
-  {
-    href: '/platform/import',
-    label: 'Import Center',
-    icon: FileCog,
-    basePath: '/platform/import',
-  },
-  {
-    href: '/platform/ai-insights?focus=funnel',
-    label: 'Funnel Monitoring',
-    icon: Workflow,
-    basePath: '/platform/ai-insights',
-    queryKey: 'focus',
-    queryValue: 'funnel',
-  },
-  {
     href: '/platform/billing',
     label: 'Billing',
     icon: CreditCard,
     basePath: '/platform/billing',
   },
   {
-    href: '/platform/alerts',
-    label: 'Alerts',
-    icon: ShieldAlert,
-    basePath: '/platform/alerts',
-  },
-  {
-    href: '/platform/audit',
-    label: 'Audit Logs',
-    icon: FileBarChart2,
-    basePath: '/platform/audit',
+    href: '/platform/onboarding',
+    label: 'Onboarding',
+    icon: Sparkles,
+    basePath: '/platform/onboarding',
   },
   {
     href: '/platform/settings?panel=integrations',
@@ -112,14 +83,6 @@ const NAV_ITEMS = [
     icon: Palette,
     basePath: '/platform/settings',
     panel: 'branding',
-  },
-  {
-    href: '/platform/ai-insights?focus=signals',
-    label: 'AI Insights',
-    icon: Sparkles,
-    basePath: '/platform/ai-insights',
-    queryKey: 'focus',
-    queryValue: 'signals',
   },
   {
     href: '/platform/settings',
@@ -253,7 +216,7 @@ export default function SuperAdminShell({ children }) {
       NAV_ITEMS.filter((item) =>
         canManagePlatform
           ? true
-          : !['Onboarding', 'Import Center', 'White Label', 'Settings'].includes(item.label)
+          : !['Onboarding', 'White Label', 'Settings'].includes(item.label)
       ),
     [canManagePlatform]
   );
@@ -268,13 +231,6 @@ export default function SuperAdminShell({ children }) {
       };
     }
 
-    if (pathname?.startsWith('/platform/import')) {
-      return {
-        title: 'Import Center',
-        description: 'Validate and onboard consultancies safely from structured files.',
-      };
-    }
-
     if (pathname?.startsWith('/platform/onboarding')) {
       return {
         title: 'Onboarding',
@@ -284,8 +240,8 @@ export default function SuperAdminShell({ children }) {
 
     if (pathname?.startsWith('/platform/billing')) {
       return {
-        title: 'Billing Overview',
-        description: 'Plan mix, recurring revenue, and subscription posture.',
+        title: 'Billing',
+        description: 'Centralized subscription governance, renewals, and plan oversight.',
       };
     }
 
@@ -307,13 +263,6 @@ export default function SuperAdminShell({ children }) {
       return {
         title: 'AI Insights',
         description: 'Explainable platform signals across onboarding, billing, launch readiness, and tenant health.',
-      };
-    }
-
-    if (pathname?.startsWith('/platform/audit')) {
-      return {
-        title: 'Audit Logs',
-        description: 'A clean timeline of platform-level actions and visibility events.',
       };
     }
 
@@ -580,13 +529,6 @@ export default function SuperAdminShell({ children }) {
               </div>
               <div className={cn('grid gap-2 pt-2', sidebarCollapsed && 'lg:hidden')}>
                 <Link
-                  href="/platform/billing"
-                  className="inline-flex items-center gap-2 rounded-2xl border border-white/10 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
-                >
-                  <CreditCard className="h-4 w-4" />
-                  Billing Overview
-                </Link>
-                <Link
                   href="/platform/settings?panel=branding"
                   className="inline-flex items-center gap-2 rounded-2xl border border-white/10 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
                 >
@@ -594,11 +536,11 @@ export default function SuperAdminShell({ children }) {
                   White Label
                 </Link>
                 <Link
-                  href="/platform/alerts"
+                  href="/platform/tenants"
                   className="inline-flex items-center gap-2 rounded-2xl border border-white/10 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
                 >
                   <ShieldAlert className="h-4 w-4" />
-                  System Alerts
+                  Tenant Watchlist
                 </Link>
               </div>
             </div>
@@ -657,7 +599,7 @@ export default function SuperAdminShell({ children }) {
                     )}
                   </button>
                   <Link
-                    href="/platform/alerts"
+                    href="/platform/tenants"
                     className="relative inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900"
                   >
                     <Bell className="h-4 w-4" />
@@ -703,9 +645,6 @@ export default function SuperAdminShell({ children }) {
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => router.push('/platform/settings')}>
                         Settings
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => router.push('/platform/audit')}>
-                        Audit Logs
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
