@@ -10,7 +10,7 @@ export const getPermissionMatch = (user: any, moduleKey: string, action = 'view'
     ? user.effectivePermissions
     : [];
   return permissions.find(
-    (permission) =>
+    (permission: any) =>
       permission?.module === moduleKey &&
       (permission.actions?.includes('manage') ||
         permission.actions?.includes('full_access') ||

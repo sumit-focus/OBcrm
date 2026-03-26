@@ -19,7 +19,7 @@ const CourseAiTab: React.FC<CourseAiTabProps> = ({ clientId, clientType, profile
   const [intakeFilter, setIntakeFilter] = useState<string>('All');
   const [eligibleOnly, setEligibleOnly] = useState(false);
 
-  const canGenerate = ['TENANT_ADMIN', 'BRANCH_ADMIN', 'COUNSELLOR'].includes(user?.role);
+  const canGenerate = user?.role ? ['TENANT_ADMIN', 'BRANCH_ADMIN', 'COUNSELLOR'].includes(user.role) : false;
 
   const handleGenerate = async () => {
     try {
