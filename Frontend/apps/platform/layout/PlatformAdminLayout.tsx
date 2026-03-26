@@ -1,3 +1,13 @@
+import React from 'react';
+
+interface Props {
+  children: React.ReactNode;
+}
+
 // Placeholder for PlatformAdminLayout
-const PlatformAdminLayout = ({ children }) => <div>{children}</div>;
+const PlatformAdminLayout: React.FC<Props> = ({ children }) => (
+  <div>{children}</div>
+);
+
 export default PlatformAdminLayout;
+
