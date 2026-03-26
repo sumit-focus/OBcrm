@@ -5,6 +5,7 @@ services:
     rootDir: Backend
     buildCommand: npm install --legacy-peer-deps
     startCommand: npm start
+    healthCheckPath: /health
     autoDeploy: true
     envVars:
       - key: NODE_ENV

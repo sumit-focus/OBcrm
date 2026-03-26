@@ -9,7 +9,7 @@ interface CourseAiTabProps {
 }
 
 const CourseAiTab: React.FC<CourseAiTabProps> = ({ clientId, clientType, profileData }) => {
-  const { user } = useAuth();
+  const { hasRole } = useAuth();
   const [recommendations, setRecommendations] = useState<any[]>(profileData.courseRecommendations || []);
   const [loading, setLoading] = useState(false);
   const [activeFilter, setActiveFilter] = useState('All');
@@ -19,7 +19,14 @@ const CourseAiTab: React.FC<CourseAiTabProps> = ({ clientId, clientType, profile
   const [intakeFilter, setIntakeFilter] = useState<string>('All');
   const [eligibleOnly, setEligibleOnly] = useState(false);
 
-  const canGenerate = user?.role ? ['TENANT_ADMIN', 'BRANCH_ADMIN', 'COUNSELLOR'].includes(user.role) : false;
+  const canGenerate = hasRole([
+    'tenant_admin',
+    'head_office_admin',
+    'admin',
+    'branch_admin',
+    'counsellor',
+    'counselor',
+  ]);
 
   const handleGenerate = async () => {
     try {

@@ -1,8 +1,5 @@
 /** @type {import('next').NextConfig} */
-const DEFAULT_DEPLOYED_API_URL = 'https://obcrms-backend.onrender.com';
-const LEGACY_BACKEND_HOSTS = new Set([
-  'trust-education-crm-api.onrender.com',
-]);
+const DEFAULT_LOCAL_API_URL = 'http://localhost:5000/api';
 const trimTrailingSlash = (value = '') => String(value).replace(/\/+$/, '');
 const normalizeBackendApiUrl = (value = '') => {
   const trimmed = trimTrailingSlash(value);
@@ -13,9 +10,6 @@ const normalizeBackendApiUrl = (value = '') => {
 
   try {
     const parsed = new URL(trimmed);
-    if (LEGACY_BACKEND_HOSTS.has(parsed.hostname)) {
-      parsed.hostname = new URL(DEFAULT_DEPLOYED_API_URL).hostname;
-    }
     const normalizedPath = trimTrailingSlash(parsed.pathname || '');
 
     if (!normalizedPath) {
@@ -29,11 +23,19 @@ const normalizeBackendApiUrl = (value = '') => {
   }
 };
 
+const configuredBackendApiUrl =
+  process.env.NEXT_PUBLIC_API_URL || process.env.REACT_APP_API_URL || '';
 const backendApiUrl = normalizeBackendApiUrl(
-  process.env.NEXT_PUBLIC_API_URL ||
-  process.env.REACT_APP_API_URL ||
-  DEFAULT_DEPLOYED_API_URL
+  configuredBackendApiUrl ||
+  (process.env.NODE_ENV === 'production' ? '' : DEFAULT_LOCAL_API_URL)
 );
+
+if (process.env.NODE_ENV === 'production' && !configuredBackendApiUrl) {
+  // Fail safe by disabling rewrites instead of silently shipping against an old backend URL.
+  console.warn(
+    '[next.config] Missing NEXT_PUBLIC_API_URL or REACT_APP_API_URL. Production API rewrites are disabled until it is configured.'
+  );
+}
 
 const nextConfig = {
   reactStrictMode: true,
