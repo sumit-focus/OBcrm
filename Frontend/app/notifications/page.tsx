@@ -10,21 +10,50 @@ import {
   StatusPill,
   formatDateTime,
 } from '@/components/app/shared';
-import api from '@/services/api';
+import { notificationAPI } from '@/services/api';
 import { useDashboardStore } from '@/src/stores/AppDataStore';
 
+interface Notification {
+  _id: string;
+  title: string;
+  message: string;
+  type: string;
+  read: boolean;
+  createdAt: string;
+}
+
+interface NotificationMetaTypeItem {
+  _id: string;
+}
+
+interface NotificationMeta {
+  unreadCount: number;
+  byType: NotificationMetaTypeItem[];
+}
+
+interface DashboardStoreNotifications {
+  notifications: Notification[];
+  notificationMeta: NotificationMeta;
+  loadingNotifications: boolean;
+  error: string | null;
+  loadNotifications: (params: Record<string, unknown>) => Promise<void>;
+}
+
 export default function NotificationsPage() {
-  const [actionError, setActionError] = useState('');
-  const [filter, setFilter] = useState('all');
+  const [actionError, setActionError] = useState<string | null>('');
+  const filterRef = useState('all');
+  const filter = filterRef[0];
+  const setFilter = filterRef[1];
+
   const {
     notifications,
     notificationMeta: meta,
     loadingNotifications,
     error: storeError,
     loadNotifications: loadNotificationsStore,
-  } = useDashboardStore();
+  } = useDashboardStore() as DashboardStoreNotifications;
 
-  const loadNotifications = async (nextFilter = filter) => {
+  const loadNotifications = async (nextFilter: string = filter) => {
     try {
       setActionError('');
       await loadNotificationsStore({
@@ -32,10 +61,11 @@ export default function NotificationsPage() {
         ...(nextFilter !== 'all' && nextFilter !== 'unread' ? { type: nextFilter } : {}),
         limit: 50,
       });
-    } catch (requestError: any) {
+    } catch (requestError: unknown) {
+      const error = requestError as Error;
       setActionError(
-        requestError?.response?.data?.message ||
-          requestError?.message ||
+        (error as any)?.response?.data?.message ||
+          error.message ||
           'Failed to load notifications.'
       );
     }
@@ -52,10 +82,11 @@ export default function NotificationsPage() {
     try {
       await notificationAPI.markRead(notificationId);
       await loadNotifications();
-    } catch (requestError: any) {
+    } catch (requestError: unknown) {
+      const error = requestError as Error;
       setActionError(
-        requestError?.response?.data?.message ||
-          requestError?.message ||
+        (error as any)?.response?.data?.message ||
+          error.message ||
           'Failed to update the notification.'
       );
     }
@@ -65,10 +96,11 @@ export default function NotificationsPage() {
     try {
       await notificationAPI.markAllRead();
       await loadNotifications();
-    } catch (requestError: any) {
+    } catch (requestError: unknown) {
+      const error = requestError as Error;
       setActionError(
-        requestError?.response?.data?.message ||
-          requestError?.message ||
+        (error as any)?.response?.data?.message ||
+          error.message ||
           'Failed to mark all notifications as read.'
       );
     }
@@ -105,7 +137,7 @@ export default function NotificationsPage() {
                 </h3>
               </div>
               <div className="flex flex-wrap gap-2">
-                {['all', 'unread', ...meta.byType.map((item) => item._id)].map((value) => (
+                {['all', 'unread', ...meta.byType.map((item: NotificationMetaTypeItem) => item._id)].map((value: string) => (
                   <button
                     key={value}
                     type="button"
@@ -122,8 +154,8 @@ export default function NotificationsPage() {
                     {value === 'all'
                       ? 'All'
                       : value === 'unread'
-                        ? 'Unread'
-                        : String(value).replace(/_/g, ' ')}
+                      ? 'Unread'
+                      : String(value).replace(/_/g, ' ')}
                   </button>
                 ))}
               </div>
@@ -133,7 +165,7 @@ export default function NotificationsPage() {
           <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
             {notifications.length ? (
               <div className="space-y-4">
-                {notifications.map((notification) => (
+                {notifications.map((notification: Notification) => (
                   <div
                     key={notification._id}
                     className={`rounded-3xl border p-4 ${
@@ -184,4 +216,3 @@ export default function NotificationsPage() {
     </AppShell>
   );
 }
-

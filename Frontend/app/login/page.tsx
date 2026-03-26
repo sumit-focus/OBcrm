@@ -12,7 +12,7 @@ function LoginForm() {
 
     const handleLogin = (e: React.FormEvent) => {
         e.preventDefault();
-        login(role);
+        login('mock-token-' + role, { id: 'mock', name: 'Mock User', email: 'mock@example.com', role });
         if (role === 'SUPER_ADMIN') {
             router.push('/superadmin');
         } else if (role === 'ADMIN') {
