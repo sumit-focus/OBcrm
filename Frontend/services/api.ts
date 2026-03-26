@@ -1,4 +1,3 @@
-
 import apiClient from './apiClient';
 
 export const superAdminAPI = {
@@ -125,3 +124,9 @@ export const commissionAPI = {
 export const agentAPI = {
     getAgents: (params) => apiClient.get('/agents', { params }),
 };
+
+export const notificationAPI = {
+  markRead: (id) => apiClient.post(`/notifications/${id}/read`),
+  markAllRead: () => apiClient.post('/notifications/read-all'),
+};
+

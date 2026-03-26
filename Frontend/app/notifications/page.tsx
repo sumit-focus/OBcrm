@@ -10,7 +10,7 @@ import {
   StatusPill,
   formatDateTime,
 } from '@/components/app/shared';
-import api from '@/services/api';
+// import { notificationAPI } from '@/services/api';
 import { useDashboardStore } from '@/src/stores/AppDataStore';
 
 export default function NotificationsPage() {
@@ -49,6 +49,8 @@ export default function NotificationsPage() {
   }, []);
 
   const handleMarkRead = async (notificationId: string) => {
+    console.log('Mark read:', notificationId); // TODO: Implement when API ready
+  };
     try {
       await notificationAPI.markRead(notificationId);
       await loadNotifications();
@@ -62,6 +64,8 @@ export default function NotificationsPage() {
   };
 
   const handleMarkAllRead = async () => {
+    console.log('Mark all read'); // TODO: Implement when API ready
+  };
     try {
       await notificationAPI.markAllRead();
       await loadNotifications();
