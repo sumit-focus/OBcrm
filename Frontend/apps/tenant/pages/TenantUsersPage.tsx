@@ -1,3 +1,7 @@
-// Placeholder for TenantUsersPage
-const TenantUsersPage = () => <div>Tenant Users Page</div>;
-export default TenantUsersPage;
+'use client';
+
+import OrganizationPage from '@/app/organization/page';
+
+export default function TenantUsersPage() {
+  return <OrganizationPage />;
+}

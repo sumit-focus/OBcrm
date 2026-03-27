@@ -5,18 +5,19 @@ import React, { useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTheme } from '@/context/ThemeContext';
-import { LayoutDashboard, PhoneCall, Users, GraduationCap, ClipboardList, CreditCard, Building, Settings, PieChart } from 'lucide-react';
+import { LayoutDashboard, PhoneCall, Users, GraduationCap, ClipboardList, Building, Settings, PieChart, Route, Bell } from 'lucide-react';
 
 const navItems = [
-    { name: 'Dashboard', href: '/admin', icon: LayoutDashboard },
-    { name: 'Leads & Pipeline', href: '/admin/leads', icon: Users },
-    { name: 'Students', href: '/admin/students', icon: GraduationCap },
-    { name: 'Applications', href: '/admin/applications', icon: ClipboardList },
-    { name: 'Follow-ups', href: '/admin/followups', icon: PhoneCall },
-    { name: 'Branches', href: '/admin/branches', icon: Building },
-    { name: 'Invoices', href: '/admin/invoices', icon: CreditCard },
-    { name: 'Reports', href: '/admin/reports', icon: PieChart },
-    { name: 'Company Settings', href: '/admin/settings', icon: Settings },
+    { name: 'Dashboard', href: '/tenant/dashboard', icon: LayoutDashboard },
+    { name: 'Leads', href: '/tenant/leads', icon: Users },
+    { name: 'Pipeline', href: '/tenant/pipeline', icon: Route },
+    { name: 'Students', href: '/tenant/students', icon: GraduationCap },
+    { name: 'Applications', href: '/tenant/applications', icon: ClipboardList },
+    { name: 'Follow-ups', href: '/tenant/follow-ups', icon: PhoneCall },
+    { name: 'Notifications', href: '/notifications', icon: Bell },
+    { name: 'Branches', href: '/tenant/branches', icon: Building },
+    { name: 'Reports', href: '/tenant/reports', icon: PieChart },
+    { name: 'Company Settings', href: '/tenant/settings', icon: Settings },
 ];
 
 export default function TenantAdminSidebar() {
@@ -47,7 +48,7 @@ export default function TenantAdminSidebar() {
                 {navItems.map((item) => {
                     const Icon = item.icon;
                     // Active state checking logic avoiding root overlaps
-                    const isActive = pathname === item.href || (pathname?.startsWith(item.href + '/') && item.href !== '/admin');
+                    const isActive = pathname === item.href || pathname?.startsWith(item.href + '/');
                     return (
                         <Link
                             key={item.name}

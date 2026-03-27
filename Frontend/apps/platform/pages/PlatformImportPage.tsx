@@ -1,3 +1,7 @@
-// Placeholder for PlatformImportPage
-const PlatformImportPage = () => <div>Platform Import Page</div>;
-export default PlatformImportPage;
+'use client';
+
+import SuperAdminOnboardingPage from '@/app/admin/onboarding/page';
+
+export default function PlatformImportPage() {
+  return <SuperAdminOnboardingPage />;
+}

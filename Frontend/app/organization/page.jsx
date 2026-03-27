@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Building2, CreditCard, Globe2, ShieldCheck, Users, Workflow } from 'lucide-react';
 import AppShell from '@/components/app/app-shell';
 import {
@@ -30,7 +31,36 @@ const emptyWorkflowForm = {
   offerDecisionHours: 72,
 };
 
+const PANEL_COPY = {
+  branches: {
+    title: 'Branches',
+    description:
+      'Review branch visibility, head office structure, and location coverage inside the tenant workspace.',
+    focusSection: 'branches',
+  },
+  users: {
+    title: 'Users',
+    description:
+      'Review tenant staff, role coverage, branch assignment, and access status from one workspace view.',
+    focusSection: 'users',
+  },
+  roles: {
+    title: 'Roles & Access',
+    description:
+      'Review tenant role coverage, permission bundles, and access structure from one workspace view.',
+    focusSection: 'roles',
+  },
+};
+
 export default function OrganizationPage() {
+  const searchParams = useSearchParams();
+  const currentPanel = searchParams?.get('panel') || '';
+  const panelCopy = PANEL_COPY[currentPanel] || null;
+  const title = panelCopy?.title || 'Organization';
+  const description =
+    panelCopy?.description ||
+    'Tenant setup, branch hierarchy, RBAC structure, SLA policies, and the recent audit trail for enterprise operations.';
+  const focusSection = panelCopy?.focusSection || '';
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -100,6 +130,17 @@ export default function OrganizationPage() {
   useEffect(() => {
     loadSummary();
   }, []);
+
+  useEffect(() => {
+    if (!focusSection || loading || typeof window === 'undefined') {
+      return;
+    }
+
+    window.requestAnimationFrame(() => {
+      const section = document.getElementById(`${focusSection}-section`);
+      section?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }, [focusSection, loading]);
 
   const cards = useMemo(
     () => [
@@ -218,8 +259,8 @@ export default function OrganizationPage() {
 
   return (
     <AppShell
-      title="Organization"
-      description="Tenant setup, branch hierarchy, RBAC structure, SLA policies, and the recent audit trail for enterprise operations."
+      title={title}
+      description={description}
     >
       {loading ? <LoadingState label="Loading organization workspace..." /> : null}
 
@@ -241,7 +282,10 @@ export default function OrganizationPage() {
           </div>
 
           <div className="grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
-            <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+            <section
+              id="branches-section"
+              className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm"
+            >
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
                 Branch Visibility
               </p>
@@ -286,7 +330,10 @@ export default function OrganizationPage() {
               </div>
             </section>
 
-            <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+            <section
+              id="roles-section"
+              className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm"
+            >
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
                 SLA Policy
               </p>
@@ -480,7 +527,10 @@ export default function OrganizationPage() {
               </div>
             </section>
 
-            <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+            <section
+              id="users-section"
+              className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm"
+            >
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">

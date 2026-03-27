@@ -10,7 +10,7 @@ import {
   StatusPill,
 } from '@/components/app/shared';
 import { useAuth } from '@/context/AuthContext';
-import { superAdminAPI as api } from '@/services/api';
+import { superAdminAPI } from '@/services/api';
 import { useTenantStore } from '@/context/AppDataStore';
 
 const inputClassName =
@@ -86,7 +86,7 @@ export default function SuperAdminTenantsPage() {
     setBusyId(tenantId);
     setActionError('');
     try {
-      const response = await api.post(`/super-admin/tenants/${tenantId}/impersonate`);
+      const response = await superAdminAPI.impersonateTenant(tenantId);
       await login(response.data?.data);
       router.push('/tenant/dashboard');
     } catch (requestError) {
@@ -104,7 +104,7 @@ export default function SuperAdminTenantsPage() {
     setBusyId(tenantId);
     setActionError('');
     try {
-      await api.patch(`/super-admin/tenants/${tenantId}/status`, { status });
+      await superAdminAPI.updateTenantStatus(tenantId, { status });
       await loadTenants(filters);
     } catch (requestError) {
       setActionError(
@@ -125,7 +125,11 @@ export default function SuperAdminTenantsPage() {
     setBulkBusy(true);
     setActionError('');
     try {
-      await Promise.all(selectedIds.map((tenantId) => api.patch(`/super-admin/tenants/${tenantId}/status`, { status })));
+      await Promise.all(
+        selectedIds.map((tenantId) =>
+          superAdminAPI.updateTenantStatus(tenantId, { status })
+        )
+      );
       setSelectedIds([]);
       await loadTenants(filters);
     } catch (requestError) {

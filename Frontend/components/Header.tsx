@@ -19,7 +19,18 @@ export default function Header() {
 
     // Basic dynamic title extraction from pathname
     const getPageTitle = () => {
-        if (!pathname || pathname === '/dashboard' || pathname === '/superadmin' || pathname === '/admin' || pathname === '/staff') return 'Dashboard';
+        if (
+            !pathname ||
+            pathname === '/dashboard' ||
+            pathname === '/platform' ||
+            pathname === '/platform/dashboard' ||
+            pathname === '/tenant' ||
+            pathname === '/tenant/dashboard' ||
+            pathname === '/superadmin' ||
+            pathname === '/super-admin' ||
+            pathname === '/admin' ||
+            pathname === '/staff'
+        ) return 'Dashboard';
         const parts = pathname.split('/').filter(Boolean);
         const lastPart = parts[parts.length - 1];
         return lastPart.charAt(0).toUpperCase() + lastPart.slice(1).replace(/-/g, ' ');

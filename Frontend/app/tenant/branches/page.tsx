@@ -1,7 +1,5 @@
-'use client';
-
-// import TenantBranchesPage from '@/apps/tenant/pages/TenantBranchesPage';
+import { redirect } from 'next/navigation';
 
 export default function TenantBranchesRoute() {
-  return <div>Tenant Branches</div>;
+  redirect('/tenant/settings?panel=branches');
 }

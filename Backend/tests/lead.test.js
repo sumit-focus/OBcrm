@@ -187,6 +187,7 @@ describe('Lead Core Flow', () => {
         branchId: headOfficeBranchId,
         assignedCounsellor: counselorUserId,
         preferredCountries: ['Australia'],
+        notes: 'Warm website enquiry',
       });
 
     expect(createResponse.statusCode).toBe(201);
@@ -197,6 +198,13 @@ describe('Lead Core Flow', () => {
     expect(String(leadInDb.companyId)).toBe(companyId);
     expect(leadInDb.status).toBe('new');
     expect(leadInDb.stage).toBe(1);
+    expect(leadInDb.notes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          content: 'Warm website enquiry',
+        }),
+      ])
+    );
 
     const listResponse = await request(app).get('/api/leads').set(auth(adminToken));
     expect(listResponse.statusCode).toBe(200);

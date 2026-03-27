@@ -114,7 +114,7 @@ export default function ChatPage() {
       return;
     }
 
-    await api.post(`/chat/conversations/${conversationId}/seen`);
+    await api.markConversationSeen(conversationId);
   };
 
   const openConversation = async (conversationId) => {
@@ -124,7 +124,7 @@ export default function ChatPage() {
     setError('');
 
     try {
-      const response = await api.get(`/chat/conversations/${conversationId}/messages`);
+      const response = await api.getConversationMessages(conversationId);
       setMessages(response.data?.data?.messages || []);
 
       if (socketRef.current) {
@@ -153,8 +153,8 @@ export default function ChatPage() {
 
     try {
       const [usersResponse, conversationsResponse] = await Promise.all([
-        api.get('/chat/users'),
-        api.get('/chat/conversations'),
+        api.getUsers(),
+        api.getConversations(),
       ]);
 
       const nextUsers = usersResponse.data?.data?.users || [];
@@ -276,7 +276,7 @@ export default function ChatPage() {
 
   const startConversation = async (participantId) => {
     try {
-      const response = await api.post('/chat/conversations', { participantId });
+      const response = await api.startConversation(participantId);
       const conversation = response.data?.data?.conversation;
 
       if (!conversation?.id) {
@@ -326,7 +326,7 @@ export default function ChatPage() {
           );
         });
       } else {
-        const response = await api.post('/chat/messages', {
+        const response = await api.sendMessage({
           conversationId: activeConversation.id,
           participantId: activeConversation.counterpart?.id,
           text,

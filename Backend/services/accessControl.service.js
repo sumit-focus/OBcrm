@@ -226,11 +226,13 @@ const getFieldAccessLevel = (user, fieldKey, fallback = 'read-write') => {
 };
 
 const getUserBranchIds = (user) =>
-  uniq([
-    user.branchId,
-    ...(Array.isArray(user.additionalBranchIds) ? user.additionalBranchIds : []),
-    ...(Array.isArray(user.accessibleBranchIds) ? user.accessibleBranchIds : []),
-  ]);
+  uniq(
+    [
+      user.branchId,
+      ...(Array.isArray(user.additionalBranchIds) ? user.additionalBranchIds : []),
+      ...(Array.isArray(user.accessibleBranchIds) ? user.accessibleBranchIds : []),
+    ].map((value) => toObjectIdString(value))
+  );
 
 const getManagedUserIds = async (user) => {
   if (!user || !user.effectiveAccess?.managerEnabled) {

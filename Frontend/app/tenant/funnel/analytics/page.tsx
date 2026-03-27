@@ -1,7 +1,5 @@
-'use client';
-
-// import FunnelAnalyticsPage from '@/modules/funnel/pages/FunnelAnalyticsPage';
+import { redirect } from 'next/navigation';
 
 export default function TenantFunnelAnalyticsRoute() {
-  return <div>Funnel Analytics</div>;
+  redirect('/tenant/reports');
 }

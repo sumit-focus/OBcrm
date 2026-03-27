@@ -1,7 +1,5 @@
-'use client';
-
-import FunnelSettingsPage from '@/modules/funnel/pages/FunnelSettingsPage';
+import { redirect } from 'next/navigation';
 
 export default function TenantFunnelSettingsRoute() {
-  return <FunnelSettingsPage />;
+  redirect('/tenant/settings');
 }

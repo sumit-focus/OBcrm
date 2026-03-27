@@ -1,7 +1,5 @@
-'use client';
-
-import PlatformImportPage from '@/apps/platform/pages/PlatformImportPage';
+import { redirect } from 'next/navigation';
 
 export default function PlatformImportRoute() {
-  return <PlatformImportPage />;
+  redirect('/platform/onboarding');
 }

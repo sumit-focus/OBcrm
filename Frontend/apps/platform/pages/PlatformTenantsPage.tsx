@@ -1,3 +1,7 @@
-// Placeholder for PlatformTenantsPage
-const PlatformTenantsPage = () => <div>Platform Tenants Page</div>;
-export default PlatformTenantsPage;
+'use client';
+
+import SuperAdminTenantsPage from '@/app/admin/tenants/page';
+
+export default function PlatformTenantsPage() {
+  return <SuperAdminTenantsPage />;
+}

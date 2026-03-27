@@ -85,6 +85,61 @@ const nextConfig = {
         permanent: false,
       },
       {
+        source: '/admin/leads',
+        destination: '/tenant/leads',
+        permanent: false,
+      },
+      {
+        source: '/admin/leads/:path*',
+        destination: '/tenant/leads/:path*',
+        permanent: false,
+      },
+      {
+        source: '/admin/followups',
+        destination: '/tenant/follow-ups',
+        permanent: false,
+      },
+      {
+        source: '/admin/follow-ups',
+        destination: '/tenant/follow-ups',
+        permanent: false,
+      },
+      {
+        source: '/admin/students',
+        destination: '/tenant/students',
+        permanent: false,
+      },
+      {
+        source: '/admin/applications',
+        destination: '/tenant/applications',
+        permanent: false,
+      },
+      {
+        source: '/admin/branches',
+        destination: '/tenant/branches',
+        permanent: false,
+      },
+      {
+        source: '/admin/reports',
+        destination: '/tenant/reports',
+        permanent: false,
+      },
+      {
+        source: '/admin/settings',
+        destination: '/tenant/settings',
+        permanent: false,
+      },
+      {
+        source: '/admin/users',
+        destination: '/tenant/users',
+        permanent: false,
+      },
+      {
+        source: '/admin/transfers',
+        destination: '/tenant/transfers',
+        permanent: false,
+      },
+      {
         source: '/admin/overview',
         destination: '/platform/dashboard',
         permanent: false,
@@ -107,6 +162,131 @@ const nextConfig = {
       {
         source: '/admin/templates',
         destination: '/platform/settings',
+        permanent: false,
+      },
+      {
+        source: '/superadmin',
+        destination: '/platform/dashboard',
+        permanent: false,
+      },
+      {
+        source: '/superadmin/tenants',
+        destination: '/platform/tenants',
+        permanent: false,
+      },
+      {
+        source: '/superadmin/tenants/:path*',
+        destination: '/platform/tenants/:path*',
+        permanent: false,
+      },
+      {
+        source: '/superadmin/onboarding',
+        destination: '/platform/onboarding',
+        permanent: false,
+      },
+      {
+        source: '/superadmin/billing',
+        destination: '/platform/billing',
+        permanent: false,
+      },
+      {
+        source: '/superadmin/users',
+        destination: '/platform/settings?panel=team',
+        permanent: false,
+      },
+      {
+        source: '/superadmin/roles',
+        destination: '/platform/settings?panel=roles',
+        permanent: false,
+      },
+      {
+        source: '/superadmin/settings',
+        destination: '/platform/settings',
+        permanent: false,
+      },
+      {
+        source: '/superadmin/:path*',
+        destination: '/platform/dashboard',
+        permanent: false,
+      },
+      {
+        source: '/super-admin',
+        destination: '/platform/dashboard',
+        permanent: false,
+      },
+      {
+        source: '/super-admin/tenants',
+        destination: '/platform/tenants',
+        permanent: false,
+      },
+      {
+        source: '/super-admin/tenants/:path*',
+        destination: '/platform/tenants/:path*',
+        permanent: false,
+      },
+      {
+        source: '/super-admin/onboarding',
+        destination: '/platform/onboarding',
+        permanent: false,
+      },
+      {
+        source: '/super-admin/billing',
+        destination: '/platform/billing',
+        permanent: false,
+      },
+      {
+        source: '/super-admin/users',
+        destination: '/platform/settings?panel=team',
+        permanent: false,
+      },
+      {
+        source: '/super-admin/roles',
+        destination: '/platform/settings?panel=roles',
+        permanent: false,
+      },
+      {
+        source: '/super-admin/settings',
+        destination: '/platform/settings',
+        permanent: false,
+      },
+      {
+        source: '/super-admin/:path*',
+        destination: '/platform/dashboard',
+        permanent: false,
+      },
+      {
+        source: '/owner',
+        destination: '/platform/dashboard',
+        permanent: false,
+      },
+      {
+        source: '/owner/tenants',
+        destination: '/platform/tenants',
+        permanent: false,
+      },
+      {
+        source: '/owner/onboarding',
+        destination: '/platform/onboarding',
+        permanent: false,
+      },
+      {
+        source: '/owner/billing',
+        destination: '/platform/billing',
+        permanent: false,
+      },
+      {
+        source: '/owner/settings',
+        destination: '/platform/settings',
+        permanent: false,
+      },
+      {
+        source: '/owner/roles',
+        destination: '/platform/settings?panel=roles',
+        permanent: false,
+      },
+      {
+        source: '/owner/:path*',
+        destination: '/platform/dashboard',
         permanent: false,
       },
       {
@@ -167,6 +347,16 @@ const nextConfig = {
       {
         source: '/public-forms',
         destination: '/tenant/forms',
+        permanent: false,
+      },
+      {
+        source: '/staff',
+        destination: '/tenant/dashboard',
+        permanent: false,
+      },
+      {
+        source: '/staff/:path*',
+        destination: '/tenant/dashboard',
         permanent: false,
       },
     ];
