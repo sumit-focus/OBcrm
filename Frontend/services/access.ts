@@ -1,9 +1,20 @@
 'use client';
 
-export const normalizeRoleKey = (user: any): string =>
-  String(user?.primaryRoleKey || user?.role || '')
+const PLATFORM_ROLES = new Set(['super_admin', 'super_admin_manager']);
+
+export const normalizeRoleKey = (user: any): string => {
+  const directRole = String(user?.role || '')
     .trim()
     .toLowerCase();
+
+  if (PLATFORM_ROLES.has(directRole)) {
+    return directRole;
+  }
+
+  return String(user?.primaryRoleKey || user?.role || '')
+    .trim()
+    .toLowerCase();
+};
 
 export const getPermissionMatch = (user: any, moduleKey: string, action = 'view'): any => {
   const permissions = Array.isArray(user?.effectivePermissions)

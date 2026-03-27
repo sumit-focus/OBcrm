@@ -21,8 +21,17 @@ const decodeTokenPayload = (token?: string | null) => {
 const isPlatformRole = (role: string) =>
   ['super_admin', 'super_admin_manager'].includes(String(role || '').toLowerCase());
 
+const getRoleKey = (payload: any) => {
+  const directRole = String(payload?.role || '').toLowerCase();
+  if (isPlatformRole(directRole)) {
+    return directRole;
+  }
+
+  return String(payload?.primaryRoleKey || payload?.role || '').toLowerCase();
+};
+
 const getWorkspaceDestination = (payload: any) =>
-  isPlatformRole(payload?.primaryRoleKey || payload?.role)
+  isPlatformRole(getRoleKey(payload))
     ? '/platform/dashboard'
     : '/tenant/dashboard';
 
@@ -59,13 +68,13 @@ export function middleware(request: NextRequest) {
   }
 
   if (token && payload) {
-    if (isPlatformRoute && !isPlatformRole(payload?.primaryRoleKey || payload?.role)) {
+    if (isPlatformRoute && !isPlatformRole(getRoleKey(payload))) {
       const url = request.nextUrl.clone();
       url.pathname = '/tenant/dashboard';
       return NextResponse.redirect(url);
     }
 
-    if (isTenantRoute && isPlatformRole(payload?.primaryRoleKey || payload?.role)) {
+    if (isTenantRoute && isPlatformRole(getRoleKey(payload))) {
       const url = request.nextUrl.clone();
       url.pathname = '/platform/dashboard';
       return NextResponse.redirect(url);
