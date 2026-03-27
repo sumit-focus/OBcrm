@@ -1,6 +1,7 @@
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const User = require('../../models/User');
+const Branch = require('../../models/Branch');
 const Company = require('../../models/Company');
 
 const { ensureCompanySaaSSetup, getDefaultRoleKey } = require('../../services/tenantProvisioning.service');
@@ -56,7 +57,7 @@ class AuthService {
       branchId: headOfficeBranch?._id,
       name,
       email,
-password: await bcrypt.hash(password, 12), // Hash here
+      password: await bcrypt.hash(password, 12), // Hash here
       role: 'head_office_admin',
       primaryRoleKey: 'head_office_admin',
       isHeadOffice: true,
@@ -237,4 +238,3 @@ password: await bcrypt.hash(password, 12), // Hash here
 }
 
 module.exports = AuthService;
-

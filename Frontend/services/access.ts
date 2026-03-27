@@ -8,6 +8,8 @@ export const normalizeRoleKey = (user: any): string =>
 export const getPermissionMatch = (user: any, moduleKey: string, action = 'view'): any => {
   const permissions = Array.isArray(user?.effectivePermissions)
     ? user.effectivePermissions
+    : Array.isArray(user?.effectiveAccess?.permissions)
+      ? user.effectiveAccess.permissions
     : [];
   return permissions.find(
     (permission: any) =>
@@ -24,6 +26,25 @@ export const hasPermission = (user: any, moduleKey: string, action = 'view'): bo
     return true;
   }
   return Boolean(getPermissionMatch(user, moduleKey, action));
+};
+
+export const isLeadershipUser = (user: any): boolean => {
+  const roleKey = normalizeRoleKey(user);
+  return (
+    ['head_office_admin', 'branch_manager'].includes(roleKey) ||
+    hasPermission(user, 'users', 'view') ||
+    hasPermission(user, 'leads', 'assign')
+  );
+};
+
+export const canCreateStudents = (user: any): boolean => {
+  const roleKey = normalizeRoleKey(user);
+  const legacyRole = String(user?.role || '').trim().toLowerCase();
+
+  return (
+    ['head_office_admin', 'branch_manager', 'follow_up_team'].includes(roleKey) ||
+    ['admin', 'manager', 'counselor', 'counsellor'].includes(legacyRole)
+  );
 };
 
 export const getEntityLabel = (record: any, fallback = 'Client'): string => {

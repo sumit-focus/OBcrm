@@ -6,6 +6,7 @@ import { BrandingProvider } from '@/context/BrandingContext';
 import { AppDataProvider } from '@/context/AppDataStore';
 import { ConfirmProvider } from '@/components/ConfirmProvider';
 import { Toaster } from '@/components/ui/toaster';
+import { ThemeProvider } from '@/context/ThemeContext';
 
 const inter = Inter({ subsets: ['latin'] });
 
@@ -25,8 +26,10 @@ export default function RootLayout({
         <AuthProvider>
           <AppDataProvider>
             <BrandingProvider>
-              <ConfirmProvider>{children}</ConfirmProvider>
-              <Toaster />
+              <ThemeProvider>
+                <ConfirmProvider>{children}</ConfirmProvider>
+                <Toaster />
+              </ThemeProvider>
             </BrandingProvider>
           </AppDataProvider>
         </AuthProvider>

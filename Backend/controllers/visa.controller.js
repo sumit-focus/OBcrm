@@ -448,3 +448,39 @@ exports.getVisaDashboard = asyncHandler(async (req, res) => {
     byStage,
   });
 });
+
+exports.appealVisa = asyncHandler(async (req, res) => {
+  res.status(501).json({ message: 'Not implemented yet' });
+});
+
+exports.completePredeparture = asyncHandler(async (req, res) => {
+  res.status(501).json({ message: 'Not implemented yet' });
+});
+
+exports.addChecklistItem = asyncHandler(async (req, res) => {
+  res.status(501).json({ message: 'Not implemented yet' });
+});
+
+exports.verifyChecklistItem = asyncHandler(async (req, res) => {
+  res.status(501).json({ message: 'Not implemented yet' });
+});
+
+exports.rejectChecklistItem = asyncHandler(async (req, res) => {
+  res.status(501).json({ message: 'Not implemented yet' });
+});
+
+exports.scheduleInterview = asyncHandler(async (req, res) => {
+  res.status(501).json({ message: 'Not implemented yet' });
+});
+
+exports.completeInterview = asyncHandler(async (req, res) => {
+  res.status(501).json({ message: 'Not implemented yet' });
+});
+
+exports.scheduleBiometrics = asyncHandler(async (req, res) => {
+  res.status(501).json({ message: 'Not implemented yet' });
+});
+
+exports.completeBiometrics = asyncHandler(async (req, res) => {
+  res.status(501).json({ message: 'Not implemented yet' });
+});

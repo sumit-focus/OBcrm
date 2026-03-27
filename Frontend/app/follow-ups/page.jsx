@@ -19,6 +19,7 @@ import {
 import { CompleteFollowUpModal } from '@/components/leads/follow-up-modals';
 import { useAuth } from '@/context/AuthContext';
 import { leadAPI } from '@/services/api';
+import { hasPermission } from '@/services/access';
 import { useLeadStore } from '@/src/stores/AppDataStore';
 import { CalendarCheck2, Clock3, RefreshCw, UserRoundCheck } from 'lucide-react';
 
@@ -40,7 +41,7 @@ export default function FollowUpsPage() {
     loadFollowUps,
   } = useLeadStore();
 
-  const canTriggerReminderSweep = ['super_admin', 'admin', 'manager'].includes(user?.role);
+  const canTriggerReminderSweep = hasPermission(user, 'followups', 'manage');
 
   const loadPage = useCallback(async () => {
     try {
@@ -215,11 +216,11 @@ export default function FollowUpsPage() {
           <DataTableSurface>
             <SectionHeader
               eyebrow="Follow-up Queue"
-              title={`${followUps.length} follow-ups loaded`}
+              title={`${followUps?.length || 0} follow-ups loaded`}
               description="Track scheduled touchpoints, reminder status, and completion outcomes in one operational queue."
             />
 
-            {followUps.length === 0 ? (
+            {followUps?.length === 0 ? (
               <div className="mt-6">
                 <EmptyState
                   title="No follow-ups found"
@@ -241,7 +242,7 @@ export default function FollowUpsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {followUps.map((item) => (
+                    {followUps?.map((item) => (
                       <tr key={item._id}>
                         <td>
                           <div className="font-semibold text-slate-900">{item.leadName}</div>
