@@ -3,9 +3,9 @@ const User = require('../models/User');
 const { sendError } = require('../utils/responseHandler');
 const {
   buildEffectiveAccess,
+  getResolvedRoleKey,
   hasPermission,
 } = require('../services/accessControl.service');
-const { normalizeRoleKey } = require('../constants/rbac');
 const { ensureCompanySaaSSetup } = require('../services/tenantProvisioning.service');
 const {
   getEffectiveSubscription,
@@ -141,9 +141,7 @@ exports.protect = async (req, res, next) => {
       return sendError(res, 403, 'Access denied: company context missing');
     }
 
-    const normalizedRoleKey = normalizeRoleKey(
-      user.primaryRoleKey || user.effectiveAccess?.roleKey || user.role
-    );
+    const normalizedRoleKey = getResolvedRoleKey(user);
     const isPlatformUser = ['super_admin', 'super_admin_manager'].includes(normalizedRoleKey);
     const isOwnerImpersonation = Boolean(decoded.ownerImpersonation && decoded.impersonatedBy);
     const routePath = req.originalUrl || req.url || '';
@@ -192,7 +190,7 @@ exports.protect = async (req, res, next) => {
 // restrict to specific roles (case-insensitive)
 exports.restrict = (...roles) => {
   return (req, res, next) => {
-    const userRole = req.user?.effectiveAccess?.roleKey || req.user?.primaryRoleKey || req.user?.role?.toLowerCase();
+    const userRole = getResolvedRoleKey(req.user);
     const allowedRoles = roles.map((r) => r.toLowerCase());
     if (!req.user) {
       return sendError(res, 403, 'Forbidden: insufficient role');

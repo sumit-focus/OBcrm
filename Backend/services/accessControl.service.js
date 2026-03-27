@@ -11,6 +11,7 @@ const {
 
 const EFFECTIVE_ACCESS_CACHE_TTL_MS = 15 * 1000;
 const effectiveAccessCache = new Map();
+const PLATFORM_ROLE_KEYS = new Set(['super_admin', 'super_admin_manager']);
 
 const MODULE_ACTION_ALIASES = {
   dashboards: 'dashboards',
@@ -60,11 +61,25 @@ const toObjectIdString = (value) => {
 
 const uniq = (items) => Array.from(new Set(items.filter(Boolean).map(String)));
 
+const getResolvedRoleKey = (user = {}) => {
+  const directRoleKey = normalizeRoleKey(user?.role);
+  if (PLATFORM_ROLE_KEYS.has(directRoleKey)) {
+    return directRoleKey;
+  }
+
+  const effectiveRoleKey = normalizeRoleKey(user?.effectiveAccess?.roleKey);
+  if (effectiveRoleKey) {
+    return effectiveRoleKey;
+  }
+
+  return normalizeRoleKey(user?.primaryRoleKey || user?.role);
+};
+
 const getEffectiveAccessCacheKey = (user) =>
   [
     toObjectIdString(user?._id),
     toObjectIdString(user?.companyId),
-    normalizeRoleKey(user?.primaryRoleKey || user?.role),
+    getResolvedRoleKey(user),
     toObjectIdString(user?.roleId),
     Array.isArray(user?.permissionBundleIds)
       ? user.permissionBundleIds.map((value) => toObjectIdString(value)).sort().join(',')
@@ -97,7 +112,7 @@ const resolveModuleKey = (moduleKey) =>
   String(moduleKey || '').trim().toLowerCase();
 
 const resolveRoleAndBundles = async (user) => {
-  const normalizedRoleKey = normalizeRoleKey(user.primaryRoleKey || user.role);
+  const normalizedRoleKey = getResolvedRoleKey(user);
   const [roleDoc, permissionBundles] = await Promise.all([
     user.roleId
       ? Role.findOne({ _id: user.roleId, companyId: user.companyId, isActive: true }).lean()
@@ -194,7 +209,7 @@ const hasPermission = (user, moduleKey, action = 'view') => {
     return false;
   }
 
-  if (['super_admin', 'head_office_admin'].includes(normalizeRoleKey(user.primaryRoleKey || user.role))) {
+  if (['super_admin', 'head_office_admin'].includes(getResolvedRoleKey(user))) {
     return true;
   }
 
@@ -331,6 +346,7 @@ module.exports = {
   hasPermission,
   mergeFiltersWithAnd,
   normalizePermissions,
+  getResolvedRoleKey,
   resolveModuleKey,
   toObjectIdString,
 };
