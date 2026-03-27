@@ -6,6 +6,7 @@ const {
   getResolvedRoleKey,
   hasPermission,
 } = require('../services/accessControl.service');
+const { getAuthTokenFromRequest } = require('../src/modules/auth/auth.cookie');
 const { ensureCompanySaaSSetup } = require('../services/tenantProvisioning.service');
 const {
   getEffectiveSubscription,
@@ -121,11 +122,10 @@ const loadAuthContext = async (decoded) => {
 // verify token and attach user to req
 exports.protect = async (req, res, next) => {
   try {
-    const header = req.headers.authorization;
-    if (!header || !header.startsWith('Bearer ')) {
+    const token = getAuthTokenFromRequest(req);
+    if (!token) {
       return sendError(res, 401, 'Authorization token missing');
     }
-    const token = header.split(' ')[1];
     const decoded = jwt.verify(token, JWT_SECRET);
 
     const authContext = await loadAuthContext(decoded);

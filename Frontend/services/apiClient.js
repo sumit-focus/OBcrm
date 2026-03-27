@@ -5,6 +5,7 @@ import { getApiBaseUrl } from './runtimeConfig';
 import {
   clearStoredSession,
   emitAuthExpired,
+  getStoredToken,
 } from './session';
 import { getApiErrorMessage } from './apiUtils';
 import { clearStoredWorkspaceSelection } from './workspace';
@@ -32,6 +33,11 @@ const attachRequestConfig = (config) => {
   }
   nextConfig.withCredentials = true;
   nextConfig.headers = nextConfig.headers || {};
+  const token = getStoredToken();
+
+  if (token && !nextConfig.headers.Authorization) {
+    nextConfig.headers.Authorization = `Bearer ${token}`;
+  }
 
   if (typeof FormData !== 'undefined' && nextConfig.data instanceof FormData) {
     delete nextConfig.headers['Content-Type'];

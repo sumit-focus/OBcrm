@@ -65,7 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     setStoredSession({
-      token: null,
+      token: nextToken && nextToken !== 'session' ? nextToken : null,
       refreshToken: null,
       user: nextUser,
       tenantId: nextUser?.tenantId || nextUser?.companyId,
@@ -78,6 +78,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const storedSession = getStoredSession();
     if (storedSession.user) {
       setUser(storedSession.user as User | null);
+    }
+    if (storedSession.token) {
+      setToken(storedSession.token);
     }
 
     let isMounted = true;
