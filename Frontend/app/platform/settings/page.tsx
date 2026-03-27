@@ -34,6 +34,30 @@ const PLATFORM_ROLE_DEFINITIONS = [
     description:
       'Permission-driven owner support role for daily platform operations without unrestricted owner elevation.',
   },
+  {
+    key: 'sales_manager',
+    name: 'Sales Manager',
+    description:
+      'Runs the SaaS revenue pipeline, team assignments, forecasting, proposal oversight, and escalation management.',
+  },
+  {
+    key: 'sales_rep',
+    name: 'Sales Representative',
+    description:
+      'Owns prospect outreach, demos, proposal follow-up, and day-to-day revenue pipeline execution.',
+  },
+  {
+    key: 'onboarding_manager',
+    name: 'Onboarding Manager',
+    description:
+      'Takes won deals into tenant setup, launch readiness, and production handoff without managing the full platform.',
+  },
+  {
+    key: 'account_manager',
+    name: 'Account Manager',
+    description:
+      'Owns post-sale commercial continuity, billing readiness, and relationship continuity after conversion.',
+  },
 ];
 
 function PlatformSettingsPanels({ panel }: { panel: string }) {

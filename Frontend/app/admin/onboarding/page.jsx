@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Sparkles } from 'lucide-react';
 import { ErrorState, LoadingState, StatusPill } from '@/components/app/shared';
-import { superAdminAPI } from '@/services/api';
+import { salesAPI, superAdminAPI } from '@/services/api';
 
 const STEPS = [
   'Consultancy Info',
@@ -31,6 +31,8 @@ const createEmptyBranch = () => ({
 
 export default function SuperAdminOnboardingPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const salesAccountId = searchParams?.get('salesAccountId') || '';
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [generatingRecommendation, setGeneratingRecommendation] = useState(false);
@@ -88,7 +90,7 @@ export default function SuperAdminOnboardingPage() {
     [billingPlans, form.plan.key]
   );
 
-  const loadDependencies = async () => {
+  const loadDependencies = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
@@ -108,6 +110,39 @@ export default function SuperAdminOnboardingPage() {
           key: current.plan.key || nextPlans[0]?.key || 'starter',
         },
       }));
+
+      if (salesAccountId) {
+        const prefillResponse = await salesAPI.getAccountPrefill(salesAccountId);
+        const prefill = prefillResponse.data?.data?.prefill || {};
+        setForm((current) => ({
+          ...current,
+          consultancy: {
+            ...current.consultancy,
+            ...(prefill.consultancy || {}),
+          },
+          plan: {
+            ...current.plan,
+            ...(prefill.plan || {}),
+            key: prefill.plan?.key || current.plan.key || nextPlans[0]?.key || 'starter',
+          },
+          adminUser: {
+            ...current.adminUser,
+            ...(prefill.adminUser || {}),
+          },
+          onboardingProfile: {
+            ...current.onboardingProfile,
+            ...(prefill.onboardingProfile || {}),
+          },
+          branding: {
+            ...current.branding,
+            ...(prefill.branding || {}),
+          },
+          branches:
+            Array.isArray(prefill.branches) && prefill.branches.length
+              ? prefill.branches
+              : current.branches,
+        }));
+      }
     } catch (requestError) {
       setError(
         requestError?.response?.data?.message ||
@@ -117,11 +152,11 @@ export default function SuperAdminOnboardingPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [salesAccountId]);
 
   useEffect(() => {
     loadDependencies();
-  }, []);
+  }, [loadDependencies]);
 
   const updateSection = (section, field, value) => {
     setForm((current) => ({
@@ -170,12 +205,16 @@ export default function SuperAdminOnboardingPage() {
     try {
       const response = await superAdminAPI.createTenant({
         ...form,
+        salesAccountId: salesAccountId || undefined,
         aiSetup: {
           applyRecommendations: applyAiSetup,
           recommendation,
         },
       });
       const tenantId = response.data?.data?.tenant?.id;
+      if (salesAccountId && tenantId) {
+        await salesAPI.linkAccountToTenant(salesAccountId, { tenantId });
+      }
       router.push(tenantId ? `/platform/tenants/${tenantId}` : '/platform/tenants');
     } catch (requestError) {
       setError(
@@ -229,6 +268,11 @@ export default function SuperAdminOnboardingPage() {
           Define the client tenant, assign the commercial plan, seed branches, and approve any
           AI-assisted workflow or dashboard recommendations before activation.
         </p>
+        {salesAccountId ? (
+          <p className="mt-3 inline-flex rounded-full bg-emerald-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">
+            Sales handoff attached
+          </p>
+        ) : null}
       </div>
 
       <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">

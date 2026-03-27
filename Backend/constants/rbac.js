@@ -11,6 +11,7 @@ const ACCESS_SCOPES = {
 };
 
 const MODULES = [
+  'sales',
   'leads',
   'followups',
   'documents',
@@ -75,6 +76,10 @@ const ACTIONS = [
 
 const ROLE_ALIASES = {
   super_admin_manager: 'super_admin_manager',
+  sales_manager: 'sales_manager',
+  sales_rep: 'sales_rep',
+  onboarding_manager: 'onboarding_manager',
+  account_manager: 'account_manager',
   admin: 'head_office_admin',
   tenant_admin: 'head_office_admin',
   manager: 'branch_manager',
@@ -104,6 +109,74 @@ const DEFAULT_ROLE_TEMPLATES = [
       { module: 'imports', actions: ['view', 'preview', 'execute'], scopes: [ACCESS_SCOPES.HEAD_OFFICE] },
       { module: 'notifications', actions: ['view', 'manage'], scopes: [ACCESS_SCOPES.HEAD_OFFICE] },
       { module: 'branding', actions: ['view'], scopes: [ACCESS_SCOPES.HEAD_OFFICE] },
+    ],
+  },
+  {
+    key: 'sales_manager',
+    name: 'Sales Manager',
+    description: 'Owns the SaaS revenue pipeline, team forecasting, and commercial governance.',
+    category: 'platform',
+    isHeadOffice: true,
+    managerEnabled: true,
+    permissions: [
+      { module: 'platformcontrol', actions: ['view'], scopes: [ACCESS_SCOPES.HEAD_OFFICE] },
+      {
+        module: 'sales',
+        actions: ['view', 'create', 'edit', 'assign', 'manage', 'export', 'approve'],
+        scopes: [ACCESS_SCOPES.HEAD_OFFICE],
+      },
+      { module: 'dashboards', actions: ['view'], scopes: [ACCESS_SCOPES.HEAD_OFFICE] },
+      { module: 'billing', actions: ['view'], scopes: [ACCESS_SCOPES.HEAD_OFFICE] },
+      { module: 'notifications', actions: ['view', 'manage'], scopes: [ACCESS_SCOPES.HEAD_OFFICE] },
+      { module: 'audit', actions: ['view'], scopes: [ACCESS_SCOPES.HEAD_OFFICE] },
+    ],
+  },
+  {
+    key: 'sales_rep',
+    name: 'Sales Representative',
+    description: 'Handles assigned prospects, demos, proposals, and day-to-day deal follow-ups.',
+    category: 'platform',
+    isHeadOffice: true,
+    permissions: [
+      { module: 'platformcontrol', actions: ['view'], scopes: [ACCESS_SCOPES.HEAD_OFFICE] },
+      {
+        module: 'sales',
+        actions: ['view', 'create', 'edit', 'comment', 'complete'],
+        scopes: [ACCESS_SCOPES.ASSIGNED_TO_ME, ACCESS_SCOPES.CREATED_BY_ME, ACCESS_SCOPES.TEAM],
+      },
+      { module: 'dashboards', actions: ['view'], scopes: [ACCESS_SCOPES.ASSIGNED_TO_ME, ACCESS_SCOPES.TEAM] },
+      { module: 'notifications', actions: ['view'], scopes: [ACCESS_SCOPES.ASSIGNED_TO_ME, ACCESS_SCOPES.TEAM] },
+    ],
+  },
+  {
+    key: 'onboarding_manager',
+    name: 'Onboarding Manager',
+    description: 'Receives won deals, converts them into tenant launches, and manages rollout handoff.',
+    category: 'platform',
+    isHeadOffice: true,
+    managerEnabled: true,
+    permissions: [
+      { module: 'platformcontrol', actions: ['view'], scopes: [ACCESS_SCOPES.HEAD_OFFICE] },
+      {
+        module: 'sales',
+        actions: ['view', 'edit', 'manage', 'approve'],
+        scopes: [ACCESS_SCOPES.HEAD_OFFICE],
+      },
+      { module: 'billing', actions: ['view'], scopes: [ACCESS_SCOPES.HEAD_OFFICE] },
+      { module: 'notifications', actions: ['view', 'manage'], scopes: [ACCESS_SCOPES.HEAD_OFFICE] },
+    ],
+  },
+  {
+    key: 'account_manager',
+    name: 'Account Manager',
+    description: 'Owns post-sale accounts, onboarding follow-through, and renewal readiness.',
+    category: 'platform',
+    isHeadOffice: true,
+    permissions: [
+      { module: 'platformcontrol', actions: ['view'], scopes: [ACCESS_SCOPES.HEAD_OFFICE] },
+      { module: 'sales', actions: ['view', 'edit'], scopes: [ACCESS_SCOPES.HEAD_OFFICE] },
+      { module: 'billing', actions: ['view'], scopes: [ACCESS_SCOPES.HEAD_OFFICE] },
+      { module: 'notifications', actions: ['view'], scopes: [ACCESS_SCOPES.HEAD_OFFICE] },
     ],
   },
   {

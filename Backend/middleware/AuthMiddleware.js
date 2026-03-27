@@ -3,8 +3,8 @@ const User = require('../models/User');
 const { sendError } = require('../utils/responseHandler');
 const {
   buildEffectiveAccess,
-  getResolvedRoleKey,
   hasPermission,
+  isPlatformRole,
 } = require('../services/accessControl.service');
 const { getAuthTokenFromRequest } = require('../src/modules/auth/auth.cookie');
 const { ensureCompanySaaSSetup } = require('../services/tenantProvisioning.service');
@@ -141,8 +141,7 @@ exports.protect = async (req, res, next) => {
       return sendError(res, 403, 'Access denied: company context missing');
     }
 
-    const normalizedRoleKey = getResolvedRoleKey(user);
-    const isPlatformUser = ['super_admin', 'super_admin_manager'].includes(normalizedRoleKey);
+    const isPlatformUser = isPlatformRole(user);
     const isOwnerImpersonation = Boolean(decoded.ownerImpersonation && decoded.impersonatedBy);
     const routePath = req.originalUrl || req.url || '';
     const isPlatformRoute = routeMatchesPrefix(routePath, PLATFORM_ROUTE_PREFIXES);

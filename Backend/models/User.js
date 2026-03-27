@@ -72,6 +72,10 @@ const userSchema = new mongoose.Schema(
         values: [
           'super_admin',
           'super_admin_manager',
+          'sales_manager',
+          'sales_rep',
+          'onboarding_manager',
+          'account_manager',
           'admin',
           'tenant_admin',
           'manager',

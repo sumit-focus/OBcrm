@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   Bell,
+  BarChart3,
   Building2,
   ChevronLeft,
   ChevronRight,
@@ -51,6 +52,12 @@ const NAV_ITEMS = [
     label: 'Dashboard',
     icon: LayoutDashboard,
     basePath: '/platform/dashboard',
+  },
+  {
+    href: '/platform/sales/dashboard',
+    label: 'Sales',
+    icon: BarChart3,
+    basePath: '/platform/sales',
   },
   {
     href: '/platform/tenants',
@@ -210,7 +217,15 @@ export default function SuperAdminShell({ children }) {
       ? 'Owner'
       : roleKey === 'super_admin_manager'
         ? 'Platform Manager'
-        : 'Platform Team';
+        : roleKey === 'sales_manager'
+          ? 'Sales Manager'
+          : roleKey === 'sales_rep'
+            ? 'Sales Representative'
+            : roleKey === 'onboarding_manager'
+              ? 'Onboarding Manager'
+              : roleKey === 'account_manager'
+                ? 'Account Manager'
+                : 'Platform Team';
   const navItems = useMemo(
     () =>
       NAV_ITEMS.filter((item) =>
@@ -235,6 +250,13 @@ export default function SuperAdminShell({ children }) {
       return {
         title: 'Onboarding',
         description: 'Launch new consultancies with owner-level setup visibility.',
+      };
+    }
+
+    if (pathname?.startsWith('/platform/sales')) {
+      return {
+        title: 'Sales Workspace',
+        description: 'Pipeline, forecasting, handoffs, and revenue operations for selling the SaaS itself.',
       };
     }
 

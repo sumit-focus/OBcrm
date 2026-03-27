@@ -40,6 +40,45 @@ export const superAdminAPI = {
   getAuditLogs: (params?: Params) => apiClient.get('/super-admin/audit-logs', { params }),
 };
 
+export const salesAPI = {
+  getDashboard: () => apiClient.get('/super-admin/sales/dashboard'),
+  getConfig: () => apiClient.get('/super-admin/sales/config'),
+  updateConfig: (data: Data) => apiClient.put('/super-admin/sales/config', data),
+  getPipeline: (params?: Params) => apiClient.get('/super-admin/sales/pipeline', { params }),
+  listLeads: (params?: Params) => apiClient.get('/super-admin/sales/leads', { params }),
+  createLead: (data: Data) => apiClient.post('/super-admin/sales/leads', data),
+  getLead: (id: string) => apiClient.get(`/super-admin/sales/leads/${id}`),
+  updateLead: (id: string, data: Data) => apiClient.patch(`/super-admin/sales/leads/${id}`, data),
+  moveStage: (id: string, data: Data) => apiClient.post(`/super-admin/sales/leads/${id}/move`, data),
+  addActivity: (id: string, data: Data) =>
+    apiClient.post(`/super-admin/sales/leads/${id}/activities`, data),
+  createTask: (id: string, data: Data) =>
+    apiClient.post(`/super-admin/sales/leads/${id}/tasks`, data),
+  completeTask: (id: string, data: Data) =>
+    apiClient.post(`/super-admin/sales/tasks/${id}/complete`, data),
+  scheduleDemo: (id: string, data: Data) =>
+    apiClient.post(`/super-admin/sales/leads/${id}/demos`, data),
+  updateDemo: (id: string, data: Data) => apiClient.patch(`/super-admin/sales/demos/${id}`, data),
+  createProposal: (id: string, data: Data) =>
+    apiClient.post(`/super-admin/sales/leads/${id}/proposals`, data),
+  updateProposal: (id: string, data: Data) =>
+    apiClient.patch(`/super-admin/sales/proposals/${id}`, data),
+  getLookup: (params?: Params) => apiClient.get('/super-admin/sales/lookup', { params }),
+  updateLookupRow: (id: string, data: Data) =>
+    apiClient.patch(`/super-admin/sales/lookup/${id}`, data),
+  bulkUpdateLookup: (data: Data) => apiClient.post('/super-admin/sales/lookup/bulk-update', data),
+  getLookupViews: () => apiClient.get('/super-admin/sales/lookup/views'),
+  saveLookupView: (data: Data) => apiClient.post('/super-admin/sales/lookup/views', data),
+  exportLookup: (params?: Params) =>
+    apiClient.get('/super-admin/sales/lookup/export', { params, responseType: 'blob' }),
+  listAccounts: (params?: Params) => apiClient.get('/super-admin/sales/accounts', { params }),
+  getAccount: (id: string) => apiClient.get(`/super-admin/sales/accounts/${id}`),
+  getAccountPrefill: (id: string) => apiClient.get(`/super-admin/sales/accounts/${id}/prefill`),
+  linkAccountToTenant: (id: string, data: Data) =>
+    apiClient.post(`/super-admin/sales/accounts/${id}/link-tenant`, data),
+  runReminderSweep: () => apiClient.post('/super-admin/sales/reminders/run'),
+};
+
 export const applicationAPI = {
   list: (params?: Params) => apiClient.get('/applicants', { params }),
   getLookup: (params?: Params) => apiClient.get('/applications/lookup', { params }),

@@ -35,6 +35,10 @@ const MODULE_ACTION_ALIASES = {
   notification: 'notifications',
   commissions: 'commissions',
   applications: 'applications',
+  sales: 'sales',
+  pipeline: 'sales',
+  proposals: 'sales',
+  onboarding: 'sales',
   reports: 'reports',
   report: 'reports',
   branding: 'branding',
@@ -61,9 +65,19 @@ const toObjectIdString = (value) => {
 
 const uniq = (items) => Array.from(new Set(items.filter(Boolean).map(String)));
 
+const isPlatformRole = (user = {}) => PLATFORM_ROLE_KEYS.has(normalizeRoleKey(user?.role));
+
 const getResolvedRoleKey = (user = {}) => {
   const directRoleKey = normalizeRoleKey(user?.role);
-  if (PLATFORM_ROLE_KEYS.has(directRoleKey)) {
+  if (directRoleKey === 'super_admin') {
+    return directRoleKey;
+  }
+
+  if (directRoleKey === 'super_admin_manager') {
+    const platformSubRole = normalizeRoleKey(user?.primaryRoleKey);
+    if (platformSubRole && platformSubRole !== directRoleKey) {
+      return platformSubRole;
+    }
     return directRoleKey;
   }
 
@@ -346,6 +360,7 @@ module.exports = {
   getPermissionMatch,
   getUserBranchIds,
   hasPermission,
+  isPlatformRole,
   mergeFiltersWithAnd,
   normalizePermissions,
   getResolvedRoleKey,

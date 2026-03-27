@@ -1,4 +1,4 @@
-const { hasPermission, getResolvedRoleKey } = require('../services/accessControl.service');
+const { hasPermission, getResolvedRoleKey, isPlatformRole } = require('../services/accessControl.service');
 
 /**
  * Authorization Middleware
@@ -12,8 +12,7 @@ const { hasPermission, getResolvedRoleKey } = require('../services/accessControl
  * - counselor: Can see assigned students only
  */
 
-const isPlatformControlUser = (user) =>
-  ['super_admin', 'super_admin_manager'].includes(getResolvedRoleKey(user));
+const isPlatformControlUser = (user) => isPlatformRole(user);
 
 /**
  * Check if user has required role

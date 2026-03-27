@@ -20,6 +20,7 @@ const registerRoutes = (app) => {
   const platformImportRoutes = require('../../routes/platformImport.routes');
   const intelligenceRoutes = require('../../routes/intelligence.routes');
   const funnelRoutes = require('../../routes/funnel.routes');
+  const salesRoutes = require('../../routes/sales.routes');
   const publicRoutes = require('../../routes/public.routes');
   const superAdminRoutes = require('../../routes/superAdmin.routes');
   const visaRoutes = require('../../routes/visa.routes');
@@ -51,6 +52,7 @@ const registerRoutes = (app) => {
   app.use('/api/notifications', notificationRoutes);
   app.use('/api/reports', reportRoutes);
   app.use('/api/platform', platformRoutes);
+  app.use('/api/super-admin/sales', salesRoutes);
   app.use('/api/super-admin/imports', platformImportRoutes);
   app.use('/api/intelligence', intelligenceRoutes);
   app.use('/api/funnel', funnelRoutes);

@@ -16,6 +16,7 @@ const NotificationTemplate = require('../models/NotificationTemplate');
 const DashboardConfig = require('../models/DashboardConfig');
 const AssignmentRuleConfig = require('../models/AssignmentRuleConfig');
 const TenantBillingInvoice = require('../models/TenantBillingInvoice');
+const SalesAccount = require('../models/SalesAccount');
 const { sendSuccess, sendError } = require('../utils/responseHandler');
 const { buildEffectiveAccess } = require('../services/accessControl.service');
 const {
@@ -48,6 +49,38 @@ const {
 
 const JWT_SECRET = process.env.JWT_SECRET;
 const PLATFORM_TEAM_ROLES = ['super_admin', 'super_admin_manager'];
+const PLATFORM_TEAM_SUBROLES = [
+  'super_admin_manager',
+  'sales_manager',
+  'sales_rep',
+  'onboarding_manager',
+  'account_manager',
+];
+
+const normalizePlatformTeamRoleInput = (value) => {
+  const requested = String(value || 'super_admin_manager')
+    .trim()
+    .toLowerCase();
+
+  if (requested === 'super_admin') {
+    return {
+      role: 'super_admin',
+      primaryRoleKey: 'super_admin',
+    };
+  }
+
+  if (PLATFORM_TEAM_SUBROLES.includes(requested)) {
+    return {
+      role: 'super_admin_manager',
+      primaryRoleKey: requested,
+    };
+  }
+
+  return {
+    role: 'super_admin_manager',
+    primaryRoleKey: 'super_admin_manager',
+  };
+};
 
 const normalizeStatus = (company, subscription) => {
   if (!company?.isActive || company?.isPaused || subscription?.status === 'inactive') {
@@ -299,17 +332,14 @@ exports.listPlatformTeam = async (req, res) => {
 exports.createPlatformTeamUser = async (req, res) => {
   try {
     const { name, email, password } = req.body;
-    const requestedRole =
-      String(req.body.role || req.body.primaryRoleKey || 'super_admin_manager')
-        .trim()
-        .toLowerCase() === 'super_admin'
-        ? 'super_admin'
-        : 'super_admin_manager';
+    const requestedRole = normalizePlatformTeamRoleInput(
+      req.body.role || req.body.primaryRoleKey
+    );
 
     if (!name || !email || !password) {
       return sendError(res, 400, 'name, email, and password are required');
     }
-    if (requestedRole === 'super_admin' && !canManagePlatformOwnerRole(req)) {
+    if (requestedRole.role === 'super_admin' && !canManagePlatformOwnerRole(req)) {
       return sendError(res, 403, 'Only the platform owner can create another super admin.');
     }
 
@@ -328,8 +358,8 @@ exports.createPlatformTeamUser = async (req, res) => {
       name,
       email: String(email).trim().toLowerCase(),
       password,
-      role: requestedRole,
-      primaryRoleKey: requestedRole,
+      role: requestedRole.role,
+      primaryRoleKey: requestedRole.primaryRoleKey,
       permissionBundleIds: Array.isArray(req.body.permissionBundleIds)
         ? req.body.permissionBundleIds
         : [],
@@ -356,6 +386,7 @@ exports.createPlatformTeamUser = async (req, res) => {
         after: {
           email: user.email,
           role: user.role,
+          primaryRoleKey: user.primaryRoleKey,
         },
       },
     });
@@ -387,18 +418,21 @@ exports.updatePlatformTeamUser = async (req, res) => {
 
     const requestedRole =
       typeof req.body.role === 'string' || typeof req.body.primaryRoleKey === 'string'
-        ? String(req.body.role || req.body.primaryRoleKey).trim().toLowerCase()
+        ? normalizePlatformTeamRoleInput(req.body.role || req.body.primaryRoleKey)
         : '';
 
     if (requestedRole) {
-      if (!PLATFORM_TEAM_ROLES.includes(requestedRole)) {
+      if (
+        !PLATFORM_TEAM_ROLES.includes(requestedRole.role) ||
+        !['super_admin', ...PLATFORM_TEAM_SUBROLES].includes(requestedRole.primaryRoleKey)
+      ) {
         return sendError(res, 400, 'Invalid platform team role');
       }
-      if (requestedRole === 'super_admin' && !canManagePlatformOwnerRole(req)) {
+      if (requestedRole.role === 'super_admin' && !canManagePlatformOwnerRole(req)) {
         return sendError(res, 403, 'Only the platform owner can promote another super admin.');
       }
-      user.role = requestedRole;
-      user.primaryRoleKey = requestedRole;
+      user.role = requestedRole.role;
+      user.primaryRoleKey = requestedRole.primaryRoleKey;
     }
 
     if (typeof req.body.name === 'string') {
@@ -431,6 +465,7 @@ exports.updatePlatformTeamUser = async (req, res) => {
       changes: {
         after: {
           role: user.role,
+          primaryRoleKey: user.primaryRoleKey,
           isActive: user.isActive,
         },
       },
@@ -779,6 +814,7 @@ exports.createTenant = async (req, res) => {
       onboardingProfile = {},
       aiSetup = {},
       templateKey,
+      salesAccountId,
     } = req.body;
 
     if (
@@ -803,6 +839,19 @@ exports.createTenant = async (req, res) => {
     const existingUser = await User.findOne({ email: adminUser.email }).lean();
     if (existingUser) {
       return sendError(res, 409, 'The admin user email is already in use');
+    }
+
+    const salesAccount = salesAccountId
+      ? await SalesAccount.findOne({
+        _id: salesAccountId,
+        companyId: req.companyId,
+      })
+      : null;
+    if (salesAccountId && !salesAccount) {
+      return sendError(res, 404, 'Sales account not found for onboarding handoff');
+    }
+    if (salesAccount?.tenantId) {
+      return sendError(res, 409, 'This sales account is already linked to a tenant');
     }
 
     const requestedTemplateKey =
@@ -1026,6 +1075,40 @@ exports.createTenant = async (req, res) => {
       });
     }
 
+    if (salesAccount) {
+      salesAccount.tenantId = company._id;
+      salesAccount.onboardingStatus = 'tenant_created';
+      salesAccount.billingStatus = salesAccount.billingStatus || 'pending_setup';
+      salesAccount.updatedBy = req.user?._id;
+
+      if (
+        salesAccount.createInitialInvoice &&
+        !salesAccount.tenantBillingInvoiceId &&
+        Number(salesAccount.contractValue || 0) > 0
+      ) {
+        const createdInvoice = await createTenantBillingInvoice({
+          companyId: company._id,
+          payload: {
+            amount: salesAccount.contractValue,
+            currency: consultancy.currency || 'USD',
+            dueDate:
+              normalizeDateValue(plan.nextBillingDate) ||
+              new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+            notes: `Initial SaaS onboarding invoice from sales deal ${salesAccount.salesLeadId}`,
+            planKey: salesAccount.plan || resolvedPlan.key,
+            planName: salesAccount.plan || resolvedPlan.name,
+            billingPeriodLabel: 'Initial onboarding invoice',
+          },
+          actorUserId: req.user?._id,
+        });
+        salesAccount.tenantBillingInvoiceId = createdInvoice.invoice._id;
+        salesAccount.billingStatus =
+          createdInvoice.invoice.status === 'paid' ? 'active' : 'invoice_pending';
+      }
+
+      await salesAccount.save();
+    }
+
     await logOwnerAction(req, {
       companyId: company._id,
       action: 'tenant_created',
@@ -1044,6 +1127,7 @@ exports.createTenant = async (req, res) => {
           templateKey: requestedTemplateKey || null,
           onboardingProfile,
           aiSetupApplied: Boolean(aiDashboardConfig),
+          salesAccountId: salesAccount?._id || null,
         },
       },
     });

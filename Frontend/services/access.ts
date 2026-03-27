@@ -7,8 +7,15 @@ export const normalizeRoleKey = (user: any): string => {
     .trim()
     .toLowerCase();
 
-  if (PLATFORM_ROLES.has(directRole)) {
+  if (directRole === 'super_admin') {
     return directRole;
+  }
+
+  if (directRole === 'super_admin_manager') {
+    const platformSubRole = String(user?.primaryRoleKey || '')
+      .trim()
+      .toLowerCase();
+    return platformSubRole && platformSubRole !== directRole ? platformSubRole : directRole;
   }
 
   return String(user?.primaryRoleKey || user?.role || '')
