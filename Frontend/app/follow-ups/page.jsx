@@ -23,6 +23,27 @@ import { hasPermission } from '@/services/access';
 import { useLeadStore } from '@/src/stores/AppDataStore';
 import { CalendarCheck2, Clock3, RefreshCw, UserRoundCheck } from 'lucide-react';
 
+const getUrgencyState = (item) => {
+  if (item.status === 'overdue') {
+    return { tone: 'overdue', label: 'Overdue' };
+  }
+
+  const scheduledAt = item.scheduledAt ? new Date(item.scheduledAt) : null;
+  if (!scheduledAt || Number.isNaN(scheduledAt.getTime())) {
+    return { tone: 'pending', label: 'Pending' };
+  }
+
+  const now = new Date();
+  const startOfTomorrow = new Date(now);
+  startOfTomorrow.setHours(24, 0, 0, 0);
+
+  if (scheduledAt <= startOfTomorrow) {
+    return { tone: 'due_today', label: 'Due today' };
+  }
+
+  return { tone: 'pending', label: 'Upcoming' };
+};
+
 export default function FollowUpsPage() {
   const { user } = useAuth();
   const [actionError, setActionError] = useState('');
@@ -247,17 +268,17 @@ export default function FollowUpsPage() {
                         <td>
                           <div className="font-semibold text-slate-900">{item.leadName}</div>
                           <div className="text-sm text-slate-500">
-                            {item.mobile || item.phone || item.email || 'No contact info'}
+                            {item.leadPhone || item.leadEmail || 'No contact info'}
                           </div>
                         </td>
                         <td>
-                          {item.assignedCounsellor?.name || 'Unassigned'}
+                          {item.counsellorName || 'Unassigned'}
                         </td>
                         <td>
                           {formatDateTime(item.scheduledAt)}
                         </td>
                         <td className="capitalize">
-                          {String(item.followUp?.completionMethod || item.followUp?.type || 'call').replace(/_/g, ' ')}
+                          {String(item.method || item.type || 'call').replace(/_/g, ' ')}
                         </td>
                         <td>
                           {item.reminderMeta?.reminderStatus || 'pending'}
@@ -267,7 +288,9 @@ export default function FollowUpsPage() {
                         </td>
                         <td>
                           <div className="flex flex-wrap gap-2">
-                            <StatusPill tone={item.urgency}>{item.urgency.replace(/_/g, ' ')}</StatusPill>
+                            <StatusPill tone={getUrgencyState(item).tone}>
+                              {getUrgencyState(item).label}
+                            </StatusPill>
                             <StatusPill tone={item.status}>{item.status}</StatusPill>
                             {item.outcomeType ? (
                               <StatusPill tone={item.outcomeType}>
@@ -308,7 +331,7 @@ export default function FollowUpsPage() {
 
       <CompleteFollowUpModal
         open={Boolean(selectedItem)}
-        followUp={selectedItem?.followUp}
+        followUp={selectedItem}
         leadName={selectedItem?.leadName}
         counsellorName={user?.name}
         onClose={() => setSelectedItem(null)}

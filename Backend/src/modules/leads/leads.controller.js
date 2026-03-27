@@ -12,6 +12,9 @@ const {
   mergeFiltersWithAnd,
   toObjectIdString,
 } = require('../../../services/accessControl.service');
+const {
+  validateNextFollowUpSchedule,
+} = require('../../../services/followUpPolicy.service');
 const refactoredLeadController = require('../../../controllers/lead.controller.refactored');
 
 const LEAD_POPULATE = [
@@ -993,18 +996,34 @@ exports.completeFollowUp = async (req, res) => {
       return sendError(res, 404, 'Follow-up not found');
     }
 
+    const completionNotes = req.body.notes || req.body.completionNotes || '';
+    if (!String(completionNotes).trim()) {
+      return sendError(res, 400, 'Notes are required before completing a follow-up.');
+    }
+
+    const completionDate = new Date();
+    const { scheduledAt: nextScheduledAt } = await validateNextFollowUpSchedule({
+      companyId: req.companyId,
+      preferredCountries: lead.preferredCountries || [],
+      outcomeType: req.body.outcomeType || followUp.outcomeType,
+      nextFollowUpDate: req.body.nextFollowUpDate,
+      followUpTime: req.body.followUpTime,
+      referenceDate: completionDate,
+    });
+
     followUp.status = 'completed';
-    followUp.completedAt = new Date();
+    followUp.completedAt = completionDate;
     followUp.completedBy = req.user?._id || null;
-    followUp.completionNotes = req.body.notes || req.body.completionNotes || '';
+    followUp.completionNotes = completionNotes;
     followUp.outcomeType = req.body.outcomeType || followUp.outcomeType;
     followUp.completionMethod = req.body.followUpMethod || req.body.completionMethod || followUp.type;
-    followUp.nextFollowUpDate = req.body.nextFollowUpDate || null;
-    lead.lastContactedAt = new Date();
+    followUp.followUpTime = req.body.followUpTime || followUp.followUpTime || '';
+    followUp.nextFollowUpDate = nextScheduledAt || null;
+    lead.lastContactedAt = completionDate;
 
-    if (req.body.nextFollowUpDate) {
+    if (nextScheduledAt) {
       lead.followUps.push({
-        scheduledAt: new Date(req.body.nextFollowUpDate),
+        scheduledAt: nextScheduledAt,
         scheduledBy: req.user?._id || null,
         type: req.body.followUpMethod || followUp.type || 'call',
         notes: req.body.nextFollowUpNotes || req.body.notes || '',
@@ -1023,7 +1042,12 @@ exports.completeFollowUp = async (req, res) => {
       followUp: toPlain(lead.followUps.id(req.params.followUpId)),
     });
   } catch (error) {
-    return sendError(res, 400, 'Failed to complete follow-up', error.message);
+    return sendError(
+      res,
+      400,
+      error.message || 'Failed to complete follow-up',
+      error.message
+    );
   }
 };
 

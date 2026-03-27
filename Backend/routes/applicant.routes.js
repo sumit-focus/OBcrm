@@ -6,6 +6,7 @@ const { protect, requirePermission } = require('../middleware/AuthMiddleware');
 router.use(protect);
 
 router.get('/', requirePermission('applications', 'view'), applicantController.getApplications);
+router.get('/lookup', requirePermission('applications', 'view'), applicantController.getApplicationsLookup);
 router.post('/', requirePermission('applications', 'create'), applicantController.createApplication);
 router.patch(
   '/:id/status',

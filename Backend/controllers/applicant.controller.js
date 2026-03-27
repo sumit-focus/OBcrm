@@ -163,3 +163,110 @@ exports.getApplications = async (req, res) => {
     return sendError(res, 500, 'Failed to fetch applications', error.message);
   }
 };
+
+exports.getApplicationsLookup = async (req, res) => {
+  try {
+    const {
+      page = 1,
+      limit = 50,
+      search = '',
+      status = '',
+      country = '',
+      branchId = '',
+    } = req.query;
+
+    const pageValue = Math.max(parseInt(page, 10) || 1, 1);
+    const limitValue = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 200);
+
+    const [applications, workflowStages] = await Promise.all([
+      Applicant.find(
+      await getScopedApplicationFilter(req, {
+        ...(status ? { status } : {}),
+        ...(country ? { country } : {}),
+        ...(branchId ? { branchId } : {}),
+      })
+    )
+      .populate('studentId')
+      .populate('countryWorkflowId')
+      .populate('assignedOfficer', 'name email role')
+      .sort({ updatedAt: -1, createdAt: -1 }),
+      getTenantApplicationStages(req.companyId),
+    ]);
+
+    const normalizedSearch = String(search || '').trim().toLowerCase();
+    const filteredApplications = normalizedSearch
+      ? applications.filter((application) =>
+        [
+          application.studentId?.fullName,
+          application.studentId?.name,
+          application.studentId?.email,
+          application.universityName,
+          application.courseName,
+          application.country,
+          application.status,
+          application.assignedOfficer?.name,
+        ]
+          .filter(Boolean)
+          .some((value) => String(value).toLowerCase().includes(normalizedSearch))
+      )
+      : applications;
+
+    const total = filteredApplications.length;
+    const start = (pageValue - 1) * limitValue;
+    const rows = filteredApplications.slice(start, start + limitValue).map((application) => {
+      const documents = Array.isArray(application.documents) ? application.documents : [];
+      const pendingDocuments = documents.filter((item) => item.status === 'pending').length;
+      const verifiedDocuments = documents.filter((item) => item.status === 'verified').length;
+      const timeline = Array.isArray(application.timeline) ? application.timeline : [];
+      const latestTimeline = timeline[timeline.length - 1] || null;
+
+      return {
+        _id: application._id,
+        studentName:
+          application.studentId?.fullName || application.studentId?.name || 'Unknown student',
+        studentEmail: application.studentId?.email || '',
+        universityName: application.universityName || '',
+        country: application.country || '',
+        courseName: application.courseName || '',
+        status: application.status || 'draft',
+        stage: application.stage || application.status || 'draft',
+        timelineCount: timeline.length,
+        latestTimeline,
+        branchId: application.branchId || null,
+        assignedOfficer: application.assignedOfficer
+          ? {
+            _id: application.assignedOfficer._id,
+            name: application.assignedOfficer.name,
+            email: application.assignedOfficer.email,
+            role: application.assignedOfficer.role,
+          }
+          : null,
+        documentSummary: {
+          total: documents.length,
+          pending: pendingDocuments,
+          verified: verifiedDocuments,
+        },
+        createdAt: application.createdAt,
+        updatedAt: application.updatedAt,
+      };
+    });
+
+    return sendSuccess(res, 200, 'Applications lookup retrieved successfully', {
+      rows,
+      total,
+      currentPage: pageValue,
+      totalPages: Math.ceil(total / limitValue) || 1,
+      availableStatuses: Array.from(
+        new Set([
+          ...workflowStages.map((stage) => stage.key).filter(Boolean),
+          ...applications.map((application) => application.status).filter(Boolean),
+        ])
+      ).sort(),
+      availableCountries: Array.from(
+        new Set(applications.map((application) => application.country).filter(Boolean))
+      ).sort(),
+    });
+  } catch (error) {
+    return sendError(res, 500, 'Failed to fetch applications lookup', error.message);
+  }
+};

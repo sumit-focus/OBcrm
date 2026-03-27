@@ -36,6 +36,11 @@ export default function LoginPage() {
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!form.email.trim() || !form.password) {
+      setError('Email and password are required to continue.');
+      return;
+    }
+
     setSubmitting(true);
     setError('');
 
@@ -134,7 +139,7 @@ export default function LoginPage() {
 
             <button
               className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-950 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={submitting || !form.email.trim() || !form.password}
+              disabled={submitting}
               type="submit"
             >
               {submitting ? 'Signing in...' : 'Continue to workspace'}

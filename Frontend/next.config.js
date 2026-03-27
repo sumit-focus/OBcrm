@@ -115,6 +115,11 @@ const nextConfig = {
         permanent: false,
       },
       {
+        source: '/admin/applications/lookup',
+        destination: '/tenant/applications/lookup',
+        permanent: false,
+      },
+      {
         source: '/admin/branches',
         destination: '/tenant/branches',
         permanent: false,
@@ -312,6 +317,11 @@ const nextConfig = {
       {
         source: '/applications',
         destination: '/tenant/applications',
+        permanent: false,
+      },
+      {
+        source: '/applications/lookup',
+        destination: '/tenant/applications/lookup',
         permanent: false,
       },
       {

@@ -130,6 +130,10 @@ test.describe('release route smoke', () => {
     await page.waitForURL(/\/tenant\/pipeline/, { timeout: 30000 });
     await expect(page.getByRole('heading', { name: /lead pipeline/i })).toBeVisible();
 
+    await page.goto(`${baseURL}/applications/lookup`, { waitUntil: 'networkidle' });
+    await page.waitForURL(/\/tenant\/applications\/lookup/, { timeout: 30000 });
+    await expect(page.getByRole('heading', { name: /application lookup/i })).toBeVisible();
+
     expect(runtime.pageErrors, `Page errors: ${runtime.pageErrors.join('\n')}`).toEqual([]);
     expect(runtime.consoleErrors, `Console errors: ${runtime.consoleErrors.join('\n')}`).toEqual([]);
     expect(

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AppShell from '@/components/app/app-shell';
 import {
@@ -126,13 +127,18 @@ export default function ApplicationsPage() {
       title="Applications"
       description="View and progress university applications from the deployed applicant workflow."
       actions={
-        <button
-          className="ds-button-secondary"
-          onClick={loadApplications}
-          type="button"
-        >
-          Refresh
-        </button>
+        <>
+          <Link href="/tenant/applications/lookup" className="ds-button-secondary">
+            Open lookup console
+          </Link>
+          <button
+            className="ds-button-primary"
+            onClick={loadApplications}
+            type="button"
+          >
+            Refresh
+          </button>
+        </>
       }
     >
       {loading ? <LoadingState label="Loading applications..." /> : null}

@@ -15,6 +15,7 @@ const Subscription = require('../models/Subscription');
 const TenantBillingInvoice = require('../models/TenantBillingInvoice');
 const User = require('../models/User');
 const DashboardConfig = require('../models/DashboardConfig');
+const SLAConfig = require('../models/SLAConfig');
 
 jest.setTimeout(120000);
 
@@ -39,6 +40,33 @@ let studentId;
 let applicantId;
 let completedFollowUpId;
 let nextPendingFollowUpId;
+
+const buildFutureDateForDay = (dayOfWeek, hour = 10, minute = 0) => {
+  const now = new Date();
+  const candidate = new Date(now);
+  candidate.setSeconds(0, 0);
+  candidate.setDate(
+    now.getDate() + ((7 + dayOfWeek - now.getDay()) % 7 || 7)
+  );
+  candidate.setHours(hour, minute, 0, 0);
+  return candidate;
+};
+
+const buildFutureWorkingDateBeyondHours = (minimumHours, workingDays = [1, 2, 3, 4, 5]) => {
+  const now = new Date();
+  for (let offset = 1; offset <= 21; offset += 1) {
+    const candidate = new Date(now);
+    candidate.setDate(now.getDate() + offset);
+    candidate.setHours(10, 0, 0, 0);
+
+    const diffHours = (candidate.getTime() - now.getTime()) / (60 * 60 * 1000);
+    if (workingDays.includes(candidate.getDay()) && diffHours > minimumHours) {
+      return candidate;
+    }
+  }
+
+  return buildFutureDateForDay(2, 10, 0);
+};
 
 const registerCompany = async (payload) =>
   request(app).post('/api/auth/register/company').send(payload);
@@ -317,6 +345,85 @@ describe('Workflow And Follow-up Flow', () => {
     expect(dueResponse.statusCode).toBe(200);
     expect(dueResponse.body.data.overdue.some((row) => row.leadId === leadBranchTwoId)).toBe(true);
     expect(dueResponse.body.data.overdue.some((row) => row._id === completedFollowUpId)).toBe(false);
+  });
+
+  it('requires the next follow-up unless the outcome is terminal and respects configured working windows', async () => {
+    await SLAConfig.findOneAndUpdate(
+      { companyId },
+      {
+        $set: {
+          maxHoursBetweenFollowUps: 24,
+          workingDays: [1, 2, 3, 4, 5],
+          workingHoursStart: '09:00',
+          workingHoursEnd: '18:00',
+        },
+      },
+      { upsert: true, new: true }
+    );
+
+    const followUpResponse = await request(app)
+      .post(`/api/leads/${leadBranchOneId}/followup`)
+      .set(auth(adminToken))
+      .send({
+        scheduledAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
+        type: 'call',
+        notes: 'Compliance follow-up',
+      });
+
+    expect(followUpResponse.statusCode).toBe(200);
+    const followUpId = String(followUpResponse.body.data.followUp._id);
+
+    const missingNextDate = await request(app)
+      .post(`/api/leads/${leadBranchOneId}/followups/${followUpId}/complete`)
+      .set(auth(adminToken))
+      .send({
+        notes: 'Reached the lead but need another call',
+        outcomeType: 'next_followup_needed',
+      });
+    expect(missingNextDate.statusCode).toBe(400);
+    expect(missingNextDate.body.message).toMatch(/Next follow-up date is required/i);
+
+    const outsideWorkingHours = await request(app)
+      .post(`/api/leads/${leadBranchOneId}/followups/${followUpId}/complete`)
+      .set(auth(adminToken))
+      .send({
+        notes: 'Reached the lead but need another call',
+        outcomeType: 'next_followup_needed',
+        nextFollowUpDate: buildFutureDateForDay(2, 21, 0).toISOString(),
+      });
+    expect(outsideWorkingHours.statusCode).toBe(400);
+    expect(outsideWorkingHours.body.message).toMatch(/working hours/i);
+
+    const outsideWorkingDays = await request(app)
+      .post(`/api/leads/${leadBranchOneId}/followups/${followUpId}/complete`)
+      .set(auth(adminToken))
+      .send({
+        notes: 'Reached the lead but need another call',
+        outcomeType: 'next_followup_needed',
+        nextFollowUpDate: buildFutureDateForDay(0, 10, 0).toISOString(),
+      });
+    expect(outsideWorkingDays.statusCode).toBe(400);
+    expect(outsideWorkingDays.body.message).toMatch(/working days/i);
+
+    const beyondMaxWindow = await request(app)
+      .post(`/api/leads/${leadBranchOneId}/followups/${followUpId}/complete`)
+      .set(auth(adminToken))
+      .send({
+        notes: 'Reached the lead but need another call',
+        outcomeType: 'next_followup_needed',
+        nextFollowUpDate: buildFutureWorkingDateBeyondHours(24).toISOString(),
+      });
+    expect(beyondMaxWindow.statusCode).toBe(400);
+    expect(beyondMaxWindow.body.message).toMatch(/within 24 hours/i);
+
+    const terminalCompletion = await request(app)
+      .post(`/api/leads/${leadBranchOneId}/followups/${followUpId}/complete`)
+      .set(auth(adminToken))
+      .send({
+        notes: 'Lead is no longer interested.',
+        outcomeType: 'closed_not_interested',
+      });
+    expect(terminalCompletion.statusCode).toBe(200);
   });
 });
 

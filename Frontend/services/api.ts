@@ -42,6 +42,7 @@ export const superAdminAPI = {
 
 export const applicationAPI = {
   list: (params?: Params) => apiClient.get('/applicants', { params }),
+  getLookup: (params?: Params) => apiClient.get('/applicants/lookup', { params }),
   getApplications: (params?: Params) => apiClient.get('/applicants', { params }),
   getApplication: (id: string) => apiClient.get(`/applicants/${id}`),
   createApplication: (data: Data) => apiClient.post('/applicants', data),

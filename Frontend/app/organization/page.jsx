@@ -31,6 +31,16 @@ const emptyWorkflowForm = {
   offerDecisionHours: 72,
 };
 
+const WORKING_DAY_OPTIONS = [
+  { label: 'Sun', value: 0 },
+  { label: 'Mon', value: 1 },
+  { label: 'Tue', value: 2 },
+  { label: 'Wed', value: 3 },
+  { label: 'Thu', value: 4 },
+  { label: 'Fri', value: 5 },
+  { label: 'Sat', value: 6 },
+];
+
 const PANEL_COPY = {
   branches: {
     title: 'Branches',
@@ -73,6 +83,9 @@ export default function OrganizationPage() {
     overdueReminderHours: 24,
     transferApprovalHours: 24,
     transferApprovalRequired: false,
+    workingDays: [],
+    workingHoursStart: '',
+    workingHoursEnd: '',
   });
   const [workflowForm, setWorkflowForm] = useState(emptyWorkflowForm);
   const [savingWorkflow, setSavingWorkflow] = useState(false);
@@ -94,6 +107,11 @@ export default function OrganizationPage() {
           overdueReminderHours: data.slaConfig.overdueReminderHours || 24,
           transferApprovalHours: data.slaConfig.transferApprovalHours || 24,
           transferApprovalRequired: Boolean(data.slaConfig.transferApprovalRequired),
+          workingDays: Array.isArray(data.slaConfig.workingDays)
+            ? data.slaConfig.workingDays
+            : [],
+          workingHoursStart: data.slaConfig.workingHoursStart || '',
+          workingHoursEnd: data.slaConfig.workingHoursEnd || '',
         });
       }
       if (data?.countryWorkflows?.length) {
@@ -377,6 +395,67 @@ export default function OrganizationPage() {
                   />
                   Require approval before inter-branch transfer completes
                 </label>
+                <div className="space-y-2">
+                  <span className="text-sm font-semibold text-slate-700">Working days</span>
+                  <div className="flex flex-wrap gap-2">
+                    {WORKING_DAY_OPTIONS.map((day) => {
+                      const checked = slaForm.workingDays.includes(day.value);
+                      return (
+                        <label
+                          key={day.value}
+                          className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(event) =>
+                              setSlaForm((current) => ({
+                                ...current,
+                                workingDays: event.target.checked
+                                  ? [...current.workingDays, day.value].sort()
+                                  : current.workingDays.filter((item) => item !== day.value),
+                              }))
+                            }
+                          />
+                          {day.label}
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    Leave all unchecked to skip working-day restrictions.
+                  </p>
+                </div>
+                <div className="grid gap-4 md:grid-cols-2">
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-slate-700">Working hours start</span>
+                    <input
+                      type="time"
+                      className={inputClassName}
+                      value={slaForm.workingHoursStart}
+                      onChange={(event) =>
+                        setSlaForm((current) => ({
+                          ...current,
+                          workingHoursStart: event.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-slate-700">Working hours end</span>
+                    <input
+                      type="time"
+                      className={inputClassName}
+                      value={slaForm.workingHoursEnd}
+                      onChange={(event) =>
+                        setSlaForm((current) => ({
+                          ...current,
+                          workingHoursEnd: event.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+                </div>
                 <button
                   type="submit"
                   disabled={saving || !canEditSettings}
