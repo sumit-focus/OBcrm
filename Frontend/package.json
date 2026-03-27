@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "cross-env NODE_OPTIONS=--max-old-space-size=8192 next build",
+    "build": "node --max-old-space-size=8192 ./node_modules/next/dist/bin/next build",
     "start": "next start",
     "lint": "next lint",
     "qa:smoke": "node scripts/qa-smoke-check.mjs",
@@ -13,7 +13,7 @@
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,css,md}\"",
     "quality": "npm run format:check",
     "clean": "rm -rf node_modules .next && npm install",
-    "analyze": "cross-env ANALYZE=true next build"
+    "analyze": "node -e \"process.env.ANALYZE='true'; require('./node_modules/next/dist/bin/next');\" build"
   },
   "dependencies": {
     "@fullcalendar/core": "^6.1.10",
