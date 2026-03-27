@@ -4,7 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import { Role } from '@/auth';
-import { LayoutDashboard, PhoneCall, CalendarClock, Users, UserPlus, GraduationCap, ClipboardList, BookOpen, CreditCard, FileCheck, Mail, Map, Target, Bell, BarChart, Star, ShieldAlert, Building2, UploadCloud } from 'lucide-react';
+import { LayoutDashboard, CalendarClock, Users, UserPlus, GraduationCap, ClipboardList, Map, Bell, BarChart, ShieldAlert, Building2, UploadCloud, Route, CreditCard } from 'lucide-react';
 
 interface NavItem {
     name: string;
@@ -14,26 +14,21 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
-    { name: 'Owner Console', href: '/super-admin', icon: ShieldAlert, allowedRoles: ['SUPER_ADMIN'] },
-    { name: 'Tenants Config', href: '/super-admin/tenants', icon: Building2, allowedRoles: ['SUPER_ADMIN'] },
-    { name: 'Onboarding Imports', href: '/super-admin/onboarding', icon: UploadCloud, allowedRoles: ['SUPER_ADMIN'] },
-    { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'STAFF'] },
-    { name: 'Call Management', href: '/calls', icon: PhoneCall, allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'STAFF'] },
-    { name: 'Scheduled Followup', href: '/followup', icon: CalendarClock, allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'STAFF'] },
-    { name: 'Lead/Registrations', href: '/leads', icon: UserPlus, allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'STAFF'] },
-    { name: 'Student', href: '/students', icon: GraduationCap, allowedRoles: ['SUPER_ADMIN', 'ADMIN'] },
-    { name: 'Lead by Category', href: '/leads/category', icon: Users, allowedRoles: ['SUPER_ADMIN', 'ADMIN'] },
-    { name: 'Class', href: '/classes', icon: BookOpen, allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'STAFF'] },
-    { name: 'Payment Record', href: '/payments', icon: CreditCard, allowedRoles: ['SUPER_ADMIN', 'ADMIN'] },
-    { name: 'Application Shortlist', href: '/applications', icon: ClipboardList, allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'STAFF'] },
-    { name: 'Offer Letter', href: '/offers', icon: FileCheck, allowedRoles: ['SUPER_ADMIN', 'ADMIN'] },
-    { name: 'Acceptance Letter', href: '/acceptance', icon: Mail, allowedRoles: ['SUPER_ADMIN', 'ADMIN'] },
-    { name: 'Visa', href: '/visa', icon: Map, allowedRoles: ['SUPER_ADMIN', 'ADMIN'] },
-    { name: 'Course Finder', href: '/courses', icon: Target, allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'STAFF'] },
-    { name: 'Task', href: '/tasks', icon: ClipboardList, allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'STAFF'] },
-    { name: 'Reminder', href: '/reminders', icon: Bell, allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'STAFF'] },
-    { name: 'Report', href: '/reports', icon: BarChart, allowedRoles: ['SUPER_ADMIN'] },
-    { name: 'Highlights', href: '/highlights', icon: Star, allowedRoles: ['SUPER_ADMIN', 'ADMIN'] },
+    { name: 'Owner Console', href: '/platform/dashboard', icon: ShieldAlert, allowedRoles: ['SUPER_ADMIN'] },
+    { name: 'Tenants Config', href: '/platform/tenants', icon: Building2, allowedRoles: ['SUPER_ADMIN'] },
+    { name: 'Onboarding', href: '/platform/onboarding', icon: UploadCloud, allowedRoles: ['SUPER_ADMIN'] },
+    { name: 'Dashboard', href: '/tenant/dashboard', icon: LayoutDashboard, allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'STAFF'] },
+    { name: 'Scheduled Followup', href: '/tenant/follow-ups', icon: CalendarClock, allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'STAFF'] },
+    { name: 'Lead/Registrations', href: '/tenant/leads', icon: UserPlus, allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'STAFF'] },
+    { name: 'Pipeline', href: '/tenant/pipeline', icon: Route, allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'STAFF'] },
+    { name: 'Student', href: '/tenant/students', icon: GraduationCap, allowedRoles: ['SUPER_ADMIN', 'ADMIN'] },
+    { name: 'Application Shortlist', href: '/tenant/applications', icon: ClipboardList, allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'STAFF'] },
+    { name: 'Visa', href: '/tenant/visa', icon: Map, allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'STAFF'] },
+    { name: 'Transfers', href: '/tenant/transfers', icon: Route, allowedRoles: ['SUPER_ADMIN', 'ADMIN'] },
+    { name: 'Payment Record', href: '/invoices', icon: CreditCard, allowedRoles: ['SUPER_ADMIN', 'ADMIN'] },
+    { name: 'Reminder', href: '/notifications', icon: Bell, allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'STAFF'] },
+    { name: 'Report', href: '/tenant/reports', icon: BarChart, allowedRoles: ['SUPER_ADMIN', 'ADMIN'] },
+    { name: 'Users', href: '/tenant/users', icon: Users, allowedRoles: ['SUPER_ADMIN', 'ADMIN'] },
 ];
 
 export default function Sidebar() {

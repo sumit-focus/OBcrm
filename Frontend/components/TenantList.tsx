@@ -31,7 +31,7 @@ export default function TenantList() {
                     <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Tenants Configuration</h1>
                     <p className="text-sm text-gray-500 mt-1">Manage all consultancy accounts across the platform.</p>
                 </div>
-                <Link href="/super-admin/onboarding" className="bg-indigo-600 text-white px-5 py-2.5 rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors shadow-sm inline-block">
+                <Link href="/platform/onboarding" className="bg-indigo-600 text-white px-5 py-2.5 rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors shadow-sm inline-block">
                     + Create / Import Tenant
                 </Link>
             </div>
@@ -106,7 +106,7 @@ export default function TenantList() {
                                         </td>
                                         <td className="px-6 py-4 text-right">
                                             <div className="flex items-center justify-end space-x-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                <Link href={`/super-admin/tenants/${t.id}`} className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded"><Eye className="w-4 h-4" /></Link>
+                                                <Link href={`/platform/tenants/${t.id}`} className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded"><Eye className="w-4 h-4" /></Link>
                                                 <button className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded"><Edit className="w-4 h-4" /></button>
                                                 {t.status === 'Suspended' ? <button className="p-1.5 text-gray-500 hover:text-emerald-600 hover:bg-emerald-50 rounded"><PlayCircle className="w-4 h-4" /></button> : <button className="p-1.5 text-gray-500 hover:text-rose-600 hover:bg-rose-50 rounded"><Ban className="w-4 h-4" /></button>}
                                             </div>

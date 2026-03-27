@@ -1,0 +1,37 @@
+{
+  "leadScenarios": [
+    {
+      "name": "Aarav Sharma",
+      "email": "aarav.sharma+qa@example.com",
+      "mobile": "+9779800000001",
+      "phone": "+9779800000001",
+      "interestedFor": "Study Abroad",
+      "courseLevel": "Bachelors",
+      "stream": "Business",
+      "interestedCourse": "Bachelor of Business Administration",
+      "serviceType": "consultancy",
+      "preferredCountries": [
+        "Australia",
+        "Canada"
+      ],
+      "preferredLocation": "Sydney",
+      "notes": "QA scenario for owner and tenant lead workflow validation."
+    },
+    {
+      "name": "Mia Thompson",
+      "email": "mia.thompson+qa@example.com",
+      "mobile": "+61400000002",
+      "phone": "+61400000002",
+      "interestedFor": "Test Preparation",
+      "courseLevel": "IELTS",
+      "stream": "English Proficiency",
+      "interestedCourse": "IELTS Intensive Preparation",
+      "serviceType": "test_prep",
+      "preferredCountries": [
+        "United Kingdom"
+      ],
+      "preferredLocation": "Melbourne",
+      "notes": "QA scenario for test-prep and follow-up scheduling coverage."
+    }
+  ]
+}

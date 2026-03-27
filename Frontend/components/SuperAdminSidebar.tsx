@@ -2,20 +2,22 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { ShieldAlert, Building2, Users, Key, CreditCard, Settings, LayoutDashboard } from 'lucide-react';
 
 const navItems = [
-    { name: 'Overview', href: '/superadmin', icon: LayoutDashboard },
-    { name: 'Tenants Management', href: '/superadmin/tenants', icon: Building2 },
-    { name: 'Users Management', href: '/superadmin/users', icon: Users },
-    { name: 'Roles & Permissions', href: '/superadmin/roles', icon: Key },
-    { name: 'Billing', href: '/superadmin/billing', icon: CreditCard },
-    { name: 'System Settings', href: '/superadmin/settings', icon: Settings },
+    { name: 'Overview', href: '/platform/dashboard', icon: LayoutDashboard, basePath: '/platform/dashboard' },
+    { name: 'Tenants Management', href: '/platform/tenants', icon: Building2, basePath: '/platform/tenants' },
+    { name: 'Users Management', href: '/platform/settings?panel=team', icon: Users, basePath: '/platform/settings', panel: 'team' },
+    { name: 'Roles & Permissions', href: '/platform/settings?panel=roles', icon: Key, basePath: '/platform/settings', panel: 'roles' },
+    { name: 'Billing', href: '/platform/billing', icon: CreditCard, basePath: '/platform/billing' },
+    { name: 'System Settings', href: '/platform/settings', icon: Settings, basePath: '/platform/settings' },
 ];
 
 export default function SuperAdminSidebar() {
     const pathname = usePathname();
+    const searchParams = useSearchParams();
+    const currentPanel = searchParams?.get('panel') || '';
 
     return (
         <aside className="w-72 bg-[#0A0A0B] text-gray-300 h-full flex flex-col border-r border-gray-800/60 shadow-2xl z-20 font-sans">
@@ -39,7 +41,13 @@ export default function SuperAdminSidebar() {
                     <div className="space-y-1">
                         {navItems.map((item) => {
                             const Icon = item.icon;
-                            const isActive = pathname === item.href || (pathname?.startsWith(item.href + '/') && item.href !== '/superadmin');
+                            const basePath = item.basePath || item.href;
+                            const isActive =
+                                pathname === basePath ||
+                                pathname?.startsWith(basePath + '/') ||
+                                (basePath === '/platform/settings' &&
+                                    pathname?.startsWith('/platform/settings') &&
+                                    (!item.panel || currentPanel === item.panel));
 
                             return (
                                 <Link

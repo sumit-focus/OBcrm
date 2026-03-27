@@ -17,6 +17,7 @@ const email = getEnv('QA_EMAIL', '');
 const password = getEnv('QA_PASSWORD', '');
 const timeoutMs = Number(getEnv('QA_TIMEOUT_MS', '30000'));
 const allowMutation = getEnv('QA_ENABLE_MUTATION', 'false') === 'true';
+const preferredTenantId = getEnv('QA_TENANT_ID', '');
 
 if (!apiBaseUrl) {
   console.error('Missing QA_API_URL or NEXT_PUBLIC_API_URL');
@@ -86,6 +87,9 @@ const authHeaders = (token) => ({
   Authorization: `Bearer ${token}`,
 });
 
+const isPlatformRole = (roleKey = '') =>
+  ['super_admin', 'super_admin_manager'].includes(String(roleKey || '').toLowerCase());
+
 const assertCollection = (value, label) => {
   if (!Array.isArray(value)) {
     throw new Error(`${label} did not return an array`);
@@ -109,36 +113,11 @@ const run = async () => {
   }
   logPass('Loaded profile', `${user.email} (${user.role || user.primaryRoleKey || 'unknown'})`);
 
-  const workflows = await request(`${apiBaseUrl}/leads/workflows`, {
-    headers: authHeaders(token),
-  });
-  assertCollection(workflows?.data?.workflows || [], 'Country workflows');
-
-  const leads = await request(`${apiBaseUrl}/leads?limit=5`, {
-    headers: authHeaders(token),
-  });
-  assertCollection(leads?.data?.leads || [], 'Leads list');
-
-  const followUpSummary = await request(`${apiBaseUrl}/leads/followups/summary`, {
-    headers: authHeaders(token),
-  });
-  if (!followUpSummary?.data?.counts) {
-    throw new Error('Follow-up summary did not return counts');
-  }
-  logPass('Follow-up summary', JSON.stringify(followUpSummary.data.counts));
-
-  const applications = await request(`${apiBaseUrl}/applicants`, {
-    headers: authHeaders(token),
-  });
-  assertCollection(applications?.data?.data || applications?.data || [], 'Applications list');
-
-  const notifications = await request(`${apiBaseUrl}/notifications?limit=5`, {
-    headers: authHeaders(token),
-  });
-  assertCollection(notifications?.data?.notifications || [], 'Notifications');
-
   const roleKey = String(user.role || user.primaryRoleKey || '').toLowerCase();
-  if (['super_admin', 'admin', 'head_office_admin'].includes(roleKey)) {
+  let tenantToken = token;
+  let tenantUser = user;
+
+  if (isPlatformRole(roleKey)) {
     const overview = await request(`${apiBaseUrl}/super-admin/overview`, {
       headers: authHeaders(token),
     });
@@ -146,13 +125,82 @@ const run = async () => {
       throw new Error('Super admin overview did not return KPI payload');
     }
     logPass('Super admin overview', `${overview.data.kpis.totalTenants || 0} tenants`);
+
+    const tenants = Array.isArray(overview?.data?.tenants) ? overview.data.tenants : [];
+    const selectedTenant =
+      tenants.find((tenant) => String(tenant.id) === String(preferredTenantId)) ||
+      tenants.find((tenant) => tenant.status === 'active') ||
+      tenants[0];
+
+    if (!selectedTenant?.id) {
+      throw new Error('No tenant is available for impersonation-based smoke testing');
+    }
+
+    const impersonation = await request(
+      `${apiBaseUrl}/super-admin/tenants/${selectedTenant.id}/impersonate`,
+      {
+        method: 'POST',
+        headers: authHeaders(token),
+      }
+    );
+
+    tenantToken = impersonation?.data?.token;
+    tenantUser = impersonation?.data?.user || tenantUser;
+
+    if (!tenantToken) {
+      throw new Error('Tenant impersonation succeeded but no token was returned');
+    }
+
+    logPass(
+      'Tenant impersonation',
+      `${selectedTenant.name} (${tenantUser.email || tenantUser.name || selectedTenant.id})`
+    );
+  }
+
+  const workflows = await request(`${apiBaseUrl}/leads/workflows`, {
+    headers: authHeaders(tenantToken),
+  });
+  assertCollection(workflows?.data?.workflows || [], 'Country workflows');
+
+  const leads = await request(`${apiBaseUrl}/leads?limit=5`, {
+    headers: authHeaders(tenantToken),
+  });
+  assertCollection(leads?.data?.leads || [], 'Leads list');
+
+  const followUpSummary = await request(`${apiBaseUrl}/leads/followups/summary`, {
+    headers: authHeaders(tenantToken),
+  });
+  if (!followUpSummary?.data?.counts) {
+    throw new Error('Follow-up summary did not return counts');
+  }
+  logPass('Follow-up summary', JSON.stringify(followUpSummary.data.counts));
+
+  const applications = await request(`${apiBaseUrl}/applicants`, {
+    headers: authHeaders(tenantToken),
+  });
+  assertCollection(applications?.data?.data || applications?.data || [], 'Applications list');
+
+  const notifications = await request(`${apiBaseUrl}/notifications?limit=5`, {
+    headers: authHeaders(tenantToken),
+  });
+  assertCollection(notifications?.data?.notifications || [], 'Notifications');
+
+  const tenantRoleKey = String(tenantUser.role || tenantUser.primaryRoleKey || '').toLowerCase();
+  if (isPlatformRole(tenantRoleKey)) {
+    const overview = await request(`${apiBaseUrl}/super-admin/overview`, {
+      headers: authHeaders(tenantToken),
+    });
+    if (!overview?.data?.kpis) {
+      throw new Error('Super admin overview did not return KPI payload');
+    }
+    logPass('Tenant super-admin overview', `${overview.data.kpis.totalTenants || 0} tenants`);
   }
 
   if (allowMutation) {
     const scenario = fixtures.leadScenarios[0];
     const createLead = await request(`${apiBaseUrl}/leads`, {
       method: 'POST',
-      headers: authHeaders(token),
+      headers: authHeaders(tenantToken),
       body: JSON.stringify({
         ...scenario,
         campaign: 'QA Smoke Check',

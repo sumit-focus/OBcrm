@@ -1,7 +1,5 @@
-'use client';
-
-import FunnelWorkspacePage from '@/modules/funnel/pages/FunnelWorkspacePage';
+import { redirect } from 'next/navigation';
 
 export default function TenantFunnelRoute() {
-  return <FunnelWorkspacePage />;
+  redirect('/tenant/pipeline');
 }

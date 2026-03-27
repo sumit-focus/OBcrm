@@ -103,9 +103,23 @@ exports.getStudentById = async (req, res) => {
 
 exports.createStudent = async (req, res) => {
   try {
+    const resolvedBranchId =
+      req.body.branchId ||
+      req.user?.branchId?._id ||
+      req.user?.branchId ||
+      req.company?.headOfficeBranchId;
+
+    const resolvedBranchName =
+      req.body.branchName ||
+      req.user?.branchId?.name ||
+      req.company?.headOfficeBranchId?.name ||
+      undefined;
+
     const student = await Student.create({
       ...req.body,
       companyId: new mongoose.Types.ObjectId(req.companyId),
+      branchId: resolvedBranchId,
+      branchName: resolvedBranchName,
       createdByUser: req.user?._id,
       serviceType: req.body.serviceType || 'consultancy',
       entityType: req.body.serviceType === 'test_prep' ? 'student' : 'client',

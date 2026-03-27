@@ -1,7 +1,5 @@
-'use client';
-
-import LeadIntelligenceWorkspacePage from '@/modules/lead-intelligence/pages/LeadIntelligenceWorkspacePage';
+import { redirect } from 'next/navigation';
 
 export default function TenantLeadIntelligenceSettingsRoute() {
-  return <LeadIntelligenceWorkspacePage />;
+  redirect('/tenant/settings');
 }

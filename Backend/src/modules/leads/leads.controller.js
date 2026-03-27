@@ -284,6 +284,7 @@ const sanitizeLeadPayload = (payload = {}) => {
   delete nextPayload.deletedAt;
   delete nextPayload.createdAt;
   delete nextPayload.updatedAt;
+  delete nextPayload.initialNote;
 
   return nextPayload;
 };
@@ -302,6 +303,64 @@ const normalizeLeadNamePayload = (payload = {}) => {
 
   if (!nextPayload.name && (nextPayload.firstName || nextPayload.lastName)) {
     nextPayload.name = `${nextPayload.firstName || ''} ${nextPayload.lastName || ''}`.trim();
+  }
+
+  return nextPayload;
+};
+
+const normalizeLeadNotesPayload = (payload = {}, options = {}) => {
+  const { createdBy = null, includeInitialNote = false } = options;
+  const nextPayload = { ...payload };
+
+  const toNoteEntry = (value) => {
+    if (typeof value === 'string') {
+      const content = value.trim();
+      if (!content) {
+        return null;
+      }
+
+      return {
+        content,
+        ...(createdBy ? { createdBy } : {}),
+      };
+    }
+
+    if (value && typeof value === 'object') {
+      const content = String(value.content || '').trim();
+      if (!content) {
+        return null;
+      }
+
+      return {
+        ...value,
+        content,
+        createdBy: value.createdBy || createdBy || undefined,
+      };
+    }
+
+    return null;
+  };
+
+  let notes = [];
+
+  if (Array.isArray(nextPayload.notes)) {
+    notes = nextPayload.notes.map(toNoteEntry).filter(Boolean);
+  } else if (nextPayload.notes) {
+    const normalized = toNoteEntry(nextPayload.notes);
+    if (normalized) {
+      notes = [normalized];
+    }
+  } else if (includeInitialNote && nextPayload.initialNote) {
+    const normalized = toNoteEntry(nextPayload.initialNote);
+    if (normalized) {
+      notes = [normalized];
+    }
+  }
+
+  if (notes.length) {
+    nextPayload.notes = notes;
+  } else {
+    delete nextPayload.notes;
   }
 
   return nextPayload;
@@ -408,7 +467,13 @@ exports.getLeads = async (req, res) => {
 
 exports.createLead = async (req, res) => {
   try {
-    const payload = normalizeLeadNamePayload(sanitizeLeadPayload(req.body));
+    const payload = normalizeLeadNotesPayload(
+      normalizeLeadNamePayload(sanitizeLeadPayload(req.body)),
+      {
+        createdBy: req.user?._id,
+        includeInitialNote: true,
+      }
+    );
     const branchId = toObjectId(payload.activeBranchId || payload.branchId);
     const primaryAssigneeId = toObjectId(
       payload.primaryAssigneeId || payload.assignedCounsellor || payload.assignedTo || payload.counsellorId
@@ -476,7 +541,13 @@ exports.updateLead = async (req, res) => {
       return sendError(res, 404, 'Lead not found');
     }
 
-    const payload = normalizeLeadNamePayload(sanitizeLeadPayload(req.body));
+    const payload = normalizeLeadNotesPayload(
+      normalizeLeadNamePayload(sanitizeLeadPayload(req.body)),
+      {
+        createdBy: req.user?._id,
+        includeInitialNote: false,
+      }
+    );
     const branchId = toObjectId(payload.activeBranchId || payload.branchId);
     const primaryAssigneeId = toObjectId(
       payload.primaryAssigneeId || payload.assignedCounsellor || payload.assignedTo || payload.counsellorId
