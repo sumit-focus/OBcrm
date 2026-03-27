@@ -9,16 +9,18 @@ const AutomationLog = require('../models/AutomationLog');
 const PublicLeadForm = require('../models/PublicLeadForm');
 const QRCode = require('../models/QRCode');
 const Invoice = require('../models/Invoice');
+const BillingProfile = require('../models/BillingProfile');
 const Commission = require('../models/Commission');
 const AuditLog = require('../models/AuditLog');
 const { sendSuccess, sendError } = require('../utils/responseHandler');
 const { getEffectiveBranding, normalizeBranding } = require('../utils/branding');
+const { joinFrontendPath } = require('../utils/frontendBaseUrl');
 const { getEffectiveSubscription, getPlanConfig } = require('../services/subscription.service');
+const {
+  buildInvoiceSummary: buildTenantInvoiceSummary,
+  getTenantBillingInvoices,
+} = require('../services/tenantBilling.service');
 const { getUserBranchIds, mergeFiltersWithAnd } = require('../services/accessControl.service');
-
-const FRONTEND_BASE_URL = String(
-  process.env.FRONTEND_URL || 'https://your-frontend-domain.vercel.app'
-).replace(/\/$/, '');
 
 const SENSITIVE_KEY_REGEX = /(password|secret|token|key|client_secret|smtp_pass)/i;
 
@@ -123,7 +125,7 @@ const logAudit = async (req, action, module, target, changes = {}) => {
 };
 
 const buildEmbedSnippet = (form, integrationSetting) => {
-  const hostedUrl = `${FRONTEND_BASE_URL}/forms/${form.slug}`;
+  const hostedUrl = joinFrontendPath(`forms/${form.slug}`);
   const iframeSnippet = `<iframe src="${hostedUrl}" title="${form.title || form.name}" style="width:100%;min-height:720px;border:0;border-radius:18px;"></iframe>`;
 
   if (integrationSetting.embedMode === 'script') {
@@ -509,13 +511,13 @@ exports.createQRCode = async (req, res) => {
       branchId: branch?._id || form.branchId || null,
       formId: form._id,
       label: req.body.label || `${form.name} QR`,
-      targetUrl: `${FRONTEND_BASE_URL}/qr/${new mongoose.Types.ObjectId()}`,
+      targetUrl: joinFrontendPath(`qr/${new mongoose.Types.ObjectId()}`),
       campaignId: req.body.campaignId || '',
       targetCountries: parseArray(req.body.targetCountries),
       createdBy: req.user._id,
     });
 
-    qrCode.targetUrl = `${FRONTEND_BASE_URL}/qr/${qrCode._id}`;
+    qrCode.targetUrl = joinFrontendPath(`qr/${qrCode._id}`);
     qrCode.imageUrl = await QRCodeGenerator.toDataURL(qrCode.targetUrl, {
       margin: 1,
       width: 720,
@@ -538,10 +540,12 @@ exports.getBillingOverview = async (req, res) => {
   try {
     const branch = await resolveBranchScope(req, req.query.branchId).catch(() => null);
     const filter = buildScopedFilter(req, branch?._id || null);
-    const [subscription, invoices, commissions] = await Promise.all([
+    const [subscription, billingProfile, invoices, commissions, subscriptionInvoices] = await Promise.all([
       getEffectiveSubscription(req.companyId),
+      BillingProfile.findOne({ companyId: req.companyId }).lean(),
       Invoice.find(filter).sort({ createdAt: -1 }).limit(20).lean(),
       Commission.find(filter).sort({ createdAt: -1 }).limit(20).lean(),
+      getTenantBillingInvoices(req.companyId, { limit: 20 }),
     ]);
 
     const invoiceSummary = invoices.reduce(
@@ -574,7 +578,10 @@ exports.getBillingOverview = async (req, res) => {
 
     return sendSuccess(res, 200, 'Billing overview fetched successfully', {
       subscription,
-      planConfig: getPlanConfig(subscription.plan),
+      planConfig: subscription?.planConfig || getPlanConfig(subscription.plan),
+      billingProfile,
+      subscriptionInvoiceSummary: buildTenantInvoiceSummary(subscriptionInvoices),
+      subscriptionInvoices,
       invoiceSummary,
       commissionSummary,
       recentInvoices: invoices,

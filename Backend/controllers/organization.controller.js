@@ -4,6 +4,7 @@ const Role = require('../models/Role');
 const PermissionBundle = require('../models/PermissionBundle');
 const User = require('../models/User');
 const AuditLog = require('../models/AuditLog');
+const BillingProfile = require('../models/BillingProfile');
 const SLAConfig = require('../models/SLAConfig');
 const CountryWorkflow = require('../models/CountryWorkflow');
 const { sendSuccess, sendError } = require('../utils/responseHandler');
@@ -13,6 +14,10 @@ const {
   getEffectiveSubscription,
   getPlanConfig,
 } = require('../services/subscription.service');
+const {
+  buildInvoiceSummary,
+  getTenantBillingInvoices,
+} = require('../services/tenantBilling.service');
 const {
   normalizeCountry,
   normalizeStage,
@@ -85,7 +90,19 @@ exports.getOrganizationSummary = async (req, res) => {
     const userFilter = branchIds.length ? { branchId: { $in: branchIds } } : {};
     const auditFilter = branchIds.length ? { branchId: { $in: branchIds } } : {};
 
-    const [company, branches, roles, bundles, users, slaConfig, workflows, recentAuditLogs, subscription] = await Promise.all([
+    const [
+      company,
+      branches,
+      roles,
+      bundles,
+      users,
+      slaConfig,
+      workflows,
+      recentAuditLogs,
+      subscription,
+      billingProfile,
+      subscriptionInvoices,
+    ] = await Promise.all([
       Company.findById(req.companyId).lean(),
       Branch.find({ companyId: req.companyId, deletedAt: null, ...branchFilter })
         .sort({ isHeadOffice: -1, name: 1 })
@@ -106,6 +123,8 @@ exports.getOrganizationSummary = async (req, res) => {
         .limit(20)
         .lean(),
       getEffectiveSubscription(req.companyId),
+      BillingProfile.findOne({ companyId: req.companyId }).lean(),
+      getTenantBillingInvoices(req.companyId, { limit: 10 }),
     ]);
 
     return sendSuccess(res, 200, 'Organization summary fetched', {
@@ -117,7 +136,10 @@ exports.getOrganizationSummary = async (req, res) => {
       slaConfig,
       countryWorkflows: workflows,
       subscription,
-      planConfig: getPlanConfig(subscription?.plan),
+      planConfig: subscription?.planConfig || getPlanConfig(subscription?.plan),
+      billingProfile,
+      subscriptionInvoices,
+      subscriptionInvoiceSummary: buildInvoiceSummary(subscriptionInvoices),
       recentAuditLogs,
       counts: {
         branches: branches.length,
@@ -473,10 +495,17 @@ exports.saveCountryWorkflow = async (req, res) => {
 
 exports.getSubscriptionSummary = async (req, res) => {
   try {
-    const subscription = await getEffectiveSubscription(req.companyId);
+    const [subscription, billingProfile, subscriptionInvoices] = await Promise.all([
+      getEffectiveSubscription(req.companyId),
+      BillingProfile.findOne({ companyId: req.companyId }).lean(),
+      getTenantBillingInvoices(req.companyId, { limit: 20 }),
+    ]);
     return sendSuccess(res, 200, 'Subscription summary fetched successfully', {
       subscription,
-      planConfig: getPlanConfig(subscription.plan),
+      planConfig: subscription?.planConfig || getPlanConfig(subscription.plan),
+      billingProfile,
+      subscriptionInvoices,
+      subscriptionInvoiceSummary: buildInvoiceSummary(subscriptionInvoices),
     });
   } catch (error) {
     return sendError(res, 500, 'Failed to fetch subscription summary', error.message);
@@ -484,76 +513,9 @@ exports.getSubscriptionSummary = async (req, res) => {
 };
 
 exports.updateSubscription = async (req, res) => {
-  try {
-    const currentSubscription = await getEffectiveSubscription(req.companyId);
-    const plan = String(req.body.plan || currentSubscription.plan || 'starter').toLowerCase();
-    const planConfig = getPlanConfig(plan);
-
-    currentSubscription.plan = plan;
-    currentSubscription.status = req.body.status || currentSubscription.status;
-    currentSubscription.billingCycle = req.body.billingCycle || currentSubscription.billingCycle;
-    currentSubscription.userLimit = normalizeNumber(
-      req.body.userLimit,
-      planConfig.userLimit
-    );
-    currentSubscription.branchLimit = normalizeNumber(
-      req.body.branchLimit,
-      planConfig.branchLimit
-    );
-    currentSubscription.featureAccess = {
-      ...planConfig.featureAccess,
-      ...(currentSubscription.featureAccess?.toObject
-        ? currentSubscription.featureAccess.toObject()
-        : currentSubscription.featureAccess || {}),
-      ...(req.body.featureAccess || {}),
-    };
-    currentSubscription.provider = req.body.provider || currentSubscription.provider;
-    currentSubscription.providerCustomerId =
-      req.body.providerCustomerId || currentSubscription.providerCustomerId;
-    currentSubscription.providerSubscriptionId =
-      req.body.providerSubscriptionId || currentSubscription.providerSubscriptionId;
-    currentSubscription.currentPeriodStart =
-      req.body.currentPeriodStart || currentSubscription.currentPeriodStart;
-    currentSubscription.currentPeriodEnd =
-      req.body.currentPeriodEnd || currentSubscription.currentPeriodEnd;
-    currentSubscription.nextInvoiceDate =
-      req.body.nextInvoiceDate || currentSubscription.nextInvoiceDate;
-    await currentSubscription.save();
-
-    await Company.findByIdAndUpdate(req.companyId, {
-      $set: {
-        'subscription.plan':
-          plan === 'growth' ? 'professional' : plan === 'starter' ? 'free' : plan,
-        'subscription.status':
-          ['inactive', 'past_due'].includes(currentSubscription.status)
-            ? 'suspended'
-            : currentSubscription.status,
-        'limits.maxUsers': currentSubscription.userLimit,
-      },
-    });
-
-    await AuditLog.logAction({
-      companyId: req.companyId,
-      branchId: req.user?.branchId?._id || req.user?.branchId,
-      userId: req.user._id,
-      userName: req.user.name,
-      userEmail: req.user.email,
-      userRole: req.user.role,
-      action: 'subscription_updated',
-      actionType: 'billing',
-      module: 'settings',
-      resource: 'subscription',
-      resourceId: currentSubscription._id,
-      targetId: currentSubscription._id,
-      resourceName: currentSubscription.plan,
-      changes: { after: req.body },
-    });
-
-    return sendSuccess(res, 200, 'Subscription updated successfully', {
-      subscription: currentSubscription,
-      planConfig,
-    });
-  } catch (error) {
-    return sendError(res, 400, 'Failed to update subscription', error.message);
-  }
+  return sendError(
+    res,
+    403,
+    'Subscription changes are managed by the Platform Owner control center. Tenant admins can only view billing details.'
+  );
 };

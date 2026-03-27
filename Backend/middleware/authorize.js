@@ -1,5 +1,4 @@
-const { normalizeRoleKey } = require('../constants/rbac');
-const { hasPermission } = require('../services/accessControl.service');
+const { hasPermission, getResolvedRoleKey } = require('../services/accessControl.service');
 
 /**
  * Authorization Middleware
@@ -14,9 +13,7 @@ const { hasPermission } = require('../services/accessControl.service');
  */
 
 const isPlatformControlUser = (user) =>
-  ['super_admin', 'super_admin_manager'].includes(
-    normalizeRoleKey(user?.effectiveAccess?.roleKey || user?.primaryRoleKey || user?.role)
-  );
+  ['super_admin', 'super_admin_manager'].includes(getResolvedRoleKey(user));
 
 /**
  * Check if user has required role
@@ -214,9 +211,7 @@ const checkPlatformControlAccess = (action = 'view') => {
       });
     }
 
-    const roleKey = normalizeRoleKey(
-      req.user?.effectiveAccess?.roleKey || req.user?.primaryRoleKey || req.user?.role
-    );
+    const roleKey = getResolvedRoleKey(req.user);
 
     if (roleKey === 'super_admin') {
       return next();

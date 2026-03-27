@@ -12,7 +12,7 @@ import {
   formatCurrency,
   formatDate,
 } from '@/components/app/shared';
-import { platformAPI as api } from '@/services/api';
+import { platformAPI } from '@/services/api';
 
 export default function BillingPage() {
   const [loading, setLoading] = useState(true);
@@ -23,7 +23,7 @@ export default function BillingPage() {
     setLoading(true);
     setError('');
     try {
-      const response = await api.get('/platform/billing');
+      const response = await platformAPI.getBillingOverview();
       setBilling(response.data?.data || null);
     } catch (requestError) {
       setBilling(null);
@@ -43,8 +43,8 @@ export default function BillingPage() {
 
   const subscription = billing?.subscription || null;
   const featureAccess = subscription?.featureAccess || {};
-  const recentInvoices = billing?.recentInvoices || [];
-  const paymentHistory = billing?.paymentHistory || [];
+  const subscriptionInvoices = billing?.subscriptionInvoices || [];
+  const recentOperationalInvoices = billing?.recentInvoices || [];
 
   const cards = [
     {
@@ -57,16 +57,16 @@ export default function BillingPage() {
       accent: 'bg-slate-900',
     },
     {
-      label: 'Invoice Revenue',
-      value: formatCurrency(billing?.invoiceSummary?.paid || 0),
-      helper: `${formatCurrency(billing?.invoiceSummary?.outstanding || 0)} outstanding`,
+      label: 'Subscription Paid',
+      value: formatCurrency(billing?.subscriptionInvoiceSummary?.paid || 0),
+      helper: `${formatCurrency(billing?.subscriptionInvoiceSummary?.pending || 0)} pending`,
       icon: Receipt,
       accent: 'bg-sky-600',
     },
     {
-      label: 'Commission Payouts',
-      value: formatCurrency(billing?.commissionSummary?.paid || 0),
-      helper: `${formatCurrency(billing?.commissionSummary?.pending || 0)} pending`,
+      label: 'Overdue Notices',
+      value: billing?.subscriptionInvoiceSummary?.overdueCount || 0,
+      helper: `${formatCurrency(billing?.subscriptionInvoiceSummary?.overdue || 0)} overdue`,
       icon: DollarSign,
       accent: 'bg-emerald-600',
     },
@@ -75,7 +75,7 @@ export default function BillingPage() {
   return (
     <AppShell
       title="Billing"
-      description="Track tenant subscription status, payment history, invoice revenue, and commission payout exposure from one commercial SaaS control surface."
+      description="Review the tenant plan, owner-issued subscription invoices, payment status, and a lightweight operational finance snapshot without changing platform billing rules."
     >
       {loading ? <LoadingState label="Loading billing workspace..." /> : null}
 
@@ -113,7 +113,7 @@ export default function BillingPage() {
                     Subscription
                   </p>
                   <h3 className="mt-2 text-xl font-semibold text-slate-900">
-                    Tenant plan and limits
+                    Owner-managed subscription details
                   </h3>
                   <div className="mt-6 space-y-4">
                     <div className="rounded-3xl border border-slate-200 p-4">
@@ -142,6 +142,14 @@ export default function BillingPage() {
                         Branches: {subscription?.usage?.branches || 0}/
                         {subscription?.branchLimit || 0}
                       </p>
+                      <p className="mt-1 text-sm text-slate-600">
+                        Renewal:{' '}
+                        {subscription?.renewalDate
+                          ? formatDate(subscription.renewalDate)
+                          : subscription?.nextInvoiceDate
+                            ? formatDate(subscription.nextInvoiceDate)
+                            : 'Not scheduled'}
+                      </p>
                     </div>
 
                     <div className="rounded-3xl border border-slate-200 p-4">
@@ -168,11 +176,11 @@ export default function BillingPage() {
                     Finance Timeline
                   </p>
                   <h3 className="mt-2 text-xl font-semibold text-slate-900">
-                    Recent invoices and payments
+                    Subscription invoices and notices
                   </h3>
                   <div className="mt-6 space-y-4">
-                    {recentInvoices.length ? (
-                      recentInvoices.map((invoice) => (
+                    {subscriptionInvoices.length ? (
+                      subscriptionInvoices.map((invoice) => (
                         <div
                           key={invoice._id}
                           className="rounded-3xl border border-slate-200 p-4"
@@ -183,13 +191,14 @@ export default function BillingPage() {
                                 {invoice.invoiceNumber}
                               </p>
                               <p className="mt-1 text-sm text-slate-500">
-                                Due {formatDate(invoice.dueDate)}
+                                {invoice.billingPeriodLabel || 'Manual billing period'} / Due{' '}
+                                {formatDate(invoice.dueDate)}
                               </p>
                             </div>
                             <div className="text-right">
                               <p className="font-semibold text-slate-900">
                                 {formatCurrency(
-                                  invoice.totalAmount || 0,
+                                  invoice.amount || 0,
                                   invoice.currency || 'USD'
                                 )}
                               </p>
@@ -199,35 +208,38 @@ export default function BillingPage() {
                         </div>
                       ))
                     ) : (
-                      <p className="text-sm text-slate-500">No recent invoices found.</p>
+                      <p className="text-sm text-slate-500">
+                        No owner-issued subscription invoices are available yet.
+                      </p>
                     )}
 
-                    {paymentHistory.length ? (
+                    {recentOperationalInvoices.length ? (
                       <div className="rounded-3xl border border-slate-200 p-4">
                         <p className="text-sm font-semibold text-slate-900">
-                          Subscription payment history
+                          Operational finance snapshot
                         </p>
                         <div className="mt-4 space-y-3">
-                          {paymentHistory.map((payment, index) => (
+                          {recentOperationalInvoices.slice(0, 5).map((invoice, index) => (
                             <div
-                              key={`${payment.invoiceNumber || index}`}
+                              key={`${invoice.invoiceNumber || index}`}
                               className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50 px-4 py-3"
                             >
                               <div>
                                 <p className="font-medium text-slate-900">
-                                  {payment.invoiceNumber || 'Subscription invoice'}
+                                  {invoice.invoiceNumber || 'Operational invoice'}
                                 </p>
                                 <p className="text-xs text-slate-500">
-                                  {payment.paidAt
-                                    ? formatDate(payment.paidAt)
-                                    : formatDate(payment.dueAt)}
+                                  {invoice.dueDate ? formatDate(invoice.dueDate) : 'No due date'}
                                 </p>
                               </div>
                               <div className="text-right">
                                 <p className="font-semibold text-slate-900">
-                                  {formatCurrency(payment.amount || 0, payment.currency || 'USD')}
+                                  {formatCurrency(
+                                    invoice.totalAmount || 0,
+                                    invoice.currency || 'USD'
+                                  )}
                                 </p>
-                                <StatusPill tone={payment.status}>{payment.status}</StatusPill>
+                                <StatusPill tone={invoice.status}>{invoice.status}</StatusPill>
                               </div>
                             </div>
                           ))}
@@ -235,7 +247,7 @@ export default function BillingPage() {
                       </div>
                     ) : (
                       <p className="text-sm text-slate-500">
-                        No subscription payment history available.
+                        No additional operational invoice activity is available.
                       </p>
                     )}
                   </div>

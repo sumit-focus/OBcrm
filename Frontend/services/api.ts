@@ -4,26 +4,49 @@ type Params = Record<string, unknown> | undefined;
 type Data = Record<string, unknown>;
 
 export const superAdminAPI = {
-  getOnboardingRequests: (params?: Params) => apiClient.get('/superadmin/onboarding', { params }),
-  approveOnboardingRequest: (id: string) => apiClient.post(`/superadmin/onboarding/${id}/approve`),
-  rejectOnboardingRequest: (id: string) => apiClient.post(`/superadmin/onboarding/${id}/reject`),
-  getTenants: (params?: Params) => apiClient.get('/superadmin/tenants', { params }),
-  getTenant: (id: string) => apiClient.get(`/superadmin/tenants/${id}`),
-  createTenant: (data: Data) => apiClient.post('/superadmin/tenants', data),
-  updateTenant: (id: string, data: Data) => apiClient.put(`/superadmin/tenants/${id}`, data),
-  deleteTenant: (id: string) => apiClient.delete(`/superadmin/tenants/${id}`),
-  getTemplates: (params?: Params) => apiClient.get('/superadmin/templates', { params }),
-  createTemplate: (data: Data) => apiClient.post('/superadmin/templates', data),
-  updateTemplate: (id: string, data: Data) => apiClient.put(`/superadmin/templates/${id}`, data),
-  deleteTemplate: (id: string) => apiClient.delete(`/superadmin/templates/${id}`),
+  getOverview: () => apiClient.get('/super-admin/overview'),
+  getOnboardingRecommendation: (data: Data) =>
+    apiClient.post('/super-admin/onboarding/recommendations', data),
+  getOnboardingRequests: (params?: Params) => apiClient.get('/super-admin/onboarding', { params }),
+  approveOnboardingRequest: (id: string) => apiClient.post(`/super-admin/onboarding/${id}/approve`),
+  rejectOnboardingRequest: (id: string) => apiClient.post(`/super-admin/onboarding/${id}/reject`),
+  getTenants: (params?: Params) => apiClient.get('/super-admin/tenants', { params }),
+  getTenant: (id: string) => apiClient.get(`/super-admin/tenants/${id}`),
+  createTenant: (data: Data) => apiClient.post('/super-admin/tenants', data),
+  updateTenant: (id: string, data: Data) => apiClient.put(`/super-admin/tenants/${id}`, data),
+  updateTenantStatus: (id: string, data: Data) =>
+    apiClient.patch(`/super-admin/tenants/${id}/status`, data),
+  updateTenantSubscription: (id: string, data: Data) =>
+    apiClient.put(`/super-admin/tenants/${id}/subscription`, data),
+  createTenantInvoice: (id: string, data: Data) =>
+    apiClient.post(`/super-admin/tenants/${id}/invoices`, data),
+  updateTenantInvoice: (id: string, invoiceId: string, data: Data) =>
+    apiClient.patch(`/super-admin/tenants/${id}/invoices/${invoiceId}`, data),
+  applyTemplate: (id: string, templateKey: string) =>
+    apiClient.post(`/super-admin/tenants/${id}/apply-template`, { templateKey }),
+  impersonateTenant: (id: string) => apiClient.post(`/super-admin/tenants/${id}/impersonate`),
+  deleteTenant: (id: string) => apiClient.delete(`/super-admin/tenants/${id}`),
+  getBillingPlans: () => apiClient.get('/super-admin/billing-plans'),
+  saveTemplate: (data: Data) => apiClient.post('/super-admin/templates', data),
+  getTemplates: (params?: Params) => apiClient.get('/super-admin/templates', { params }),
+  createTemplate: (data: Data) => apiClient.post('/super-admin/templates', data),
+  updateTemplate: (id: string, data: Data) => apiClient.put(`/super-admin/templates/${id}`, data),
+  deleteTemplate: (id: string) => apiClient.delete(`/super-admin/templates/${id}`),
+  saveBillingPlan: (data: Data) => apiClient.post('/super-admin/billing-plans', data),
+  getAuditLogs: (params?: Params) => apiClient.get('/super-admin/audit-logs', { params }),
 };
 
 export const applicationAPI = {
-  getApplications: (params?: Params) => apiClient.get('/applications', { params }),
-  getApplication: (id: string) => apiClient.get(`/applications/${id}`),
-  createApplication: (data: Data) => apiClient.post('/applications', data),
-  updateApplication: (id: string, data: Data) => apiClient.put(`/applications/${id}`, data),
-  deleteApplication: (id: string) => apiClient.delete(`/applications/${id}`),
+  list: (params?: Params) => apiClient.get('/applicants', { params }),
+  getApplications: (params?: Params) => apiClient.get('/applicants', { params }),
+  getApplication: (id: string) => apiClient.get(`/applicants/${id}`),
+  createApplication: (data: Data) => apiClient.post('/applicants', data),
+  updateApplication: (id: string, data: Data) => apiClient.put(`/applicants/${id}`, data),
+  changeStage: (id: string, status: string, notes?: string) =>
+    apiClient.patch(`/applicants/${id}/status`, { status, ...(notes ? { notes } : {}) }),
+  updateApplicationStatus: (id: string, status: string, notes?: string) =>
+    apiClient.patch(`/applicants/${id}/status`, { status, ...(notes ? { notes } : {}) }),
+  deleteApplication: (id: string) => apiClient.delete(`/applicants/${id}`),
 };
 
 export const catalogAPI = {
@@ -36,10 +59,29 @@ export const catalogAPI = {
 export const leadAPI = {
   getLeads: (params?: Params) => apiClient.get('/leads', { params }),
   getLead: (id: string) => apiClient.get(`/leads/${id}`),
+  getLeadById: (id: string) => apiClient.get(`/leads/${id}`),
   createLead: (data: Data) => apiClient.post('/leads', data),
   updateLead: (id: string, data: Data) => apiClient.put(`/leads/${id}`, data),
   deleteLead: (id: string) => apiClient.delete(`/leads/${id}`),
-  getLeadFunnel: () => apiClient.get('/leads/funnel'),
+  getPipeline: (params?: Params) => apiClient.get('/leads/pipeline', { params }),
+  getLeadFunnel: (params?: Params) => apiClient.get('/leads/pipeline', { params }),
+  getWorkflows: () => apiClient.get('/leads/workflows'),
+  updateStatus: (id: string, status: string) => apiClient.post(`/leads/${id}/status`, { status }),
+  assignCounsellor: (id: string, counsellorId: string, reason?: string) =>
+    apiClient.post(`/leads/${id}/assign`, { counsellorId, ...(reason ? { reason } : {}) }),
+  getAssignments: (id: string) => apiClient.get(`/leads/${id}/assignments`),
+  saveAssignments: (id: string, data: Data) => apiClient.post(`/leads/${id}/assignments`, data),
+  scheduleFollowUp: (id: string, data: Data) => apiClient.post(`/leads/${id}/followup`, data),
+  getLeadFollowUps: (id: string) => apiClient.get(`/leads/${id}/followups`),
+  getFollowUps: (params?: Params) => apiClient.get('/leads/followups', { params }),
+  getDueFollowUps: (params?: Params) => apiClient.get('/leads/followups/due', { params }),
+  getFollowUpSummary: (params?: Params) => apiClient.get('/leads/followups/summary', { params }),
+  completeFollowUp: (leadId: string, followUpId: string, data?: Data) =>
+    apiClient.post(`/leads/${leadId}/followups/${followUpId}/complete`, data),
+  addNote: (id: string, content: string) => apiClient.post(`/leads/${id}/note`, { content }),
+  convertToStudent: (id: string) => apiClient.post(`/leads/${id}/convert`),
+  recalculateScore: (id: string) => apiClient.post(`/leads/${id}/score`),
+  triggerReminderSweep: () => apiClient.post('/leads/followups/reminders/run'),
 };
 
 export const publicAPI = {
@@ -53,10 +95,13 @@ export const platformAPI = {
   createIntegration: (data: Data) => apiClient.post('/platform/integrations', data),
   updateIntegration: (id: string, data: Data) => apiClient.put(`/platform/integrations/${id}`, data),
   deleteIntegration: (id: string) => apiClient.delete(`/platform/integrations/${id}`),
+  getAutomations: (params?: Params) => apiClient.get('/platform/automations', { params }),
+  saveAutomation: (data: Data) => apiClient.post('/platform/automations', data),
   getPublicForms: (params?: Params) => apiClient.get('/platform/public-forms', { params }),
   createPublicForm: (data: Data) => apiClient.post('/platform/public-forms', data),
   updatePublicForm: (id: string, data: Data) => apiClient.put(`/platform/public-forms/${id}`, data),
   deletePublicForm: (id: string) => apiClient.delete(`/platform/public-forms/${id}`),
+  getBillingOverview: (params?: Params) => apiClient.get('/platform/billing', { params }),
 };
 
 export const intelligenceAPI = {
@@ -77,6 +122,17 @@ export const invoiceAPI = {
 
 export const studentAPI = {
   getStudents: (params?: Params) => apiClient.get('/students', { params }),
+  getAllStudents: (page = 1, limit = 10, search = '') =>
+    apiClient.get('/students', {
+      params: {
+        page,
+        limit,
+        ...(search ? { search } : {}),
+      },
+    }),
+  getStudent: (id: string) => apiClient.get(`/students/${id}`),
+  createStudent: (data: Data) => apiClient.post('/students', data),
+  updateStatus: (id: string, status: string) => apiClient.patch(`/students/${id}/status`, { status }),
 };
 
 export const branchAPI = {
@@ -85,12 +141,20 @@ export const branchAPI = {
 };
 
 export const authAPI = {
-  getUsers: (params?: Params) => apiClient.get('/users', { params }),
+  login: (data: Data) => apiClient.post('/auth/login', data, { skipAuthHandling: true }),
+  logout: () => apiClient.post('/auth/logout', {}, { skipAuthHandling: true, skipGlobalErrorEvent: true }),
+  getMe: () => apiClient.get('/auth/me'),
+  getUsers: (params?: Params) => apiClient.get('/auth/users', { params }),
 };
 
 export const organizationAPI = {
-  getOrganization: (config?: Params) => apiClient.get('/organization', config),
-  updateOrganization: (data: Data) => apiClient.put('/organization', data),
+  getSummary: () => apiClient.get('/organization/summary'),
+  updateSlaConfig: (data: Data) => apiClient.put('/organization/sla', data),
+  saveCountryWorkflow: (data: Data) => apiClient.post('/organization/workflows', data),
+  getSubscriptionSummary: () => apiClient.get('/organization/subscription'),
+  updateSubscription: (data: Data) => apiClient.put('/organization/subscription', data),
+  getOrganization: (config?: Params) => apiClient.get('/platform/branding', config),
+  updateOrganization: (data: Data) => apiClient.put('/platform/branding', data),
 };
 
 export const transferAPI = {
@@ -102,7 +166,7 @@ export const transferAPI = {
 };
 
 export const visaAPI = {
-  getVisaApplications: (params?: Params) => apiClient.get('/visa', { params }),
+  getVisaApplications: (params?: Params) => apiClient.get('/visa-applications', { params }),
 };
 
 export const chatAPI = {
@@ -114,8 +178,12 @@ export const chatAPI = {
   sendMessage: (data: Data) => apiClient.post('/chat/messages', data),
 };
 
+export const dashboardAPI = {
+  getDashboardStats: (params?: Params) => apiClient.get('/dashboard/stats', { params }),
+};
+
 export const reportAPI = {
-  getReports: (params?: Params) => apiClient.get('/reports', { params }),
+  getReports: (params?: Params) => apiClient.get('/reports/summary', { params }),
 };
 
 export const commissionAPI = {
@@ -129,6 +197,7 @@ export const agentAPI = {
 };
 
 export const notificationAPI = {
+  getNotifications: (params?: Params) => apiClient.get('/notifications', { params }),
   markRead: (id: string) => apiClient.post(`/notifications/${id}/read`),
   markAllRead: () => apiClient.post('/notifications/read-all'),
 };

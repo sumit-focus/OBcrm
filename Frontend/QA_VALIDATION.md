@@ -27,7 +27,7 @@ These fixtures are for QA and staging validation only. They are not wired into p
 Run from the `Frontend` directory:
 
 ```bash
-$env:QA_API_URL='https://obcrms-backend.onrender.com/api'
+$env:QA_API_URL='https://your-backend-project.onrender.com/api'
 $env:QA_EMAIL='owner@trusteducation.com'
 $env:QA_PASSWORD='StrongPassword123!'
 npm run qa:smoke
@@ -41,6 +41,8 @@ npm run qa:smoke
 ```
 
 Default behavior is read-only.
+
+The smoke script authenticates with the backend, verifies core read paths, and only creates a lead when `QA_ENABLE_MUTATION=true`.
 
 ## Manual Validation Checklist
 

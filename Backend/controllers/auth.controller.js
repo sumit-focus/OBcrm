@@ -4,6 +4,10 @@ const User = require('../models/User');
 const Company = require('../models/Company');
 const Branch = require('../models/Branch');
 const { sendSuccess, sendError } = require('../utils/responseHandler');
+const {
+  clearAuthSessionCookie,
+  setAuthSessionCookie,
+} = require('../src/modules/auth/auth.cookie');
 
 const {
   ensureCompanySaaSSetup,
@@ -257,6 +261,7 @@ exports.login = async (req, res) => {
       JWT_SECRET,
       { expiresIn: TOKEN_EXPIRES }
     );
+    setAuthSessionCookie(res, token);
 
     sendSuccess(res, 200, 'Login successful', {
       token,
@@ -270,6 +275,7 @@ exports.login = async (req, res) => {
 // ==================== LOGOUT ====================
 exports.logout = async (req, res) => {
   try {
+    clearAuthSessionCookie(res);
     sendSuccess(res, 200, 'Logout successful');
   } catch (error) {
     sendError(res, 500, 'Logout failed', error.message);
@@ -343,4 +349,3 @@ exports.getCompanyUsers = async (req, res) => {
     sendError(res, 500, 'Failed to get company users', error.message);
   }
 };
-

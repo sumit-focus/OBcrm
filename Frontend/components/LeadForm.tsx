@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import api from '@/services/api';
+import { leadAPI as api } from '@/services/api';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -59,9 +59,9 @@ export default function LeadForm({ initialData, onSuccess, onCancel }: LeadFormP
         setSubmitError(null);
         try {
             if (initialData?.id) {
-                await api.put(`/leads/${initialData.id}`, data);
+                await api.updateLead(initialData.id, data);
             } else {
-                await api.post('/leads', data);
+                await api.createLead(data);
             }
             onSuccess(); // Close modal and refresh table
         } catch (error: unknown) {

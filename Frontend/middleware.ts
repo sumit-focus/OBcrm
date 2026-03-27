@@ -1,37 +1,89 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
-// Define routes that require authentication
-const protectedRoutes = ['/admin', '/platform', '/counselor'];
-
-// Define routes that should redirect to dashboard if ALREADY logged in
+const protectedRoutes = ['/tenant', '/admin', '/platform', '/counselor'];
 const publicRoutes = ['/login', '/register'];
 
+const decodeTokenPayload = (token?: string | null) => {
+  if (!token) {
+    return null;
+  }
+
+  try {
+    const [, payload = ''] = token.split('.');
+    const normalizedPayload = payload.replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(normalizedPayload));
+  } catch (error) {
+    return null;
+  }
+};
+
+const isPlatformRole = (role: string) =>
+  ['super_admin', 'super_admin_manager'].includes(String(role || '').toLowerCase());
+
+const getRoleKey = (payload: any) => {
+  const directRole = String(payload?.role || '').toLowerCase();
+  if (isPlatformRole(directRole)) {
+    return directRole;
+  }
+
+  return String(payload?.primaryRoleKey || payload?.role || '').toLowerCase();
+};
+
+const getWorkspaceDestination = (payload: any) =>
+  isPlatformRole(getRoleKey(payload))
+    ? '/platform/dashboard'
+    : '/tenant/dashboard';
+
 export function middleware(request: NextRequest) {
-    const token = request.cookies.get('token')?.value;
-    const { pathname } = request.nextUrl;
+  const token = request.cookies.get('token')?.value;
+  const payload = decodeTokenPayload(token);
+  const { pathname } = request.nextUrl;
 
-    const isProtectedRoute = protectedRoutes.some(route => pathname.startsWith(route));
-    const isPublicRoute = publicRoutes.some(route => pathname.startsWith(route));
+  const isProtectedRoute = protectedRoutes.some((route) => pathname.startsWith(route));
+  const isPublicRoute = publicRoutes.some((route) => pathname.startsWith(route));
+  const isPlatformRoute = pathname.startsWith('/platform');
+  const isTenantRoute = pathname.startsWith('/tenant');
+  const workspaceDestination = getWorkspaceDestination(payload);
 
-    // 1. Redirect unauthenticated users to /login
-    if (isProtectedRoute && !token) {
-        const url = request.nextUrl.clone();
-        url.pathname = '/login';
-        return NextResponse.redirect(url);
+  if (token && !payload) {
+    const response = isProtectedRoute
+      ? NextResponse.redirect(new URL('/login', request.url))
+      : NextResponse.next();
+
+    response.cookies.delete('token');
+    return response;
+  }
+
+  if (isProtectedRoute && !token) {
+    const url = request.nextUrl.clone();
+    url.pathname = '/login';
+    return NextResponse.redirect(url);
+  }
+
+  if (isPublicRoute && token) {
+    const url = request.nextUrl.clone();
+    url.pathname = workspaceDestination;
+    return NextResponse.redirect(url);
+  }
+
+  if (token && payload) {
+    if (isPlatformRoute && !isPlatformRole(getRoleKey(payload))) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/tenant/dashboard';
+      return NextResponse.redirect(url);
     }
 
-    // 2. Redirect authenticated users away from auth pages
-    if (isPublicRoute && token) {
-        const url = request.nextUrl.clone();
-        url.pathname = '/admin'; // Redirect to their dashboard
-        return NextResponse.redirect(url);
+    if (isTenantRoute && isPlatformRole(getRoleKey(payload))) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/platform/dashboard';
+      return NextResponse.redirect(url);
     }
+  }
 
-    return NextResponse.next();
+  return NextResponse.next();
 }
 
-// Optimize the middleware to only run on relevant paths (ignore static files, images, etc.)
 export const config = {
-    matcher: ['/((?!api|_next/static|_next/image|favicon.ico|.*\\.png$|.*\\.jpg$).*)'],
+  matcher: ['/((?!api|_next/static|_next/image|favicon.ico|.*\\.png$|.*\\.jpg$).*)'],
 };

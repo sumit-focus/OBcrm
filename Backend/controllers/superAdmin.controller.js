@@ -11,19 +11,40 @@ const WebsiteIntegrationSetting = require('../models/WebsiteIntegrationSetting')
 const AutomationRule = require('../models/AutomationRule');
 const Template = require('../models/Template');
 const BillingPlanConfig = require('../models/BillingPlanConfig');
+const BillingProfile = require('../models/BillingProfile');
 const NotificationTemplate = require('../models/NotificationTemplate');
 const DashboardConfig = require('../models/DashboardConfig');
 const AssignmentRuleConfig = require('../models/AssignmentRuleConfig');
+const TenantBillingInvoice = require('../models/TenantBillingInvoice');
 const { sendSuccess, sendError } = require('../utils/responseHandler');
 const { buildEffectiveAccess } = require('../services/accessControl.service');
+const {
+  DEFAULT_IMPERSONATION_MAX_AGE_MS,
+  setAuthSessionCookie,
+} = require('../src/modules/auth/auth.cookie');
 const { ensureCompanySaaSSetup } = require('../services/tenantProvisioning.service');
-const { getEffectiveSubscription } = require('../services/subscription.service');
+const {
+  clearBillingPlanCache,
+  clearSubscriptionCache,
+  getBillingPlanConfig,
+  getEffectiveSubscription,
+} = require('../services/subscription.service');
 const {
   normalizeKey,
   ensureControlPlaneSeedData,
   applyTemplateToTenant,
   getBillingPlanFallback,
 } = require('../services/superAdminConfig.service');
+const {
+  applyTenantSetupRecommendation,
+  getTenantSetupRecommendations,
+} = require('../services/tenantSetupRecommendation.service');
+const {
+  buildInvoiceSummary,
+  createTenantBillingInvoice,
+  getTenantBillingInvoices,
+  updateTenantBillingInvoice,
+} = require('../services/tenantBilling.service');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 const PLATFORM_TEAM_ROLES = ['super_admin', 'super_admin_manager'];
@@ -101,9 +122,117 @@ const buildHealthState = (details) => {
     }
   }
 
+  if (details.subscription?.leadLimitMonthly) {
+    const ratio = (usage.leadsThisMonth || 0) / details.subscription.leadLimitMonthly;
+    if (ratio >= 0.9) {
+      score -= 8;
+    } else if (ratio >= 0.75) {
+      score -= 4;
+    }
+  }
+
+  if (details.subscription?.applicationLimitMonthly) {
+    const ratio =
+      (usage.applicationsThisMonth || 0) / details.subscription.applicationLimitMonthly;
+    if (ratio >= 0.9) {
+      score -= 8;
+    } else if (ratio >= 0.75) {
+      score -= 4;
+    }
+  }
+
   return {
     score: Math.max(0, Math.min(100, score)),
     warnings,
+  };
+};
+
+const normalizeDateValue = (value) => {
+  if (!value) {
+    return null;
+  }
+
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+const normalizeBoolean = (value, fallback = false) =>
+  typeof value === 'boolean' ? value : fallback;
+
+const buildBillingKpis = (subscriptions = [], planLookup = {}) => {
+  const now = Date.now();
+  const horizon = now + 14 * 24 * 60 * 60 * 1000;
+  const summary = {
+    activeTenants: 0,
+    paidTenants: 0,
+    trialTenants: 0,
+    suspendedTenants: 0,
+    expiringSubscriptions: 0,
+    overdueRenewals: 0,
+    mrr: 0,
+    arr: 0,
+  };
+
+  subscriptions.forEach((subscription) => {
+    const plan = planLookup[subscription.plan] || getBillingPlanFallback(subscription.plan);
+    const status = String(subscription.status || '').toLowerCase();
+    const paymentStatus = String(subscription.paymentStatus || '').toLowerCase();
+    const nextRenewal =
+      normalizeDateValue(subscription.renewalDate) ||
+      normalizeDateValue(subscription.nextInvoiceDate) ||
+      normalizeDateValue(subscription.currentPeriodEnd);
+
+    if (['active', 'trial'].includes(status)) {
+      summary.activeTenants += 1;
+    }
+    if (status === 'active') {
+      summary.paidTenants += 1;
+    }
+    if (status === 'trial') {
+      summary.trialTenants += 1;
+    }
+    if (['inactive', 'cancelled'].includes(status)) {
+      summary.suspendedTenants += 1;
+    }
+    if (status === 'past_due' || ['past_due', 'failed'].includes(paymentStatus)) {
+      summary.overdueRenewals += 1;
+    }
+    if (nextRenewal && nextRenewal.getTime() <= horizon && nextRenewal.getTime() >= now) {
+      summary.expiringSubscriptions += 1;
+    }
+
+    const monthlyValue =
+      subscription.billingCycle === 'yearly'
+        ? Number(plan.priceYearly || 0) / 12
+        : Number(plan.priceMonthly || 0);
+    const annualValue =
+      subscription.billingCycle === 'yearly'
+        ? Number(plan.priceYearly || 0)
+        : Number(plan.priceMonthly || 0) * 12;
+
+    if (status === 'active') {
+      summary.mrr += monthlyValue;
+      summary.arr += annualValue;
+    }
+  });
+
+  return {
+    ...summary,
+    mrr: Number(summary.mrr.toFixed(2)),
+    arr: Number(summary.arr.toFixed(2)),
+  };
+};
+
+const buildTenantInvoiceKpis = (invoices = []) => {
+  const summary = buildInvoiceSummary(invoices);
+
+  return {
+    totalRevenue: Number(summary.paid.toFixed(2)),
+    pendingPayments: Number(summary.pending.toFixed(2)),
+    overdueAmount: Number(summary.overdue.toFixed(2)),
+    overdueInvoices: summary.overdueCount,
+    pendingInvoices: summary.pendingCount,
+    totalInvoices: invoices.length,
   };
 };
 
@@ -330,10 +459,7 @@ const generateCompanyId = async () => {
 
 const getResolvedPlan = async (planKey) => {
   const normalized = normalizeKey(planKey || 'starter', 'starter');
-  return (
-    (await BillingPlanConfig.findOne({ key: normalized, isActive: true }).lean()) ||
-    getBillingPlanFallback(normalized)
-  );
+  return getBillingPlanConfig(normalized);
 };
 
 const buildTenantSummary = async (company) => {
@@ -422,6 +548,7 @@ exports.getOverview = async (req, res) => {
       billingPlans,
       recentAuditLogs,
       subscriptions,
+      tenantInvoices,
     ] = await Promise.all([
       Company.countDocuments({ deletedAt: null }),
       Subscription.countDocuments({ status: { $in: ['trial', 'active'] } }),
@@ -432,9 +559,14 @@ exports.getOverview = async (req, res) => {
       BillingPlanConfig.find({ isActive: true }).sort({ sortOrder: 1, name: 1 }).lean(),
       AuditLog.find({}).sort({ createdAt: -1 }).limit(12).lean(),
       Subscription.find({}).lean(),
+      TenantBillingInvoice.find({}).sort({ dueDate: -1, createdAt: -1 }).lean(),
     ]);
 
     const tenants = await Promise.all(companies.map((company) => buildTenantSummary(company)));
+    const billingPlanLookup = billingPlans.reduce((accumulator, plan) => {
+      accumulator[plan.key] = plan;
+      return accumulator;
+    }, {});
     const subscriptionDistribution = subscriptions.reduce((acc, subscription) => {
       acc[subscription.plan] = (acc[subscription.plan] || 0) + 1;
       return acc;
@@ -448,6 +580,8 @@ exports.getOverview = async (req, res) => {
       });
       return acc;
     }, {});
+    const billingOverview = buildBillingKpis(subscriptions, billingPlanLookup);
+    const invoiceOverview = buildTenantInvoiceKpis(tenantInvoices);
 
     sendSuccess(res, 200, 'Super admin overview fetched successfully', {
       kpis: {
@@ -456,10 +590,15 @@ exports.getOverview = async (req, res) => {
         totalUsers,
         totalBranches,
       },
+      billingOverview: {
+        ...billingOverview,
+        ...invoiceOverview,
+      },
       tenants,
       templates,
       billingPlans,
       recentAuditLogs,
+      recentTenantInvoices: tenantInvoices,
       subscriptionDistribution,
       moduleUsage,
       supportTools: {
@@ -467,10 +606,23 @@ exports.getOverview = async (req, res) => {
         pastDueTenants: tenants.filter((tenant) => tenant.billingStatus === 'past_due').length,
         lowHealthTenants: tenants.filter((tenant) => tenant.healthScore < 70).length,
         onboardingAlerts: tenants.filter((tenant) => tenant.warnings.length >= 3).length,
+        overdueInvoices: invoiceOverview.overdueInvoices,
       },
     });
   } catch (error) {
     sendError(res, 500, 'Failed to fetch super admin overview', error.message);
+  }
+};
+
+exports.generateOnboardingRecommendations = async (req, res) => {
+  try {
+    await ensureControlPlaneSeedData();
+    const recommendation = await getTenantSetupRecommendations(req.body || {});
+    return sendSuccess(res, 200, 'Onboarding recommendations generated successfully', {
+      recommendation,
+    });
+  } catch (error) {
+    return sendError(res, 400, 'Failed to generate onboarding recommendations', error.message);
   }
 };
 
@@ -536,6 +688,8 @@ exports.getTenantDetail = async (req, res) => {
       auditLogs,
       templates,
       billingPlans,
+      billingProfile,
+      tenantInvoices,
     ] = await Promise.all([
       getEffectiveSubscription(company._id),
       Branch.find({ companyId: company._id, deletedAt: null })
@@ -557,6 +711,8 @@ exports.getTenantDetail = async (req, res) => {
       AuditLog.find({ companyId: company._id }).sort({ createdAt: -1 }).limit(50).lean(),
       Template.find({ status: 'active' }).sort({ usageCount: -1, name: 1 }).lean(),
       BillingPlanConfig.find({ isActive: true }).sort({ sortOrder: 1, name: 1 }).lean(),
+      BillingProfile.findOne({ companyId: company._id }).lean(),
+      getTenantBillingInvoices(company._id, { limit: 50 }),
     ]);
 
     const health = buildHealthState({
@@ -585,6 +741,9 @@ exports.getTenantDetail = async (req, res) => {
       assignmentRules,
       templates,
       billingPlans,
+      billingProfile,
+      tenantInvoices,
+      tenantInvoiceSummary: buildInvoiceSummary(tenantInvoices),
       auditLogs,
       health,
       usageAlerts: [
@@ -593,6 +752,12 @@ exports.getTenantDetail = async (req, res) => {
           : null,
         subscription.branchLimit
           ? `${subscription.usage?.branches || 0}/${subscription.branchLimit} branches in plan`
+          : null,
+        subscription.leadLimitMonthly
+          ? `${subscription.usage?.leadsThisMonth || 0}/${subscription.leadLimitMonthly} leads this month`
+          : null,
+        subscription.applicationLimitMonthly
+          ? `${subscription.usage?.applicationsThisMonth || 0}/${subscription.applicationLimitMonthly} applications this month`
           : null,
       ].filter(Boolean),
     });
@@ -611,6 +776,8 @@ exports.createTenant = async (req, res) => {
       plan = {},
       branding = {},
       branches = [],
+      onboardingProfile = {},
+      aiSetup = {},
       templateKey,
     } = req.body;
 
@@ -638,7 +805,20 @@ exports.createTenant = async (req, res) => {
       return sendError(res, 409, 'The admin user email is already in use');
     }
 
-    const resolvedPlan = await getResolvedPlan(plan.key || plan.plan || 'starter');
+    const requestedTemplateKey =
+      (aiSetup?.applyRecommendations && aiSetup?.recommendation?.template?.key) ||
+      templateKey ||
+      '';
+    const requestedPlanKey =
+      (aiSetup?.applyRecommendations && aiSetup?.recommendation?.plan?.key) ||
+      plan.key ||
+      plan.plan ||
+      'starter';
+    const resolvedPlan = await getResolvedPlan(requestedPlanKey);
+    const recommendedFeatureAccess =
+      aiSetup?.applyRecommendations && aiSetup?.recommendation?.featureAccess
+        ? aiSetup.recommendation.featureAccess
+        : {};
     const company = await Company.create({
       companyId: await generateCompanyId(),
       name: consultancy.name,
@@ -685,10 +865,23 @@ exports.createTenant = async (req, res) => {
       metadata: {
         onboardingCompletedAt: null,
         createdFromSuperAdmin: true,
+        onboardingProfile,
       },
     });
 
     await ensureCompanySaaSSetup(company._id);
+    await BillingProfile.findOneAndUpdate(
+      { companyId: company._id },
+      {
+        $set: {
+          billingEmail: consultancy.email,
+          currency: consultancy.currency || 'USD',
+          billingCycle: plan.billingCycle || 'monthly',
+          status: plan.status === 'past_due' ? 'past_due' : 'active',
+        },
+      },
+      { upsert: true, new: true }
+    );
 
     const headOfficeBranch =
       (await Branch.findOne({ companyId: company._id, isHeadOffice: true })) ||
@@ -749,13 +942,25 @@ exports.createTenant = async (req, res) => {
       }
     }
 
+    const completedMetadata = {
+      createdFromSuperAdmin: true,
+      onboardingCompletedAt: new Date(),
+      onboardingProfile,
+    };
+    if (aiSetup?.applyRecommendations && aiSetup?.recommendation) {
+      completedMetadata.aiSetup = {
+        provider: aiSetup.recommendation.provider || 'heuristic_local',
+        summary: aiSetup.recommendation.summary || '',
+        requestedAt: new Date(),
+        templateKey: aiSetup?.recommendation?.template?.key || null,
+        planKey: aiSetup?.recommendation?.plan?.key || null,
+      };
+    }
+
     await Company.findByIdAndUpdate(company._id, {
       owner: admin._id,
       headOfficeBranchId: headOfficeBranch._id,
-      metadata: {
-        createdFromSuperAdmin: true,
-        onboardingCompletedAt: new Date(),
-      },
+      metadata: completedMetadata,
     });
 
     const subscription = await Subscription.findOne({ companyId: company._id });
@@ -765,18 +970,42 @@ exports.createTenant = async (req, res) => {
       subscription.billingCycle = plan.billingCycle || 'monthly';
       subscription.userLimit = Number(plan.userLimit || resolvedPlan.userLimit);
       subscription.branchLimit = Number(plan.branchLimit || resolvedPlan.branchLimit);
+      subscription.storageLimitGb = Number(plan.storageLimitGb || resolvedPlan.storageLimitGb || 0);
+      subscription.documentLimit = Number(plan.documentLimit || resolvedPlan.documentLimit || 0);
+      subscription.leadLimitMonthly = Number(
+        plan.leadLimitMonthly || resolvedPlan.leadLimitMonthly || 0
+      );
+      subscription.applicationLimitMonthly = Number(
+        plan.applicationLimitMonthly || resolvedPlan.applicationLimitMonthly || 0
+      );
       subscription.featureAccess = {
         ...(resolvedPlan.featureAccess || {}),
+        ...recommendedFeatureAccess,
         ...(plan.featureAccess || {}),
       };
+      subscription.paymentStatus = plan.paymentStatus || subscription.paymentStatus;
+      subscription.trialStartedAt =
+        plan.status === 'trial' ? normalizeDateValue(plan.trialStartedAt) || new Date() : null;
+      subscription.trialEndsAt =
+        plan.status === 'trial'
+          ? normalizeDateValue(plan.trialEndsAt) ||
+            (resolvedPlan.trialDays
+              ? new Date(Date.now() + resolvedPlan.trialDays * 24 * 60 * 60 * 1000)
+              : null)
+          : null;
       subscription.nextInvoiceDate = plan.nextBillingDate || subscription.nextInvoiceDate;
+      subscription.renewalDate =
+        normalizeDateValue(plan.renewalDate) ||
+        normalizeDateValue(plan.nextBillingDate) ||
+        subscription.renewalDate;
       await subscription.save();
+      clearSubscriptionCache(company._id);
     }
 
     let appliedTemplateSummary = null;
-    if (templateKey) {
+    if (requestedTemplateKey) {
       const template = await Template.findOne({
-        key: normalizeKey(templateKey),
+        key: normalizeKey(requestedTemplateKey),
         status: 'active',
       });
       if (template) {
@@ -786,6 +1015,15 @@ exports.createTenant = async (req, res) => {
           actorUserId: req.user._id,
         });
       }
+    }
+
+    let aiDashboardConfig = null;
+    if (aiSetup?.applyRecommendations && aiSetup?.recommendation) {
+      aiDashboardConfig = await applyTenantSetupRecommendation({
+        companyId: company._id,
+        recommendation: aiSetup.recommendation,
+        actorUserId: req.user._id,
+      });
     }
 
     await logOwnerAction(req, {
@@ -803,7 +1041,9 @@ exports.createTenant = async (req, res) => {
             status: plan.status || 'trial',
             billingCycle: plan.billingCycle || 'monthly',
           },
-          templateKey: templateKey || null,
+          templateKey: requestedTemplateKey || null,
+          onboardingProfile,
+          aiSetupApplied: Boolean(aiDashboardConfig),
         },
       },
     });
@@ -818,6 +1058,7 @@ exports.createTenant = async (req, res) => {
         email: admin.email,
       },
       appliedTemplateSummary,
+      aiDashboardConfig,
     });
   } catch (error) {
     return sendError(res, 500, 'Failed to create tenant', error.message);
@@ -844,13 +1085,11 @@ exports.updateTenantStatus = async (req, res) => {
     company.subscription = {
       ...(company.subscription?.toObject ? company.subscription.toObject() : company.subscription || {}),
       status:
-        nextStatus === 'past_due'
-          ? 'trial'
-          : nextStatus === 'suspended'
-            ? 'suspended'
-            : nextStatus === 'cancelled'
-              ? 'cancelled'
-              : nextStatus,
+        nextStatus === 'suspended'
+          ? 'suspended'
+          : nextStatus === 'cancelled'
+            ? 'cancelled'
+            : nextStatus,
     };
     await company.save();
 
@@ -864,9 +1103,11 @@ exports.updateTenantStatus = async (req, res) => {
               : nextStatus === 'cancelled'
                 ? 'cancelled'
                 : nextStatus,
+          suspensionReason: nextStatus === 'suspended' ? pauseReason : '',
         },
       }
     );
+    clearSubscriptionCache(company._id);
 
     await logOwnerAction(req, {
       companyId: company._id,
@@ -897,11 +1138,40 @@ exports.updateTenantSubscription = async (req, res) => {
     }
 
     const resolvedPlan = await getResolvedPlan(req.body.plan || subscription.plan || 'starter');
+    const manualInvoicePayload =
+      req.body.manualInvoice && typeof req.body.manualInvoice === 'object'
+        ? req.body.manualInvoice
+        : null;
     subscription.plan = resolvedPlan.key;
     subscription.status = req.body.status || subscription.status;
     subscription.billingCycle = req.body.billingCycle || subscription.billingCycle;
-    subscription.userLimit = Number(req.body.userLimit || resolvedPlan.userLimit);
-    subscription.branchLimit = Number(req.body.branchLimit || resolvedPlan.branchLimit);
+    subscription.userLimit = Number(
+      req.body.userLimit ?? subscription.userLimit ?? resolvedPlan.userLimit
+    );
+    subscription.branchLimit = Number(
+      req.body.branchLimit ?? subscription.branchLimit ?? resolvedPlan.branchLimit
+    );
+    subscription.storageLimitGb = Number(
+      req.body.storageLimitGb ??
+        subscription.storageLimitGb ??
+        resolvedPlan.storageLimitGb ??
+        0
+    );
+    subscription.documentLimit = Number(
+      req.body.documentLimit ?? subscription.documentLimit ?? resolvedPlan.documentLimit ?? 0
+    );
+    subscription.leadLimitMonthly = Number(
+      req.body.leadLimitMonthly ??
+        subscription.leadLimitMonthly ??
+        resolvedPlan.leadLimitMonthly ??
+        0
+    );
+    subscription.applicationLimitMonthly = Number(
+      req.body.applicationLimitMonthly ??
+        subscription.applicationLimitMonthly ??
+        resolvedPlan.applicationLimitMonthly ??
+        0
+    );
     subscription.featureAccess = {
       ...(resolvedPlan.featureAccess || {}),
       ...(subscription.featureAccess?.toObject
@@ -910,8 +1180,23 @@ exports.updateTenantSubscription = async (req, res) => {
       ...(req.body.featureAccess || {}),
     };
     subscription.provider = req.body.provider || subscription.provider;
-    subscription.nextInvoiceDate = req.body.nextInvoiceDate || subscription.nextInvoiceDate;
+    subscription.paymentStatus = req.body.paymentStatus || subscription.paymentStatus;
+    subscription.trialStartedAt =
+      normalizeDateValue(req.body.trialStartedAt) || subscription.trialStartedAt;
+    subscription.trialEndsAt = normalizeDateValue(req.body.trialEndsAt) || subscription.trialEndsAt;
+    subscription.currentPeriodStart =
+      normalizeDateValue(req.body.currentPeriodStart) || subscription.currentPeriodStart;
+    subscription.currentPeriodEnd =
+      normalizeDateValue(req.body.currentPeriodEnd) || subscription.currentPeriodEnd;
+    subscription.renewalDate = normalizeDateValue(req.body.renewalDate) || subscription.renewalDate;
+    subscription.nextInvoiceDate =
+      normalizeDateValue(req.body.nextInvoiceDate) || subscription.nextInvoiceDate;
+    subscription.suspensionReason =
+      typeof req.body.suspensionReason === 'string'
+        ? req.body.suspensionReason.trim()
+        : subscription.suspensionReason;
     await subscription.save();
+    clearSubscriptionCache(company._id);
 
     company.subscription = {
       ...(company.subscription?.toObject ? company.subscription.toObject() : company.subscription || {}),
@@ -927,13 +1212,41 @@ exports.updateTenantSubscription = async (req, res) => {
           : subscription.status === 'active'
             ? 'active'
             : subscription.status,
-      nextBillingDate: req.body.nextInvoiceDate || company.subscription?.nextBillingDate || null,
+      nextBillingDate:
+        normalizeDateValue(req.body.nextInvoiceDate) ||
+        normalizeDateValue(req.body.renewalDate) ||
+        company.subscription?.nextBillingDate ||
+        null,
     };
     company.limits = {
       ...(company.limits?.toObject ? company.limits.toObject() : company.limits || {}),
       maxUsers: subscription.userLimit,
+      storageGB: subscription.storageLimitGb || company.limits?.storageGB || 0,
     };
+    company.isActive = !['inactive', 'cancelled'].includes(subscription.status);
+    company.isPaused = subscription.status === 'inactive';
+    company.pauseReason = subscription.suspensionReason || company.pauseReason || '';
     await company.save();
+
+    let createdInvoice = null;
+    if (manualInvoicePayload) {
+      const created = await createTenantBillingInvoice({
+        companyId: company._id,
+        payload: {
+          invoiceNumber: manualInvoicePayload.invoiceNumber,
+          amount: manualInvoicePayload.amount,
+          currency: manualInvoicePayload.currency,
+          status: manualInvoicePayload.status,
+          dueDate: manualInvoicePayload.dueAt,
+          paidAt: manualInvoicePayload.paidAt,
+          notes: manualInvoicePayload.notes,
+          planKey: resolvedPlan.key,
+          planName: resolvedPlan.name,
+        },
+        actorUserId: req.user._id,
+      });
+      createdInvoice = created.invoice;
+    }
 
     await logOwnerAction(req, {
       companyId: company._id,
@@ -947,9 +1260,103 @@ exports.updateTenantSubscription = async (req, res) => {
 
     return sendSuccess(res, 200, 'Tenant subscription updated successfully', {
       subscription,
+      planConfig: resolvedPlan,
+      invoice: createdInvoice,
     });
   } catch (error) {
     return sendError(res, 500, 'Failed to update tenant subscription', error.message);
+  }
+};
+
+exports.createTenantInvoice = async (req, res) => {
+  try {
+    const company = await Company.findById(req.params.id).lean();
+    if (!company) {
+      return sendError(res, 404, 'Tenant not found');
+    }
+
+    if (typeof req.body.amount === 'undefined' || !req.body.dueDate) {
+      return sendError(res, 400, 'amount and dueDate are required');
+    }
+
+    const created = await createTenantBillingInvoice({
+      companyId: company._id,
+      payload: req.body,
+      actorUserId: req.user._id,
+    });
+
+    await logOwnerAction(req, {
+      companyId: company._id,
+      action: 'tenant_invoice_created',
+      module: 'billing',
+      resource: 'tenant_invoice',
+      resourceId: created.invoice._id,
+      resourceName: created.invoice.invoiceNumber,
+      changes: {
+        after: {
+          amount: created.invoice.amount,
+          dueDate: created.invoice.dueDate,
+          status: created.invoice.status,
+        },
+      },
+    });
+
+    return sendSuccess(res, 201, 'Tenant invoice created successfully', {
+      invoice: created.invoice,
+      summary: created.summary,
+      billingProfile: created.billingProfile,
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return sendError(res, 409, 'An invoice with this number already exists for the tenant');
+    }
+    return sendError(res, 400, 'Failed to create tenant invoice', error.message);
+  }
+};
+
+exports.updateTenantInvoice = async (req, res) => {
+  try {
+    const company = await Company.findById(req.params.id).lean();
+    if (!company) {
+      return sendError(res, 404, 'Tenant not found');
+    }
+
+    const updated = await updateTenantBillingInvoice({
+      companyId: company._id,
+      invoiceId: req.params.invoiceId,
+      payload: req.body,
+      actorUserId: req.user._id,
+    });
+
+    await logOwnerAction(req, {
+      companyId: company._id,
+      action: 'tenant_invoice_updated',
+      module: 'billing',
+      resource: 'tenant_invoice',
+      resourceId: updated.invoice._id,
+      resourceName: updated.invoice.invoiceNumber,
+      changes: {
+        after: {
+          amount: updated.invoice.amount,
+          dueDate: updated.invoice.dueDate,
+          status: updated.invoice.status,
+        },
+      },
+    });
+
+    return sendSuccess(res, 200, 'Tenant invoice updated successfully', {
+      invoice: updated.invoice,
+      summary: updated.summary,
+      billingProfile: updated.billingProfile,
+    });
+  } catch (error) {
+    if (error.message === 'Tenant invoice not found') {
+      return sendError(res, 404, error.message);
+    }
+    if (error.code === 11000) {
+      return sendError(res, 409, 'An invoice with this number already exists for the tenant');
+    }
+    return sendError(res, 400, 'Failed to update tenant invoice', error.message);
   }
 };
 
@@ -1058,6 +1465,7 @@ exports.getBillingPlans = async (req, res) => {
 exports.saveBillingPlan = async (req, res) => {
   try {
     const key = normalizeKey(req.body.key || req.body.name, 'starter');
+    const fallback = await getResolvedPlan(key);
     const plan = await BillingPlanConfig.findOneAndUpdate(
       { key },
       {
@@ -1066,9 +1474,22 @@ exports.saveBillingPlan = async (req, res) => {
           description: req.body.description || '',
           priceMonthly: Number(req.body.priceMonthly || 0),
           priceYearly: Number(req.body.priceYearly || 0),
-          userLimit: Number(req.body.userLimit || 10),
-          branchLimit: Number(req.body.branchLimit || 2),
-          featureAccess: req.body.featureAccess || {},
+          userLimit: Number(req.body.userLimit || fallback.userLimit || 10),
+          branchLimit: Number(req.body.branchLimit || fallback.branchLimit || 2),
+          storageLimitGb: Number(req.body.storageLimitGb || fallback.storageLimitGb || 5),
+          documentLimit: Number(req.body.documentLimit || fallback.documentLimit || 500),
+          leadLimitMonthly: Number(
+            req.body.leadLimitMonthly || fallback.leadLimitMonthly || 500
+          ),
+          applicationLimitMonthly: Number(
+            req.body.applicationLimitMonthly || fallback.applicationLimitMonthly || 200
+          ),
+          trialEligible: normalizeBoolean(req.body.trialEligible, fallback.trialEligible !== false),
+          trialDays: Number(req.body.trialDays || fallback.trialDays || 14),
+          featureAccess: {
+            ...(fallback.featureAccess || {}),
+            ...(req.body.featureAccess || {}),
+          },
           isDefault: Boolean(req.body.isDefault),
           isActive: req.body.isActive !== false,
           sortOrder: Number(req.body.sortOrder || 0),
@@ -1080,6 +1501,7 @@ exports.saveBillingPlan = async (req, res) => {
       },
       { upsert: true, new: true, runValidators: true }
     );
+    clearBillingPlanCache(key);
 
     await logOwnerAction(req, {
       action: 'billing_plan_saved',
@@ -1134,6 +1556,10 @@ exports.impersonateTenant = async (req, res) => {
       JWT_SECRET,
       { expiresIn: '2h' }
     );
+
+    setAuthSessionCookie(res, token, {
+      maxAgeMs: DEFAULT_IMPERSONATION_MAX_AGE_MS,
+    });
 
     await logOwnerAction(req, {
       companyId: company._id,

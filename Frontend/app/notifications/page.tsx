@@ -133,11 +133,11 @@ export default function NotificationsPage() {
                   Notification Center
                 </p>
                 <h3 className="mt-2 text-xl font-semibold text-slate-900">
-                  {meta.unreadCount || 0} unread alerts
+                  {meta?.unreadCount || 0} unread alerts
                 </h3>
               </div>
               <div className="flex flex-wrap gap-2">
-                {['all', 'unread', ...meta.byType.map((item: NotificationMetaTypeItem) => item._id)].map((value: string) => (
+                {['all', 'unread', ...(meta?.byType || []).map((item: NotificationMetaTypeItem) => item._id)].map((value: string) => (
                   <button
                     key={value}
                     type="button"
@@ -163,9 +163,9 @@ export default function NotificationsPage() {
           </section>
 
           <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-            {notifications.length ? (
+            {notifications?.length ? (
               <div className="space-y-4">
-                {notifications.map((notification: Notification) => (
+                {notifications?.map((notification: Notification) => (
                   <div
                     key={notification._id}
                     className={`rounded-3xl border p-4 ${

@@ -1,4 +1,4 @@
-import { Role } from '@/lib/types/auth';
+type Role = string;
 
 // Define exact system modules
 export type AppModule =
@@ -16,8 +16,8 @@ export type Action = 'CREATE' | 'READ' | 'UPDATE' | 'DELETE' | 'MANAGE';
 
 // Mock implementation of an RBAC matrix. 
 // In production, this maps against the user's specific custom Role object fetched from the DB.
-const defaultRoleMatrix: Record<Role, Partial<Record<AppModule, Action[]>>> = {
-    SUPER_ADMIN: {
+const defaultRoleMatrix: Record<string, Partial<Record<AppModule, Action[]>>> = {
+    SUPER_ADMIN: { 
         PLATFORM_SETTINGS: ['MANAGE'],
         BILLING: ['MANAGE'],
         TENANT_SETTINGS: ['READ', 'UPDATE'],
@@ -40,7 +40,7 @@ const defaultRoleMatrix: Record<Role, Partial<Record<AppModule, Action[]>>> = {
 };
 
 export const checkPermission = (
-    userRole: Role | undefined,
+    userRole: string | undefined,
     module: AppModule,
     action: Action
 ): boolean => {

@@ -30,26 +30,6 @@ const emptyWorkflowForm = {
   offerDecisionHours: 72,
 };
 
-const emptySubscriptionForm = {
-  plan: '',
-  status: '',
-  billingCycle: 'monthly',
-  userLimit: 0,
-  branchLimit: 0,
-  bulkImports: false,
-  advancedWorkflows: false,
-  notifications: true,
-  reports: true,
-  transfers: true,
-  commissions: true,
-  customBranding: false,
-  automations: false,
-  publicForms: true,
-  websiteIntegration: true,
-  qrForms: false,
-  billing: true,
-};
-
 export default function OrganizationPage() {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
@@ -65,12 +45,9 @@ export default function OrganizationPage() {
     transferApprovalRequired: false,
   });
   const [workflowForm, setWorkflowForm] = useState(emptyWorkflowForm);
-  const [subscriptionForm, setSubscriptionForm] = useState(emptySubscriptionForm);
   const [savingWorkflow, setSavingWorkflow] = useState(false);
-  const [savingSubscription, setSavingSubscription] = useState(false);
   const canEditSettings =
     hasPermission(user, 'settings', 'edit') || hasPermission(user, 'settings', 'manage');
-  const canManageSettings = hasPermission(user, 'settings', 'manage');
 
   const loadSummary = async () => {
     setLoading(true);
@@ -87,27 +64,6 @@ export default function OrganizationPage() {
           overdueReminderHours: data.slaConfig.overdueReminderHours || 24,
           transferApprovalHours: data.slaConfig.transferApprovalHours || 24,
           transferApprovalRequired: Boolean(data.slaConfig.transferApprovalRequired),
-        });
-      }
-      if (data?.subscription) {
-        setSubscriptionForm({
-          plan: data.subscription.plan || '',
-          status: data.subscription.status || '',
-          billingCycle: data.subscription.billingCycle || 'monthly',
-          userLimit: data.subscription.userLimit || 0,
-          branchLimit: data.subscription.branchLimit || 0,
-          bulkImports: Boolean(data.subscription.featureAccess?.bulkImports),
-          advancedWorkflows: Boolean(data.subscription.featureAccess?.advancedWorkflows),
-          notifications: Boolean(data.subscription.featureAccess?.notifications),
-          reports: Boolean(data.subscription.featureAccess?.reports),
-          transfers: Boolean(data.subscription.featureAccess?.transfers),
-          commissions: Boolean(data.subscription.featureAccess?.commissions),
-          customBranding: Boolean(data.subscription.featureAccess?.customBranding),
-          automations: Boolean(data.subscription.featureAccess?.automations),
-          publicForms: Boolean(data.subscription.featureAccess?.publicForms),
-          websiteIntegration: Boolean(data.subscription.featureAccess?.websiteIntegration),
-          qrForms: Boolean(data.subscription.featureAccess?.qrForms),
-          billing: Boolean(data.subscription.featureAccess?.billing),
         });
       }
       if (data?.countryWorkflows?.length) {
@@ -257,44 +213,6 @@ export default function OrganizationPage() {
       );
     } finally {
       setSavingWorkflow(false);
-    }
-  };
-
-  const handleSaveSubscription = async (event) => {
-    event.preventDefault();
-    setSavingSubscription(true);
-    setError('');
-    try {
-      await organizationAPI.updateSubscription({
-        plan: subscriptionForm.plan,
-        status: subscriptionForm.status,
-        billingCycle: subscriptionForm.billingCycle,
-        userLimit: Number(subscriptionForm.userLimit || 0),
-        branchLimit: Number(subscriptionForm.branchLimit || 0),
-        featureAccess: {
-          bulkImports: subscriptionForm.bulkImports,
-          advancedWorkflows: subscriptionForm.advancedWorkflows,
-          notifications: subscriptionForm.notifications,
-          reports: subscriptionForm.reports,
-          transfers: subscriptionForm.transfers,
-          commissions: subscriptionForm.commissions,
-          customBranding: subscriptionForm.customBranding,
-          automations: subscriptionForm.automations,
-          publicForms: subscriptionForm.publicForms,
-          websiteIntegration: subscriptionForm.websiteIntegration,
-          qrForms: subscriptionForm.qrForms,
-          billing: subscriptionForm.billing,
-        },
-      });
-      await loadSummary();
-    } catch (requestError) {
-      setError(
-        requestError?.response?.data?.message ||
-          requestError?.message ||
-          'Failed to save subscription settings.'
-      );
-    } finally {
-      setSavingSubscription(false);
     }
   };
 
@@ -574,136 +492,164 @@ export default function OrganizationPage() {
                 </div>
                 <div className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
                   <CreditCard className="h-4 w-4" />
-                  Stripe-ready foundation
+                  Owner-controlled billing
                 </div>
               </div>
 
-              <form className="mt-6 space-y-4" onSubmit={handleSaveSubscription}>
+              <div className="mt-6 space-y-4">
                 <div className="grid gap-4 md:grid-cols-2">
-                  <label className="block space-y-2">
-                    <span className="text-sm font-semibold text-slate-700">Plan</span>
-                    <select
-                      className={inputClassName}
-                      value={subscriptionForm.plan}
-                      onChange={(event) =>
-                        setSubscriptionForm((current) => ({
-                          ...current,
-                          plan: event.target.value,
-                        }))
-                      }
-                    >
-                      <option value="">Select plan</option>
-                      <option value="starter">Starter</option>
-                      <option value="growth">Growth</option>
-                      <option value="enterprise">Enterprise</option>
-                    </select>
-                  </label>
-                  <label className="block space-y-2">
-                    <span className="text-sm font-semibold text-slate-700">Status</span>
-                    <select
-                      className={inputClassName}
-                      value={subscriptionForm.status}
-                      onChange={(event) =>
-                        setSubscriptionForm((current) => ({
-                          ...current,
-                          status: event.target.value,
-                        }))
-                      }
-                    >
-                      <option value="">Select status</option>
-                      <option value="trial">Trial</option>
-                      <option value="active">Active</option>
-                      <option value="past_due">Past Due</option>
-                      <option value="inactive">Inactive</option>
-                      <option value="cancelled">Cancelled</option>
-                    </select>
-                  </label>
-                  <label className="block space-y-2">
-                    <span className="text-sm font-semibold text-slate-700">User limit</span>
-                    <input
-                      type="number"
-                      min="1"
-                      className={inputClassName}
-                      value={subscriptionForm.userLimit}
-                      onChange={(event) =>
-                        setSubscriptionForm((current) => ({
-                          ...current,
-                          userLimit: Number(event.target.value || 0),
-                        }))
-                      }
-                    />
-                  </label>
-                  <label className="block space-y-2">
-                    <span className="text-sm font-semibold text-slate-700">Branch limit</span>
-                    <input
-                      type="number"
-                      min="1"
-                      className={inputClassName}
-                      value={subscriptionForm.branchLimit}
-                      onChange={(event) =>
-                        setSubscriptionForm((current) => ({
-                          ...current,
-                          branchLimit: Number(event.target.value || 0),
-                        }))
-                      }
-                    />
-                  </label>
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                    <p className="text-sm font-semibold text-slate-700">Current plan</p>
+                    <p className="mt-2 text-lg font-semibold text-slate-900">
+                      {summary?.subscription?.plan || 'Plan not set'}
+                    </p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      {summary?.subscription?.billingCycle || 'Billing cycle unavailable'}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                    <p className="text-sm font-semibold text-slate-700">Billing status</p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <StatusPill
+                        tone={
+                          summary?.subscription?.status === 'active'
+                            ? 'completed'
+                            : summary?.subscription?.status === 'trial'
+                              ? 'due_today'
+                              : 'overdue'
+                        }
+                      >
+                        {summary?.subscription?.status || 'unknown'}
+                      </StatusPill>
+                      {summary?.subscription?.paymentStatus ? (
+                        <StatusPill tone="pending">
+                          {summary.subscription.paymentStatus}
+                        </StatusPill>
+                      ) : null}
+                    </div>
+                    <p className="mt-3 text-sm text-slate-500">
+                      Renewal:{' '}
+                      {summary?.subscription?.renewalDate
+                        ? new Date(summary.subscription.renewalDate).toLocaleDateString()
+                        : summary?.subscription?.nextInvoiceDate
+                          ? new Date(summary.subscription.nextInvoiceDate).toLocaleDateString()
+                          : 'Not scheduled'}
+                    </p>
+                  </div>
                 </div>
 
-                <div className="grid gap-3 md:grid-cols-2">
-                  {[
-                    ['bulkImports', 'Bulk imports'],
-                    ['advancedWorkflows', 'Advanced workflows'],
-                    ['notifications', 'Notifications'],
-                    ['reports', 'Reports'],
-                    ['transfers', 'Transfers'],
-                    ['commissions', 'Commissions'],
-                    ['customBranding', 'Custom branding'],
-                    ['automations', 'Automations'],
-                    ['publicForms', 'Public forms'],
-                    ['websiteIntegration', 'Website integration'],
-                    ['qrForms', 'QR forms'],
-                    ['billing', 'Billing'],
-                  ].map(([field, label]) => (
-                    <label
-                      key={field}
-                      className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={subscriptionForm[field]}
-                        onChange={(event) =>
-                          setSubscriptionForm((current) => ({
-                            ...current,
-                            [field]: event.target.checked,
-                          }))
-                        }
-                      />
-                      {label}
-                    </label>
-                  ))}
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div className="rounded-2xl border border-slate-200 p-4">
+                    <p className="text-sm font-semibold text-slate-900">Usage snapshot</p>
+                    <div className="mt-3 space-y-2 text-sm text-slate-600">
+                      <p>
+                        Users: {summary?.subscription?.usage?.activeUsers || 0}/
+                        {summary?.subscription?.userLimit || 0}
+                      </p>
+                      <p>
+                        Branches: {summary?.subscription?.usage?.branches || 0}/
+                        {summary?.subscription?.branchLimit || 0}
+                      </p>
+                      <p>
+                        Leads this month: {summary?.subscription?.usage?.leadsThisMonth || 0}/
+                        {summary?.subscription?.leadLimitMonthly || 0}
+                      </p>
+                      <p>
+                        Applications this month:{' '}
+                        {summary?.subscription?.usage?.applicationsThisMonth || 0}/
+                        {summary?.subscription?.applicationLimitMonthly || 0}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="rounded-2xl border border-slate-200 p-4">
+                    <p className="text-sm font-semibold text-slate-900">Feature entitlements</p>
+                    {Object.entries(summary?.subscription?.featureAccess || {}).length ? (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {Object.entries(summary?.subscription?.featureAccess || {}).map(
+                          ([key, value]) => (
+                            <StatusPill key={key} tone={value ? 'completed' : 'lost'}>
+                              {key}
+                            </StatusPill>
+                          )
+                        )}
+                      </div>
+                    ) : (
+                      <p className="mt-3 text-sm text-slate-500">
+                        Feature entitlements will appear here once the subscription is configured.
+                      </p>
+                    )}
+                  </div>
                 </div>
+
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div className="rounded-2xl border border-slate-200 p-4">
+                    <p className="text-sm font-semibold text-slate-900">Subscription invoices</p>
+                    <div className="mt-3 space-y-2 text-sm text-slate-600">
+                      <p>
+                        Paid: {summary?.subscriptionInvoiceSummary?.paidCount || 0}
+                      </p>
+                      <p>
+                        Pending: {summary?.subscriptionInvoiceSummary?.pendingCount || 0}
+                      </p>
+                      <p>
+                        Overdue: {summary?.subscriptionInvoiceSummary?.overdueCount || 0}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="rounded-2xl border border-slate-200 p-4">
+                    <p className="text-sm font-semibold text-slate-900">Recent billing notices</p>
+                    {(summary?.subscriptionInvoices || []).length ? (
+                      <div className="mt-3 space-y-2 text-sm text-slate-600">
+                        {(summary.subscriptionInvoices || []).slice(0, 3).map((invoice) => (
+                          <div
+                            key={invoice._id}
+                            className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50 px-3 py-2"
+                          >
+                            <div>
+                              <p className="font-medium text-slate-900">{invoice.invoiceNumber}</p>
+                              <p className="text-xs text-slate-500">
+                                Due {new Date(invoice.dueDate).toLocaleDateString()}
+                              </p>
+                            </div>
+                            <StatusPill
+                              tone={
+                                invoice.status === 'paid'
+                                  ? 'completed'
+                                  : invoice.status === 'overdue'
+                                    ? 'overdue'
+                                    : 'pending'
+                              }
+                            >
+                              {invoice.status}
+                            </StatusPill>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="mt-3 text-sm text-slate-500">
+                        Owner-issued subscription invoices will appear here when billing is active.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {summary?.subscription?.limitStatus?.warnings?.length ? (
+                  <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+                    <p className="font-semibold">Plan usage notice</p>
+                    <div className="mt-2 space-y-1">
+                      {summary.subscription.limitStatus.warnings.map((warning) => (
+                        <p key={warning.key}>- {warning.message}</p>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
 
                 <div className="rounded-2xl bg-slate-50 p-4 text-sm text-slate-600">
-                  Current usage: {summary?.subscription?.usage?.activeUsers || 0}/
-                  {summary?.subscription?.userLimit || subscriptionForm.userLimit} users,{' '}
-                  {summary?.subscription?.usage?.branches || 0}/
-                  {summary?.subscription?.branchLimit || subscriptionForm.branchLimit} branches
+                  Subscription pricing, activation, suspension, upgrades, and invoice controls are
+                  managed by the Platform Owner control center. Tenant admins can review plan,
+                  invoice, and status details here but cannot change commercial settings directly.
                 </div>
-
-                <button
-                  type="submit"
-                  disabled={
-                    savingSubscription ||
-                    !canManageSettings ||
-                    !subscriptionForm.plan ||
-                    !subscriptionForm.status
-                  }
-                  className="rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
-                >
-                  {savingSubscription ? 'Saving...' : 'Save Subscription'}
-                </button>
-              </form>
+              </div>
             </section>
           </div>
 

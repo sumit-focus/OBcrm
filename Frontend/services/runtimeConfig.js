@@ -1,9 +1,6 @@
 'use client';
 
-const DEFAULT_DEPLOYED_API_URL = 'https://obcrms-backend.onrender.com';
-const LEGACY_BACKEND_HOSTS = new Set([
-  'trust-education-crm-api.onrender.com',
-]);
+const DEFAULT_LOCAL_API_URL = 'http://localhost:5000/api';
 const trimTrailingSlash = (value = '') => String(value).replace(/\/+$/, '');
 const hasApiSuffix = (value = '') => /\/api$/i.test(value);
 
@@ -20,9 +17,6 @@ const normalizeConfiguredApiUrl = (value = '') => {
 
   try {
     const parsed = new URL(trimmed);
-    if (LEGACY_BACKEND_HOSTS.has(parsed.hostname)) {
-      parsed.hostname = new URL(DEFAULT_DEPLOYED_API_URL).hostname;
-    }
     const normalizedPath = trimTrailingSlash(parsed.pathname || '');
 
     if (!normalizedPath) {
@@ -39,13 +33,29 @@ const normalizeConfiguredApiUrl = (value = '') => {
 export const getApiBaseUrl = () => {
   const configuredUrl =
     process.env.NEXT_PUBLIC_API_URL || process.env.REACT_APP_API_URL || '';
+  const normalizedConfiguredUrl = normalizeConfiguredApiUrl(configuredUrl);
 
-  return (
-    normalizeConfiguredApiUrl(configuredUrl) ||
-    normalizeConfiguredApiUrl(DEFAULT_DEPLOYED_API_URL) ||
-    '/api'
-  );
+  if (typeof window !== 'undefined') {
+    return '/api';
+  }
+
+  if (normalizedConfiguredUrl) {
+    return normalizedConfiguredUrl;
+  }
+
+  if (process.env.NODE_ENV !== 'production') {
+    return DEFAULT_LOCAL_API_URL;
+  }
+
+  return '';
 };
 
-export const getSocketBaseUrl = () =>
-  getApiBaseUrl().replace(/\/api$/i, '') || undefined;
+export const getSocketBaseUrl = () => {
+  const apiBaseUrl = getApiBaseUrl();
+
+  if (!apiBaseUrl || apiBaseUrl.startsWith('/')) {
+    return undefined;
+  }
+
+  return apiBaseUrl.replace(/\/api$/i, '') || undefined;
+};

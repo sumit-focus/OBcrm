@@ -1,7 +1,15 @@
 'use client';
 
-import DashboardRoute from '@/app/dashboard/page';
+import AppShell from '@/components/app/app-shell';
+import FollowupTable from '@/components/Dashboard/FollowupTable';
 
 export default function TenantDashboardRoute() {
-  return <DashboardRoute />;
+  return (
+    <AppShell
+      title="Dashboard"
+      description="Operational snapshot for follow-ups and branch activity inside the tenant workspace."
+    >
+      <FollowupTable />
+    </AppShell>
+  );
 }

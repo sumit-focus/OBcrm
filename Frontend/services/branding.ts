@@ -1,5 +1,5 @@
-import api from '@/services/api';
+import { publicAPI } from '@/services/api';
 
 export const getPublicBranding = async (slug: string) => {
-    return api.get(`/public/branding/${slug}`);
+    return publicAPI.getForm(slug);
 };

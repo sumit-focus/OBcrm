@@ -35,6 +35,30 @@ const billingPlanConfigSchema = new mongoose.Schema(
       type: Number,
       default: 2,
     },
+    storageLimitGb: {
+      type: Number,
+      default: 5,
+    },
+    documentLimit: {
+      type: Number,
+      default: 500,
+    },
+    leadLimitMonthly: {
+      type: Number,
+      default: 500,
+    },
+    applicationLimitMonthly: {
+      type: Number,
+      default: 200,
+    },
+    trialEligible: {
+      type: Boolean,
+      default: true,
+    },
+    trialDays: {
+      type: Number,
+      default: 14,
+    },
     featureAccess: {
       type: mongoose.Schema.Types.Mixed,
       default: {},

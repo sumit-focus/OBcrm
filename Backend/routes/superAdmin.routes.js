@@ -11,6 +11,11 @@ router.get('/team', checkPlatformControlAccess('view'), controller.listPlatformT
 router.post('/team', checkPlatformControlAccess('manage'), controller.createPlatformTeamUser);
 router.patch('/team/:id', checkPlatformControlAccess('manage'), controller.updatePlatformTeamUser);
 router.get('/overview', checkPlatformControlAccess('view'), controller.getOverview);
+router.post(
+  '/onboarding/recommendations',
+  checkPlatformControlAccess('manage'),
+  controller.generateOnboardingRecommendations
+);
 router.get('/tenants', checkPlatformControlAccess('view'), controller.listTenants);
 router.post('/tenants', checkPlatformControlAccess('manage'), controller.createTenant);
 router.get('/tenants/:id', checkPlatformControlAccess('view'), controller.getTenantDetail);
@@ -19,6 +24,12 @@ router.put(
   '/tenants/:id/subscription',
   checkPlatformControlAccess('manage'),
   controller.updateTenantSubscription
+);
+router.post('/tenants/:id/invoices', checkPlatformControlAccess('manage'), controller.createTenantInvoice);
+router.patch(
+  '/tenants/:id/invoices/:invoiceId',
+  checkPlatformControlAccess('manage'),
+  controller.updateTenantInvoice
 );
 router.post(
   '/tenants/:id/apply-template',

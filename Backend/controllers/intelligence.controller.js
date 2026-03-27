@@ -15,10 +15,9 @@ const {
   getUserBranchIds,
   mergeFiltersWithAnd,
 } = require('../services/accessControl.service');
+const { getFrontendBaseUrl, joinFrontendPath } = require('../utils/frontendBaseUrl');
 
-const FRONTEND_BASE_URL = String(
-  process.env.FRONTEND_URL || 'https://your-frontend-domain.vercel.app'
-).replace(/\/$/, '');
+const FRONTEND_BASE_URL = getFrontendBaseUrl();
 
 const resolveBranchScope = async (req, branchId) => {
   if (!branchId) {
@@ -131,7 +130,7 @@ const reportProjection = (report) => ({
   shareToken: report.shareToken,
   shareUrl:
     report.shareEnabled && report.shareToken
-      ? `${FRONTEND_BASE_URL}/intelligence/share/${report.shareToken}`
+      ? joinFrontendPath(`intelligence/share/${report.shareToken}`)
       : '',
   datasetId: report.datasetId,
   createdAt: report.createdAt,
