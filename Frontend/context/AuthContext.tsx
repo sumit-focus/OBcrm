@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { authAPI } from '@/services/api';
 import {
   AUTH_EXPIRED_EVENT,
@@ -50,6 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const router = useRouter();
+  const pathname = usePathname();
 
   const clearLocalAuthState = () => {
     clearStoredSession();
@@ -84,6 +85,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     let isMounted = true;
+    const isAuthRoute = pathname === '/login';
+    const shouldSkipSessionHydration =
+      isAuthRoute && !storedSession.user && !storedSession.token;
+
+    if (shouldSkipSessionHydration) {
+      setIsLoading(false);
+      return () => {
+        isMounted = false;
+      };
+    }
 
     const hydrateSession = async () => {
       try {
@@ -119,7 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isMounted = false;
       window.removeEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
     };
-  }, []);
+  }, [pathname]);
 
   const login = async (
     tokenOrPayload: string | LoginPayload,
