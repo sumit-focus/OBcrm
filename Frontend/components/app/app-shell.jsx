@@ -127,6 +127,12 @@ const NAV_ITEMS = [
     permission: ['publicforms', 'view'],
   },
   {
+    href: '/tenant/workflow-engine',
+    label: 'Workflow Engine',
+    icon: Workflow,
+    permission: ['settings', 'view'],
+  },
+  {
     href: '/tenant/settings',
     label: 'Settings',
     icon: Paintbrush2,

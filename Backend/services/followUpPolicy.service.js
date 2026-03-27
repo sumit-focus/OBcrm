@@ -1,66 +1,57 @@
-const SLAConfig = require('../models/SLAConfig');
 const { getCountryWorkflow } = require('./countryWorkflow.service');
+const {
+  formatSlotHint,
+  getNearestValidFollowUpSlot,
+  isWithinWorkingWindow,
+  mergeDateAndTime,
+  normalizeTimeValue,
+  normalizeWorkingDays,
+  resolveWorkingSchedule,
+  toMinutes,
+} = require('./workingSchedule.service');
 
 const TERMINAL_OUTCOMES = new Set([
   'converted_to_student',
+  'converted_to_client',
   'closed_not_interested',
+  'closed_lost',
   'cold',
   'lead_cold',
   'closed',
   'lost',
+  'rejected',
+  'not_interested',
+  'workflow_stopped',
+  'manual_stop',
 ]);
 
-const normalizeTimeValue = (value = '') => {
-  const normalized = String(value || '').trim();
-  return /^\d{2}:\d{2}$/.test(normalized) ? normalized : '';
+const normalizeOutcomeType = (value = '') => String(value || '').trim().toLowerCase();
+
+const buildSchedulingError = (message, suggestedAt = null) => {
+  const error = new Error(
+    suggestedAt
+      ? `${message} Suggested next slot: ${formatSlotHint(suggestedAt)}`
+      : message
+  );
+  error.suggestedAt = suggestedAt || null;
+  return error;
 };
 
-const toMinutes = (value = '') => {
-  const normalized = normalizeTimeValue(value);
-  if (!normalized) {
-    return null;
-  }
-
-  const [hours, minutes] = normalized.split(':').map((item) => Number(item));
-  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) {
-    return null;
-  }
-
-  return hours * 60 + minutes;
-};
-
-const normalizeWorkingDays = (value = []) =>
-  Array.from(
-    new Set(
-      (Array.isArray(value) ? value : [])
-        .map((item) => Number(item))
-        .filter((item) => Number.isInteger(item) && item >= 0 && item <= 6)
-    )
-  ).sort((left, right) => left - right);
-
-const mergeDateAndTime = (value, timeValue = '') => {
-  const scheduledAt = new Date(value);
-  if (Number.isNaN(scheduledAt.getTime())) {
-    return null;
-  }
-
-  const minutes = toMinutes(timeValue);
-  if (minutes === null) {
-    return scheduledAt;
-  }
-
-  scheduledAt.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
-  return scheduledAt;
-};
-
-const validateWorkingWindow = (scheduledAt, policy = {}) => {
+const validateWorkingWindow = (scheduledAt, policy = {}, referenceDate = new Date()) => {
   if (!(scheduledAt instanceof Date) || Number.isNaN(scheduledAt.getTime())) {
     throw new Error('A valid follow-up date and time is required.');
   }
 
+  const suggestion = getNearestValidFollowUpSlot(scheduledAt, policy, {
+    minDate: referenceDate,
+  });
+
   const workingDays = normalizeWorkingDays(policy.workingDays);
   if (workingDays.length && !workingDays.includes(scheduledAt.getDay())) {
-    throw new Error('Follow-up scheduling is blocked outside configured working days.');
+    throw buildSchedulingError(
+      'Follow-up scheduling is blocked outside configured working days.',
+      suggestion
+    );
   }
 
   const startMinutes = toMinutes(policy.workingHoursStart);
@@ -76,17 +67,20 @@ const validateWorkingWindow = (scheduledAt, policy = {}) => {
       : scheduledMinutes >= startMinutes || scheduledMinutes <= endMinutes;
 
   if (!withinStandardWindow) {
-    throw new Error('Follow-up scheduling is blocked outside configured working hours.');
+    throw buildSchedulingError(
+      'Follow-up scheduling is blocked outside configured working hours.',
+      suggestion
+    );
   }
 };
 
-const resolvePolicy = async ({ companyId, preferredCountries = [] }) => {
+const resolvePolicy = async ({ companyId, branchId = null, preferredCountries = [] }) => {
   const normalizedCountries = Array.isArray(preferredCountries)
     ? preferredCountries.filter(Boolean)
     : [preferredCountries].filter(Boolean);
 
-  const [slaConfig, workflow] = await Promise.all([
-    SLAConfig.findOne({ companyId }).lean(),
+  const [workingSchedule, workflow] = await Promise.all([
+    resolveWorkingSchedule({ companyId, branchId }),
     normalizedCountries.length ? getCountryWorkflow(companyId, normalizedCountries[0]) : null,
   ]);
 
@@ -94,28 +88,39 @@ const resolvePolicy = async ({ companyId, preferredCountries = [] }) => {
     maxHoursBetweenFollowUps:
       Number(
         workflow?.followUpRules?.recurringHours ||
-          slaConfig?.maxHoursBetweenFollowUps ||
+          workingSchedule?.metadata?.maxHoursBetweenFollowUps ||
           0
       ) || null,
-    workingDays: normalizeWorkingDays(slaConfig?.workingDays),
-    workingHoursStart: normalizeTimeValue(slaConfig?.workingHoursStart),
-    workingHoursEnd: normalizeTimeValue(slaConfig?.workingHoursEnd),
+    workingDays: normalizeWorkingDays(workingSchedule?.workingDays),
+    workingHoursStart: normalizeTimeValue(workingSchedule?.startHour),
+    workingHoursEnd: normalizeTimeValue(workingSchedule?.endHour),
+    slotInterval: Number(workingSchedule?.slotInterval || 30),
+    timezone: workingSchedule?.timezone || 'UTC',
+    reminderLeadMinutes: Number(workingSchedule?.reminderLeadMinutes || 60),
+    reminderFrequencyMinutes: Number(workingSchedule?.reminderFrequencyMinutes || 180),
+    escalationAfterMinutes: Number(workingSchedule?.escalationAfterMinutes || 1440),
+    mandatoryNextFollowUp: workingSchedule?.mandatoryNextFollowUp !== false,
+    allowBranchOverrides: workingSchedule?.allowBranchOverrides === true,
+    escalationRoleKeys: workingSchedule?.escalationRoleKeys || [],
+    escalationUserIds: workingSchedule?.escalationUserIds || [],
+    resolvedSchedule: workingSchedule,
   };
 };
 
 const requiresNextFollowUp = (outcomeType = '') =>
-  !TERMINAL_OUTCOMES.has(String(outcomeType || '').trim().toLowerCase());
+  !TERMINAL_OUTCOMES.has(normalizeOutcomeType(outcomeType));
 
 const validateNextFollowUpSchedule = async ({
   companyId,
+  branchId = null,
   preferredCountries = [],
   outcomeType,
   nextFollowUpDate,
   followUpTime,
   referenceDate = new Date(),
 }) => {
-  const policy = await resolvePolicy({ companyId, preferredCountries });
-  const normalizedOutcome = String(outcomeType || '').trim().toLowerCase();
+  const policy = await resolvePolicy({ companyId, branchId, preferredCountries });
+  const normalizedOutcome = normalizeOutcomeType(outcomeType);
 
   if (!requiresNextFollowUp(normalizedOutcome)) {
     return {
@@ -138,17 +143,31 @@ const validateNextFollowUpSchedule = async ({
   }
 
   if (scheduledAt.getTime() <= referenceDate.getTime()) {
-    throw new Error('The next follow-up must be scheduled in the future.');
+    throw buildSchedulingError(
+      'The next follow-up must be scheduled in the future.',
+      getNearestValidFollowUpSlot(
+        new Date(referenceDate.getTime() + policy.slotInterval * 60 * 1000),
+        policy,
+        { minDate: referenceDate }
+      )
+    );
   }
 
-  validateWorkingWindow(scheduledAt, policy);
+  if (!isWithinWorkingWindow(scheduledAt, policy)) {
+    validateWorkingWindow(scheduledAt, policy, referenceDate);
+  }
 
   if (policy.maxHoursBetweenFollowUps) {
     const diffHours =
       (scheduledAt.getTime() - referenceDate.getTime()) / (60 * 60 * 1000);
     if (diffHours > policy.maxHoursBetweenFollowUps) {
-      throw new Error(
-        `The next follow-up must be scheduled within ${policy.maxHoursBetweenFollowUps} hours.`
+      throw buildSchedulingError(
+        `The next follow-up must be scheduled within ${policy.maxHoursBetweenFollowUps} hours.`,
+        getNearestValidFollowUpSlot(
+          new Date(referenceDate.getTime() + policy.maxHoursBetweenFollowUps * 60 * 60 * 1000),
+          policy,
+          { minDate: referenceDate }
+        )
       );
     }
   }
@@ -161,6 +180,7 @@ const validateNextFollowUpSchedule = async ({
 
 module.exports = {
   mergeDateAndTime,
+  normalizeOutcomeType,
   requiresNextFollowUp,
   resolvePolicy,
   validateNextFollowUpSchedule,

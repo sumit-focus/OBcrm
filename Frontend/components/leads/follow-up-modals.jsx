@@ -14,7 +14,10 @@ const FOLLOW_UP_METHODS = [
 const OUTCOME_TYPES = [
   { value: 'next_followup_needed', label: 'Next Follow-up Needed' },
   { value: 'converted_to_student', label: 'Convert to Student' },
+  { value: 'lead_cold', label: 'Mark Cold Lead' },
   { value: 'closed_not_interested', label: 'Closed / Not Interested' },
+  { value: 'rejected', label: 'Rejected / Closed Lost' },
+  { value: 'manual_stop', label: 'Manually Stop Cycle' },
   { value: 'no_response', label: 'No Response' },
   { value: 'other', label: 'Other' },
 ];
@@ -305,7 +308,11 @@ export function CompleteFollowUpModal({
           <Field
             label="Next Follow-up Date"
             required={requiresNextDate}
-            hint={requiresNextDate ? 'Required when the outcome is Next Follow-up Needed.' : ''}
+            hint={
+              requiresNextDate
+                ? 'Required unless the lead is converted, marked cold, rejected, or manually removed from the cycle.'
+                : ''
+            }
           >
             <input
               type="datetime-local"

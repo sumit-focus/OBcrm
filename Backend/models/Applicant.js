@@ -40,6 +40,16 @@ const applicantSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    applicationNumber: {
+      type: String,
+      trim: true,
+      index: true,
+    },
+    assignedCounsellor: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
     intake: {
       month: String,
       year: Number,
@@ -50,6 +60,14 @@ const applicantSchema = new mongoose.Schema(
       status: { type: String, enum: ['pending', 'paid'], default: 'pending' },
     },
     tuitionFee: {
+      amount: Number,
+      currency: { type: String, default: 'USD' },
+    },
+    serviceCharge: {
+      amount: Number,
+      currency: { type: String, default: 'USD' },
+    },
+    visaFee: {
       amount: Number,
       currency: { type: String, default: 'USD' },
     },
@@ -96,6 +114,43 @@ const applicantSchema = new mongoose.Schema(
     assignedOfficer: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
+    },
+    paymentStatus: {
+      type: String,
+      enum: ['pending', 'partial', 'paid', 'waived', 'refunded'],
+      default: 'pending',
+      index: true,
+    },
+    visaStatus: {
+      type: String,
+      enum: ['not_started', 'documents_pending', 'filed', 'interview_scheduled', 'approved', 'rejected'],
+      default: 'not_started',
+      index: true,
+    },
+    interviewStatus: {
+      type: String,
+      enum: ['not_required', 'pending', 'scheduled', 'completed'],
+      default: 'pending',
+      index: true,
+    },
+    priority: {
+      type: String,
+      enum: ['low', 'medium', 'high', 'urgent'],
+      default: 'medium',
+      index: true,
+    },
+    deadline: {
+      type: Date,
+      default: null,
+    },
+    remarks: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    tags: {
+      type: [String],
+      default: [],
     },
     notes: [
       {

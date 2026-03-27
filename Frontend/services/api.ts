@@ -42,7 +42,7 @@ export const superAdminAPI = {
 
 export const applicationAPI = {
   list: (params?: Params) => apiClient.get('/applicants', { params }),
-  getLookup: (params?: Params) => apiClient.get('/applicants/lookup', { params }),
+  getLookup: (params?: Params) => apiClient.get('/applications/lookup', { params }),
   getApplications: (params?: Params) => apiClient.get('/applicants', { params }),
   getApplication: (id: string) => apiClient.get(`/applicants/${id}`),
   createApplication: (data: Data) => apiClient.post('/applicants', data),
@@ -52,6 +52,16 @@ export const applicationAPI = {
   updateApplicationStatus: (id: string, status: string, notes?: string) =>
     apiClient.patch(`/applicants/${id}/status`, { status, ...(notes ? { notes } : {}) }),
   deleteApplication: (id: string) => apiClient.delete(`/applicants/${id}`),
+};
+
+export const applicationLookupAPI = {
+  list: (params?: Params) => apiClient.get('/applications/lookup', { params }),
+  updateRow: (id: string, data: Data) => apiClient.patch(`/applications/lookup/${id}`, data),
+  bulkUpdate: (data: Data) => apiClient.post('/applications/lookup/bulk-update', data),
+  getViews: () => apiClient.get('/applications/lookup/views'),
+  saveView: (data: Data) => apiClient.post('/applications/lookup/views', data),
+  exportCsv: (params?: Params) =>
+    apiClient.get('/applications/lookup/export', { params, responseType: 'blob' }),
 };
 
 export const catalogAPI = {
@@ -194,11 +204,24 @@ export const authAPI = {
 export const organizationAPI = {
   getSummary: () => apiClient.get('/organization/summary'),
   updateSlaConfig: (data: Data) => apiClient.put('/organization/sla', data),
+  getFollowUpRules: (params?: Params) => apiClient.get('/organization/followup-rules', { params }),
+  updateFollowUpRules: (data: Data) => apiClient.put('/organization/followup-rules', data),
   saveCountryWorkflow: (data: Data) => apiClient.post('/organization/workflows', data),
   getSubscriptionSummary: () => apiClient.get('/organization/subscription'),
   updateSubscription: (data: Data) => apiClient.put('/organization/subscription', data),
   getOrganization: (config?: Params) => apiClient.get('/platform/branding', config),
   updateOrganization: (data: Data) => apiClient.put('/platform/branding', data),
+};
+
+export const funnelAPI = {
+  getBoard: (params?: Params) => apiClient.get('/funnel/board', { params }),
+  getAnalytics: (params?: Params) => apiClient.get('/funnel/analytics', { params }),
+  getSettings: () => apiClient.get('/funnel/settings'),
+  getStages: () => apiClient.get('/funnel/settings/stages'),
+  saveStage: (data: Data) => apiClient.post('/funnel/settings/stages', data),
+  updateStage: (id: string, data: Data) => apiClient.patch(`/funnel/settings/stages/${id}`, data),
+  reorderStages: (stageIds: string[]) => apiClient.post('/funnel/settings/stages/reorder', { stageIds }),
+  moveLead: (leadId: string, data: Data) => apiClient.post(`/funnel/leads/${leadId}/move`, data),
 };
 
 export const transferAPI = {

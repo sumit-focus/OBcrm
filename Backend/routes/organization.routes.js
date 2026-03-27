@@ -27,6 +27,16 @@ router.get('/audit-logs', requirePermission('audit', 'view'), controller.getAudi
 router.get('/sla', requirePermission('sla', 'view'), controller.getSlaConfig);
 router.put('/sla', requirePermission('sla', 'edit'), controller.updateSlaConfig);
 router.get(
+  '/followup-rules',
+  requirePermission('settings', 'view'),
+  controller.getFollowUpRules
+);
+router.put(
+  '/followup-rules',
+  requirePermission('settings', 'edit'),
+  controller.saveFollowUpRules
+);
+router.get(
   '/workflows',
   requireFeature('advancedWorkflows'),
   requirePermission('settings', 'view'),

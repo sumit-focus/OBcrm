@@ -71,6 +71,63 @@ const getLeadAssigneeIds = (lead) =>
     )
   );
 
+const getStageResponsibleUser = async ({ companyId, lead, stage }) => {
+  if (!stage) {
+    return null;
+  }
+
+  if (stage.responsibleUserId && isObjectId(stage.responsibleUserId)) {
+    return User.findOne({
+      _id: stage.responsibleUserId,
+      companyId,
+      isActive: true,
+    })
+      .select('name email role primaryRoleKey branchId')
+      .lean();
+  }
+
+  if (!stage.responsibleRole) {
+    return null;
+  }
+
+  const branchCandidates = [
+    lead?.activeBranchId,
+    lead?.branchId,
+  ]
+    .map((value) => toObjectIdString(value))
+    .filter(Boolean);
+
+  const roleMatch = String(stage.responsibleRole || '').trim().toLowerCase();
+  return User.findOne({
+    companyId,
+    isActive: true,
+    $or: [
+      { primaryRoleKey: roleMatch },
+      { role: roleMatch },
+    ],
+    ...(branchCandidates.length ? { branchId: { $in: branchCandidates } } : {}),
+  })
+    .select('name email role primaryRoleKey branchId')
+    .sort({ isHeadOffice: -1, updatedAt: -1 })
+    .lean();
+};
+
+const syncLeadStageAssignee = (lead, user) => {
+  if (!lead || !user?._id) {
+    return false;
+  }
+
+  const nextUserId = String(user._id);
+  const existingIds = new Set(getLeadAssigneeIds(lead));
+  existingIds.add(nextUserId);
+  lead.assigneeIds = Array.from(existingIds);
+  lead.primaryAssigneeId = user._id;
+  lead.assignedCounsellor = user._id;
+  lead.assignedTo = user._id;
+  lead.ownerUserId = lead.ownerUserId || user._id;
+  return true;
+};
+
 const buildLeadFilter = async (companyId, user, query = {}) => {
   const filterParts = [
     { companyId, deletedAt: null },
@@ -422,22 +479,59 @@ const moveLeadToStage = async ({
 
   const previousStageKey = lead.pipelineStage || lead.status || '';
   const nextStageKey = targetStage.key;
+  const stageResponsibleUser = await getStageResponsibleUser({
+    companyId,
+    lead,
+    stage: targetStage,
+  });
 
   lead.currentFunnelStageId = targetStage._id;
+  lead.workflowConfigId = targetStage._id;
+  lead.currentStage = nextStageKey;
   lead.status = nextStageKey;
   lead.pipelineStage = nextStageKey;
   lead.stage = Number(targetStage.order || lead.stage || 1);
+  lead.followupCycleActive = targetStage.isTerminal !== true && targetStage.terminalStage !== true;
+
+  if (stageResponsibleUser) {
+    syncLeadStageAssignee(lead, stageResponsibleUser);
+  }
 
   if (payload.followUpAt) {
     lead.followUps = lead.followUps || [];
     lead.followUps.push({
       scheduledAt: new Date(payload.followUpAt),
+      dueAt: new Date(payload.followUpAt),
       scheduledBy: actor?._id || null,
+      assignedTo: stageResponsibleUser?._id || lead.primaryAssigneeId || actor?._id || null,
+      branchId: lead.activeBranchId || lead.branchId || null,
       type: payload.followUpType || 'call',
       notes: payload.followUpNotes || `Scheduled while moving to ${targetStage.name}`,
       status: 'pending',
+      sourceStage: targetStage.key,
       counsellorName: actor?.name || '',
     });
+    lead.nextFollowUp = new Date(payload.followUpAt);
+    lead.nextFollowupAt = lead.nextFollowUp;
+    lead.followupCycleActive = true;
+  } else if (targetStage.autoCreateFollowup && targetStage.slaHours) {
+    const autoFollowUpAt = new Date(Date.now() + Number(targetStage.slaHours) * 60 * 60 * 1000);
+    lead.followUps = lead.followUps || [];
+    lead.followUps.push({
+      scheduledAt: autoFollowUpAt,
+      dueAt: autoFollowUpAt,
+      scheduledBy: actor?._id || null,
+      assignedTo: stageResponsibleUser?._id || lead.primaryAssigneeId || actor?._id || null,
+      branchId: lead.activeBranchId || lead.branchId || null,
+      type: 'call',
+      notes: `Auto-created on entry to ${targetStage.name}`,
+      status: 'pending',
+      sourceStage: targetStage.key,
+      counsellorName: stageResponsibleUser?.name || actor?.name || '',
+    });
+    lead.nextFollowUp = autoFollowUpAt;
+    lead.nextFollowupAt = autoFollowUpAt;
+    lead.followupCycleActive = true;
   }
 
   if (targetStage.isLost) {
@@ -500,6 +594,46 @@ const moveLeadToStage = async ({
       conversionMetadata: payload.conversionMetadata || null,
     },
   });
+
+  if (fromStage?.notifyOnCompletion) {
+    await createNotification({
+      companyId,
+      branchId: lead.activeBranchId || lead.branchId || null,
+      userId: actor?._id || null,
+      type: 'crm',
+      title: `${fromStage.name} completed`,
+      message: `${formatStageName(previousStageKey)} was completed for ${lead.name || lead.firstName || 'this lead'}.`,
+      entityType: 'lead',
+      entityId: lead._id,
+      link: `/tenant/leads/${lead._id}`,
+      metadata: {
+        leadId: lead._id,
+        previousStageKey,
+        nextStageKey,
+      },
+    });
+  }
+
+  if (targetStage.notifyOnEntry && stageResponsibleUser?._id) {
+    await createNotification({
+      companyId,
+      branchId: lead.activeBranchId || lead.branchId || null,
+      userId: stageResponsibleUser._id,
+      type: 'crm',
+      title: `Lead entered ${targetStage.name}`,
+      message: `${lead.name || lead.firstName || 'A lead'} moved from ${fromStage?.name || formatStageName(previousStageKey)} to ${targetStage.name}. Action required${lead.nextFollowUp ? ` by ${new Date(lead.nextFollowUp).toLocaleString()}` : ''}.`,
+      entityType: 'lead',
+      entityId: lead._id,
+      link: `/tenant/leads/${lead._id}`,
+      metadata: {
+        leadId: lead._id,
+        previousStageKey,
+        nextStageKey,
+        responsibleUserId: stageResponsibleUser._id,
+        dueAt: lead.nextFollowUp || null,
+      },
+    });
+  }
 
   await runStageAutomationRules({ companyId, lead, stage: targetStage, actor });
   await lead.save();
@@ -729,6 +863,17 @@ const saveFunnelStage = async (companyId, payload = {}) => {
             ? null
             : Number(payload.slaHours || 0),
         requiredActions: payload.requiredActions || {},
+        completionRequirements: Array.isArray(payload.completionRequirements)
+          ? payload.completionRequirements
+          : [],
+        responsibleRole: String(payload.responsibleRole || '').trim().toLowerCase(),
+        responsibleUserId: payload.responsibleUserId || null,
+        nextStageKey: normalizeKey(payload.nextStageKey || ''),
+        autoCreateFollowup: payload.autoCreateFollowup === true,
+        autoCreateTask: payload.autoCreateTask === true,
+        notifyOnEntry: payload.notifyOnEntry !== false,
+        notifyOnCompletion: payload.notifyOnCompletion === true,
+        terminalStage: payload.terminalStage === true || payload.isTerminal === true,
         visibleBranchIds: Array.isArray(payload.visibleBranchIds) ? payload.visibleBranchIds : [],
         allowedRoleKeys: Array.isArray(payload.allowedRoleKeys) ? payload.allowedRoleKeys : [],
         isSystem: payload.isSystem === true,

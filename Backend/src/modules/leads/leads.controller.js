@@ -1,5 +1,7 @@
 const mongoose = require('mongoose');
 const Lead = require('../../../models/Lead');
+const FunnelStage = require('../../../models/FunnelStage');
+const LeadStageHistory = require('../../../models/LeadStageHistory');
 const User = require('../../../models/User');
 const CountryWorkflow = require('../../../models/CountryWorkflow');
 const { sendSuccess, sendError } = require('../../../utils/responseHandler');
@@ -13,8 +15,17 @@ const {
   toObjectIdString,
 } = require('../../../services/accessControl.service');
 const {
+  normalizeOutcomeType,
+  requiresNextFollowUp,
+  resolvePolicy,
   validateNextFollowUpSchedule,
 } = require('../../../services/followUpPolicy.service');
+const {
+  getNearestValidFollowUpSlot,
+  mergeDateAndTime,
+  resolveWorkingSchedule,
+} = require('../../../services/workingSchedule.service');
+const { createNotification } = require('../../../services/notification.service');
 const refactoredLeadController = require('../../../controllers/lead.controller.refactored');
 
 const LEAD_POPULATE = [
@@ -137,6 +148,148 @@ const updateNextFollowUp = (lead) => {
     .sort((left, right) => new Date(left.scheduledAt) - new Date(right.scheduledAt))[0];
 
   lead.nextFollowUp = nextFollowUp ? nextFollowUp.scheduledAt : null;
+  lead.nextFollowupAt = lead.nextFollowUp;
+  lead.followupCycleActive =
+    Boolean(nextFollowUp) && !lead.convertedToStudent && !lead.isConverted && !lead.isColdLead;
+};
+
+const TERMINAL_LEAD_OUTCOMES = new Map([
+  ['converted_to_student', { status: 'enrolled', leadStatus: 'converted', isConverted: true }],
+  ['converted_to_client', { status: 'enrolled', leadStatus: 'converted', isConverted: true }],
+  ['closed_not_interested', { status: 'lost', leadStatus: 'closed' }],
+  ['closed_lost', { status: 'lost', leadStatus: 'closed' }],
+  ['rejected', { status: 'lost', leadStatus: 'rejected' }],
+  ['not_interested', { status: 'lost', leadStatus: 'closed' }],
+  ['cold', { status: 'lost', leadStatus: 'cold', isColdLead: true }],
+  ['lead_cold', { status: 'lost', leadStatus: 'cold', isColdLead: true }],
+  ['manual_stop', { status: 'lost', leadStatus: 'stopped' }],
+  ['workflow_stopped', { status: 'lost', leadStatus: 'stopped' }],
+]);
+
+const syncLeadFollowUpCycle = (lead) => {
+  updateNextFollowUp(lead);
+  lead.currentStage = lead.currentStage || lead.pipelineStage || lead.status || 'new';
+  if (lead.isConverted || lead.convertedToStudent || lead.studentId) {
+    lead.isConverted = true;
+    lead.convertedToStudent = true;
+    lead.leadStatus = 'converted';
+  } else if (lead.isColdLead) {
+    lead.leadStatus = 'cold';
+  } else if (!lead.followupCycleActive && !lead.nextFollowUp) {
+    lead.leadStatus = lead.leadStatus || 'closed';
+  } else {
+    lead.leadStatus = lead.leadStatus || 'active';
+  }
+};
+
+const closeOpenFollowUps = (lead, { outcomeType = '', closingReason = '', exceptFollowUpId = null } = {}) => {
+  for (const item of lead.followUps || []) {
+    const itemId = toObjectIdString(item._id);
+    if (exceptFollowUpId && itemId === String(exceptFollowUpId)) {
+      continue;
+    }
+    if (!['pending', 'overdue'].includes(item.status)) {
+      continue;
+    }
+    item.status = 'cancelled';
+    item.outcomeType = item.outcomeType || outcomeType || item.outcomeType;
+    item.closingReason = closingReason || item.closingReason || '';
+  }
+  lead.followupCycleActive = false;
+  updateNextFollowUp(lead);
+};
+
+const applyTerminalOutcomeToLead = (lead, outcomeType = '', closingReason = '') => {
+  const normalizedOutcome = normalizeOutcomeType(outcomeType);
+  const terminalState = TERMINAL_LEAD_OUTCOMES.get(normalizedOutcome);
+  if (!terminalState) {
+    return;
+  }
+
+  if (terminalState.status) {
+    lead.status = terminalState.status;
+    lead.pipelineStage = terminalState.status;
+  }
+  lead.currentStage = lead.pipelineStage || lead.status || lead.currentStage || 'new';
+  lead.leadStatus = terminalState.leadStatus || lead.leadStatus || 'closed';
+  lead.isColdLead = terminalState.isColdLead === true;
+  lead.isConverted = terminalState.isConverted === true || lead.isConverted;
+  if (lead.isConverted) {
+    lead.convertedToStudent = true;
+    lead.convertedAt = lead.convertedAt || new Date();
+  }
+  if (closingReason && !lead.lostReasonLabel) {
+    lead.lostReasonLabel = closingReason;
+  }
+  closeOpenFollowUps(lead, {
+    outcomeType: normalizedOutcome,
+    closingReason,
+  });
+};
+
+const buildLeadJourney = async (companyId, lead) => {
+  const [stages, history] = await Promise.all([
+    FunnelStage.find({ companyId, isActive: true })
+      .sort({ order: 1, createdAt: 1 })
+      .populate('responsibleUserId', 'name email role primaryRoleKey branchId')
+      .lean(),
+    LeadStageHistory.find({ companyId, leadId: lead._id })
+      .populate('movedBy', 'name email role primaryRoleKey')
+      .sort({ movedAt: 1, createdAt: 1 })
+      .lean(),
+  ]);
+
+  const currentStageKey =
+    lead.currentFunnelStageId?.key ||
+    lead.currentStage ||
+    lead.pipelineStage ||
+    lead.status ||
+    'new';
+  const currentStage =
+    stages.find((stage) => stage.key === currentStageKey) ||
+    stages.find((stage) => String(stage._id) === String(lead.currentFunnelStageId || '')) ||
+    null;
+  const currentOrder = Number(currentStage?.order || 0);
+  const completedKeys = new Set(history.map((entry) => entry.toStageKey).filter(Boolean));
+
+  return {
+    currentStageKey,
+    currentStage,
+    availableStages: stages,
+    history,
+    timeline: stages.map((stage) => {
+      const stageHistory = history.find((entry) => entry.toStageKey === stage.key) || null;
+      const status =
+        stage.key === currentStageKey
+          ? 'active'
+          : completedKeys.has(stage.key)
+            ? 'completed'
+            : currentOrder && Number(stage.order || 0) < currentOrder
+              ? 'skipped'
+              : 'pending';
+
+      return {
+        _id: String(stage._id),
+        key: stage.key,
+        name: stage.name,
+        order: stage.order,
+        color: stage.color,
+        status,
+        description: stage.metadata?.description || '',
+        responsibleRole: stage.responsibleRole || '',
+        responsibleUser: stage.responsibleUserId || null,
+        completionRequirements: Array.isArray(stage.completionRequirements)
+          ? stage.completionRequirements
+          : [],
+        nextStageKey: stage.nextStageKey || '',
+        autoCreateFollowup: stage.autoCreateFollowup === true,
+        notifyOnEntry: stage.notifyOnEntry !== false,
+        changedAt: stageHistory?.movedAt || null,
+        changedBy: stageHistory?.movedBy || null,
+        notes: stageHistory?.notes || '',
+      };
+    }),
+  };
 };
 
 const syncOverdueFollowUps = async (lead, now = new Date()) => {
@@ -160,7 +313,7 @@ const syncOverdueFollowUps = async (lead, now = new Date()) => {
   }
 
   if (changed) {
-    updateNextFollowUp(lead);
+    syncLeadFollowUpCycle(lead);
     await lead.save();
     await populateLead(lead);
   }
@@ -194,6 +347,7 @@ const serializeFollowUp = (lead, followUp) => {
       leadValue.assignedTo?.email ||
       '',
     scheduledAt: followUpValue.scheduledAt,
+    dueAt: followUpValue.dueAt || followUpValue.scheduledAt,
     status: followUpValue.status,
     type: followUpValue.type || 'call',
     method: followUpValue.completionMethod || followUpValue.type || 'call',
@@ -203,6 +357,12 @@ const serializeFollowUp = (lead, followUp) => {
     completionNotes: followUpValue.completionNotes || '',
     outcomeType: followUpValue.outcomeType || '',
     nextFollowUpDate: followUpValue.nextFollowUpDate || null,
+    nextFollowUpId: toObjectIdString(followUpValue.nextFollowUpId),
+    assignedTo: toObjectIdString(followUpValue.assignedTo),
+    sourceStage: followUpValue.sourceStage || '',
+    closingReason: followUpValue.closingReason || '',
+    reminderSentAt: followUpValue.reminderSentAt || null,
+    escalationSentAt: followUpValue.escalationSentAt || null,
     reminderMeta: followUpValue.reminderMeta || {},
   };
 };
@@ -500,7 +660,54 @@ exports.createLead = async (req, res) => {
       assignedCounsellor: primaryAssigneeId || null,
       assignedTo: primaryAssigneeId || null,
       assigneeIds,
+      currentStage: payload.currentStage || payload.status || payload.pipelineStage || 'new',
+      leadStatus: 'active',
+      followupCycleActive: true,
     });
+
+    const preferredCountries =
+      payload.preferredCountries || (payload.interestedCountry ? [payload.interestedCountry] : []);
+    const workflow = Array.isArray(preferredCountries) && preferredCountries[0]
+      ? await CountryWorkflow.findOne({
+        companyId: new mongoose.Types.ObjectId(req.companyId),
+        country: preferredCountries[0],
+        isActive: true,
+      }).lean()
+      : null;
+
+    if (
+      workflow?.followUpRules?.initialHours &&
+      payload.autoCreateInitialFollowUp !== false
+    ) {
+      const policy = await resolvePolicy({
+        companyId: req.companyId,
+        branchId: lead.activeBranchId || lead.branchId || null,
+        preferredCountries,
+      });
+      const scheduledAt = getNearestValidFollowUpSlot(
+        new Date(Date.now() + Number(workflow.followUpRules.initialHours) * 60 * 60 * 1000),
+        policy,
+        { minDate: new Date() }
+      );
+
+      if (scheduledAt) {
+        lead.followUps = lead.followUps || [];
+        lead.followUps.push({
+          scheduledAt,
+          dueAt: scheduledAt,
+          scheduledBy: req.user?._id || null,
+          assignedTo: primaryAssigneeId || req.user?._id || null,
+          branchId: lead.activeBranchId || lead.branchId || null,
+          type: 'call',
+          notes: 'Auto-created first follow-up from workflow rules.',
+          status: 'pending',
+          sourceStage: lead.currentStage || lead.pipelineStage || lead.status || 'new',
+          counsellorName: req.user?.name || '',
+        });
+        syncLeadFollowUpCycle(lead);
+        await lead.save();
+      }
+    }
 
     await populateLead(lead);
 
@@ -524,10 +731,20 @@ exports.getLeadById = async (req, res) => {
     }
 
     await syncOverdueFollowUps(lead);
+    const [stageJourney, followUpPolicy] = await Promise.all([
+      buildLeadJourney(req.companyId, lead),
+      resolvePolicy({
+        companyId: req.companyId,
+        branchId: lead.activeBranchId || lead.branchId || null,
+        preferredCountries: lead.preferredCountries || [],
+      }),
+    ]);
 
     return sendSuccess(res, 200, 'Lead retrieved successfully', {
       lead: toPlain(lead),
       assignments: buildAssignments(lead),
+      stageJourney,
+      followUpPolicy,
     });
   } catch (error) {
     return sendError(res, 400, 'Failed to fetch lead', error.message);
@@ -770,6 +987,28 @@ exports.updateStatus = async (req, res) => {
 
     lead.status = String(req.body.status).trim().toLowerCase();
     lead.pipelineStage = lead.status;
+    lead.currentStage = lead.status;
+
+    if (['lost', 'rejected'].includes(lead.status)) {
+      lead.leadStatus = lead.status === 'rejected' ? 'rejected' : 'closed';
+      closeOpenFollowUps(lead, {
+        outcomeType: lead.status,
+        closingReason: String(req.body.reason || req.body.closingReason || '').trim(),
+      });
+    } else if (lead.status === 'enrolled') {
+      lead.isConverted = true;
+      lead.convertedToStudent = true;
+      lead.convertedAt = lead.convertedAt || new Date();
+      lead.leadStatus = 'converted';
+      closeOpenFollowUps(lead, {
+        outcomeType: 'converted_to_student',
+        closingReason: 'Lead converted to student.',
+      });
+    } else {
+      lead.followupCycleActive = true;
+    }
+
+    syncLeadFollowUpCycle(lead);
 
     await lead.save();
     await populateLead(lead);
@@ -797,16 +1036,44 @@ exports.scheduleFollowUp = async (req, res) => {
       return sendError(res, 400, 'scheduledAt is required');
     }
 
+    const workingSchedule = await resolveWorkingSchedule({
+      companyId: req.companyId,
+      branchId: lead.activeBranchId || lead.branchId || null,
+    });
+    const normalizedScheduledAt = mergeDateAndTime(scheduledAt, req.body.followUpTime);
+    if (!normalizedScheduledAt) {
+      return sendError(res, 400, 'A valid follow-up date and time is required.');
+    }
+
+    const isFutureSchedule = normalizedScheduledAt.getTime() > Date.now();
+    const suggestedAt = isFutureSchedule
+      ? getNearestValidFollowUpSlot(normalizedScheduledAt, workingSchedule, {
+        minDate: new Date(),
+      })
+      : normalizedScheduledAt;
+    if (isFutureSchedule && (!suggestedAt || normalizedScheduledAt.getTime() !== suggestedAt.getTime())) {
+      return sendError(
+        res,
+        400,
+        `Follow-up scheduling must stay within the configured working window.${suggestedAt ? ` Suggested next slot: ${suggestedAt.toISOString()}` : ''}`
+      );
+    }
+
     lead.followUps = lead.followUps || [];
     lead.followUps.push({
-      scheduledAt: new Date(scheduledAt),
+      scheduledAt: normalizedScheduledAt,
+      dueAt: normalizedScheduledAt,
       scheduledBy: req.user?._id || null,
+      assignedTo: lead.primaryAssigneeId || lead.assignedCounsellor || lead.assignedTo || req.user?._id || null,
+      branchId: lead.activeBranchId || lead.branchId || null,
       type: req.body.type || req.body.followUpMethod || 'call',
       notes: req.body.notes || '',
       status: 'pending',
+      sourceStage: lead.currentStage || lead.pipelineStage || lead.status || 'new',
       counsellorName: req.user?.name || '',
     });
-    updateNextFollowUp(lead);
+    lead.followupCycleActive = true;
+    syncLeadFollowUpCycle(lead);
 
     await lead.save();
     await populateLead(lead);
@@ -816,6 +1083,7 @@ exports.scheduleFollowUp = async (req, res) => {
     return sendSuccess(res, 200, 'Follow-up scheduled successfully', {
       lead: toPlain(lead),
       followUp: toPlain(followUp),
+      suggestion: suggestedAt,
     });
   } catch (error) {
     return sendError(res, 400, 'Failed to schedule follow-up', error.message);
@@ -1002,10 +1270,14 @@ exports.completeFollowUp = async (req, res) => {
     }
 
     const completionDate = new Date();
+    const normalizedOutcome = normalizeOutcomeType(req.body.outcomeType || followUp.outcomeType);
+    const isTerminalOutcome = !requiresNextFollowUp(normalizedOutcome);
+    const closingReason = String(req.body.closingReason || completionNotes || '').trim();
     const { scheduledAt: nextScheduledAt } = await validateNextFollowUpSchedule({
       companyId: req.companyId,
+      branchId: lead.activeBranchId || lead.branchId || null,
       preferredCountries: lead.preferredCountries || [],
-      outcomeType: req.body.outcomeType || followUp.outcomeType,
+      outcomeType: normalizedOutcome,
       nextFollowUpDate: req.body.nextFollowUpDate,
       followUpTime: req.body.followUpTime,
       referenceDate: completionDate,
@@ -1015,27 +1287,66 @@ exports.completeFollowUp = async (req, res) => {
     followUp.completedAt = completionDate;
     followUp.completedBy = req.user?._id || null;
     followUp.completionNotes = completionNotes;
-    followUp.outcomeType = req.body.outcomeType || followUp.outcomeType;
+    followUp.outcomeType = normalizedOutcome || followUp.outcomeType;
     followUp.completionMethod = req.body.followUpMethod || req.body.completionMethod || followUp.type;
     followUp.followUpTime = req.body.followUpTime || followUp.followUpTime || '';
     followUp.nextFollowUpDate = nextScheduledAt || null;
+    followUp.closingReason = closingReason || followUp.closingReason || '';
     lead.lastContactedAt = completionDate;
 
     if (nextScheduledAt) {
-      lead.followUps.push({
+      const nextFollowUp = {
         scheduledAt: nextScheduledAt,
+        dueAt: nextScheduledAt,
         scheduledBy: req.user?._id || null,
+        assignedTo:
+          lead.primaryAssigneeId || lead.assignedCounsellor || lead.assignedTo || req.user?._id || null,
+        branchId: lead.activeBranchId || lead.branchId || null,
         type: req.body.followUpMethod || followUp.type || 'call',
         notes: req.body.nextFollowUpNotes || req.body.notes || '',
         status: 'pending',
+        sourceStage: lead.currentStage || lead.pipelineStage || lead.status || 'new',
         counsellorName: req.user?.name || '',
+      };
+      lead.followUps.push({
+        ...nextFollowUp,
       });
+      followUp.nextFollowUpId = lead.followUps[lead.followUps.length - 1]?._id || null;
+      lead.followupCycleActive = true;
+    } else if (isTerminalOutcome) {
+      applyTerminalOutcomeToLead(lead, normalizedOutcome, closingReason);
+      closeOpenFollowUps(lead, {
+        outcomeType: normalizedOutcome,
+        closingReason,
+        exceptFollowUpId: followUp._id,
+      });
+    } else {
+      lead.followupCycleActive = false;
     }
 
-    updateNextFollowUp(lead);
+    syncLeadFollowUpCycle(lead);
 
     await lead.save();
     await populateLead(lead);
+
+    if (nextScheduledAt && followUp.assignedTo) {
+      await createNotification({
+        companyId: req.companyId,
+        branchId: lead.activeBranchId || lead.branchId || null,
+        userId: followUp.assignedTo,
+        type: 'reminder',
+        title: 'Next lead follow-up scheduled',
+        message: `${formatLeadName(lead)} needs the next follow-up on ${new Date(nextScheduledAt).toLocaleString()}.`,
+        entityType: 'lead',
+        entityId: lead._id,
+        link: `/tenant/leads/${lead._id}`,
+        metadata: {
+          followUpId: followUp._id,
+          nextFollowUpAt: nextScheduledAt,
+          outcomeType: normalizedOutcome,
+        },
+      });
+    }
 
     return sendSuccess(res, 200, 'Follow-up completed successfully', {
       lead: toPlain(lead),

@@ -28,7 +28,15 @@ const FOLLOW_UP_METHODS = [
 const FOLLOW_UP_OUTCOMES = [
   'next_followup_needed',
   'converted_to_student',
+  'converted_to_client',
   'closed_not_interested',
+  'closed_lost',
+  'rejected',
+  'not_interested',
+  'cold',
+  'lead_cold',
+  'manual_stop',
+  'workflow_stopped',
   'no_response',
   'other',
 ];
@@ -152,7 +160,10 @@ const reminderMetaSchema = new mongoose.Schema(
 const followUpSchema = new mongoose.Schema(
   {
     scheduledAt: { type: Date, required: true },
+    dueAt: { type: Date },
+    branchId: { type: mongoose.Schema.Types.ObjectId, ref: 'Branch' },
     scheduledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     type: {
       type: String,
       enum: FOLLOW_UP_METHODS,
@@ -178,8 +189,13 @@ const followUpSchema = new mongoose.Schema(
     followUpTime: { type: String, trim: true },
     counsellorName: { type: String, trim: true },
     nextFollowUpDate: { type: Date },
+    nextFollowUpId: { type: mongoose.Schema.Types.ObjectId },
+    sourceStage: { type: String, trim: true },
+    closingReason: { type: String, trim: true },
     convertedStudentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Student' },
     convertedAt: { type: Date },
+    reminderSentAt: { type: Date },
+    escalationSentAt: { type: Date },
     reminderMeta: { type: reminderMetaSchema, default: () => ({}) },
   },
   { timestamps: true }
@@ -306,6 +322,17 @@ const leadSchema = new mongoose.Schema(
       ref: 'FunnelStage',
       index: true,
     },
+    workflowConfigId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'FunnelStage',
+      index: true,
+    },
+    currentStage: {
+      type: String,
+      trim: true,
+      default: 'new',
+      index: true,
+    },
     pipelineStage: {
       type: String,
       default: 'new',
@@ -338,11 +365,16 @@ const leadSchema = new mongoose.Schema(
 
     followUps: { type: [followUpSchema], default: [] },
     nextFollowUp: { type: Date, index: true },
+    nextFollowupAt: { type: Date, index: true },
+    followupCycleActive: { type: Boolean, default: true, index: true },
     lastContactedAt: { type: Date },
 
     notes: { type: [noteSchema], default: [] },
     activities: { type: [activitySchema], default: [] },
 
+    leadStatus: { type: String, trim: true, default: 'active', index: true },
+    isColdLead: { type: Boolean, default: false, index: true },
+    isConverted: { type: Boolean, default: false, index: true },
     convertedToStudent: { type: Boolean, default: false },
     studentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Student' },
     convertedAt: { type: Date },
@@ -515,7 +547,35 @@ leadSchema.pre('save', function syncLegacyFields(next) {
     .filter((item) => ['pending', 'overdue'].includes(item.status))
     .sort((left, right) => new Date(left.scheduledAt) - new Date(right.scheduledAt))[0];
 
+  for (const followUp of this.followUps || []) {
+    if (!followUp.dueAt && followUp.scheduledAt) {
+      followUp.dueAt = followUp.scheduledAt;
+    }
+    if (!followUp.branchId) {
+      followUp.branchId = this.activeBranchId || this.branchId || null;
+    }
+    if (!followUp.assignedTo) {
+      followUp.assignedTo =
+        this.primaryAssigneeId || this.assignedCounsellor || this.assignedTo || null;
+    }
+    if (!followUp.sourceStage) {
+      followUp.sourceStage = this.currentStage || this.pipelineStage || this.status || 'new';
+    }
+  }
+
   this.nextFollowUp = nextPendingFollowUp ? nextPendingFollowUp.scheduledAt : null;
+  this.nextFollowupAt = this.nextFollowUp;
+  this.followupCycleActive = Boolean(nextPendingFollowUp) && !this.isConverted && !this.isColdLead;
+  this.currentStage = this.currentFunnelStageId?.key || this.pipelineStage || this.status || 'new';
+  this.leadStatus =
+    this.isConverted || this.convertedToStudent
+      ? 'converted'
+      : this.isColdLead
+        ? 'cold'
+        : ['lost', 'rejected'].includes(String(this.status || '').toLowerCase())
+          ? 'closed'
+          : this.leadStatus || 'active';
+  this.isConverted = Boolean(this.isConverted || this.convertedToStudent || this.studentId);
 
   const firstScheduledFollowUp = (this.followUps || [])
     .slice()

@@ -1,21 +1,42 @@
+const mongoose = require('mongoose');
 const Applicant = require('../models/Applicant');
 const Student = require('../models/Student');
+const User = require('../models/User');
 const AuditLog = require('../models/AuditLog');
+const ApplicationLookupView = require('../models/ApplicationLookupView');
 const { sendSuccess, sendError } = require('../utils/responseHandler');
 const { isValidTransition } = require('../constants/workflow');
-const mongoose = require('mongoose');
 const { buildScopedClause, mergeFiltersWithAnd } = require('../services/accessControl.service');
 const {
   getCountryWorkflow,
   getTenantApplicationStages,
 } = require('../services/countryWorkflow.service');
 
+const LOOKUP_ALLOWED_SORT_FIELDS = new Set([
+  'updatedAt',
+  'createdAt',
+  'deadline',
+  'priority',
+  'status',
+  'country',
+  'universityName',
+]);
+
+const normalizeStringArray = (value = []) =>
+  Array.from(
+    new Set(
+      (Array.isArray(value) ? value : String(value || '').split(','))
+        .map((item) => String(item || '').trim())
+        .filter(Boolean)
+    )
+  );
+
 const getScopedApplicationFilter = async (req, extra = {}) =>
   mergeFiltersWithAnd(
     { companyId: new mongoose.Types.ObjectId(req.companyId) },
     await buildScopedClause(req.user, 'applications', {
       branchField: 'branchId',
-      assigneeFields: ['assignedOfficer'],
+      assigneeFields: ['assignedOfficer', 'assignedCounsellor'],
       creatorFields: ['createdByUser'],
       ownerFields: ['assignedOfficer'],
     }),
@@ -27,6 +48,357 @@ const getStageLabel = (stages = [], stageKey = '') =>
   String(stageKey || '')
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (char) => char.toUpperCase());
+
+const buildApplicationNumber = () => {
+  const now = new Date();
+  const y = String(now.getFullYear()).slice(-2);
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const suffix = String(Date.now()).slice(-6);
+  return `APP-${y}${m}-${suffix}`;
+};
+
+const normalizeLookupSort = (field = 'updatedAt', order = 'desc') => ({
+  field: LOOKUP_ALLOWED_SORT_FIELDS.has(String(field || '').trim()) ? String(field).trim() : 'updatedAt',
+  order: String(order || 'desc').toLowerCase() === 'asc' ? 'asc' : 'desc',
+});
+
+const buildLookupFilters = async (req, query = {}) => {
+  const now = new Date();
+  const scopedFilter = await getScopedApplicationFilter(req);
+  const filter = {
+    ...scopedFilter,
+  };
+
+  if (query.status) {
+    filter.status = String(query.status).trim();
+  }
+  if (query.country) {
+    filter.country = String(query.country).trim();
+  }
+  if (query.branchId && mongoose.Types.ObjectId.isValid(query.branchId)) {
+    filter.branchId = new mongoose.Types.ObjectId(query.branchId);
+  }
+  if (query.officerId && mongoose.Types.ObjectId.isValid(query.officerId)) {
+    filter.assignedOfficer = new mongoose.Types.ObjectId(query.officerId);
+  }
+  if (query.counsellorId && mongoose.Types.ObjectId.isValid(query.counsellorId)) {
+    filter.assignedCounsellor = new mongoose.Types.ObjectId(query.counsellorId);
+  }
+  if (query.paymentStatus) {
+    filter.paymentStatus = String(query.paymentStatus).trim();
+  }
+  if (query.visaStatus) {
+    filter.visaStatus = String(query.visaStatus).trim();
+  }
+  if (query.interviewStatus) {
+    filter.interviewStatus = String(query.interviewStatus).trim();
+  }
+  if (query.priority) {
+    filter.priority = String(query.priority).trim();
+  }
+  if (query.intakeMonth) {
+    filter['intake.month'] = String(query.intakeMonth).trim();
+  }
+  if (query.intakeYear) {
+    filter['intake.year'] = Number(query.intakeYear);
+  }
+  if (String(query.missingDocuments || '').toLowerCase() === 'true') {
+    filter.documents = {
+      $elemMatch: {
+        required: { $ne: false },
+        status: { $in: ['pending', 'rejected'] },
+      },
+    };
+  }
+  if (String(query.overdue || '').toLowerCase() === 'true') {
+    filter.deadline = { $lt: now };
+    filter.status = { $nin: ['completed', 'rejected', 'withdrawn'] };
+  }
+  if (String(query.urgent || '').toLowerCase() === 'true') {
+    const urgentCutoff = new Date(now.getTime() + 72 * 60 * 60 * 1000);
+    filter.$or = [
+      { priority: 'urgent' },
+      { deadline: { $lte: urgentCutoff } },
+    ];
+  }
+
+  return filter;
+};
+
+const serializeCurrency = (value = {}) => ({
+  amount: Number(value?.amount || 0) || 0,
+  currency: String(value?.currency || 'USD').trim() || 'USD',
+});
+
+const serializeLookupRow = (application = {}) => {
+  const documents = Array.isArray(application.documents) ? application.documents : [];
+  const missingDocuments = documents
+    .filter((item) => item.required !== false && ['pending', 'rejected'].includes(item.status))
+    .map((item) => item.name)
+    .filter(Boolean);
+  const notes = Array.isArray(application.notes) ? application.notes : [];
+  const latestRemark = application.remarks || notes[notes.length - 1]?.content || '';
+  const timeline = Array.isArray(application.timeline) ? application.timeline : [];
+  const latestTimeline = timeline[timeline.length - 1] || null;
+  const student = application.studentId || {};
+
+  return {
+    _id: String(application._id || ''),
+    applicantName: student.fullName || student.name || 'Unknown student',
+    counsellor: application.assignedCounsellor
+      ? {
+        _id: String(application.assignedCounsellor._id || ''),
+        name: application.assignedCounsellor.name || '',
+        role: application.assignedCounsellor.primaryRoleKey || application.assignedCounsellor.role || '',
+      }
+      : null,
+    mobileNumber: student.mobile || student.phone || '',
+    email: student.email || '',
+    applicationNumber: application.applicationNumber || '',
+    applicationFee: serializeCurrency(application.applicationFee),
+    previousDegree:
+      student.educationHistory?.[student.educationHistory.length - 1]?.degree ||
+      student.educationHistory?.[student.educationHistory.length - 1]?.level ||
+      '',
+    completionYear:
+      student.educationHistory?.[student.educationHistory.length - 1]?.passingYear || '',
+    gpa:
+      student.educationHistory?.[student.educationHistory.length - 1]?.percentage ||
+      student.educationHistory?.[student.educationHistory.length - 1]?.percentageValue ||
+      '',
+    intake: application.intake || {},
+    admissionStatus: application.status || 'draft',
+    studyProgram: application.courseName || '',
+    university: application.universityName || '',
+    tuitionFee: serializeCurrency(application.tuitionFee),
+    serviceCharge: serializeCurrency(application.serviceCharge),
+    visaFee: serializeCurrency(application.visaFee),
+    paymentStatus: application.paymentStatus || 'pending',
+    visaStatus: application.visaStatus || 'not_started',
+    interviewStatus: application.interviewStatus || 'pending',
+    remarks: latestRemark,
+    assignedOfficer: application.assignedOfficer
+      ? {
+        _id: String(application.assignedOfficer._id || ''),
+        name: application.assignedOfficer.name || '',
+        email: application.assignedOfficer.email || '',
+        role: application.assignedOfficer.primaryRoleKey || application.assignedOfficer.role || '',
+      }
+      : null,
+    branch: application.branchId
+      ? {
+        _id: String(application.branchId._id || application.branchId),
+        name: application.branchId.name || '',
+        code: application.branchId.code || '',
+      }
+      : null,
+    country: application.country || '',
+    missingDocuments,
+    missingDocumentsCount: missingDocuments.length,
+    priority: application.priority || 'medium',
+    deadline: application.deadline || null,
+    tags: Array.isArray(application.tags) ? application.tags : [],
+    status: application.status || 'draft',
+    stage: application.stage || application.status || 'draft',
+    latestTimeline,
+    createdAt: application.createdAt,
+    updatedAt: application.updatedAt,
+  };
+};
+
+const applySearchFilter = (rows = [], search = '') => {
+  const normalizedSearch = String(search || '').trim().toLowerCase();
+  if (!normalizedSearch) {
+    return rows;
+  }
+
+  return rows.filter((row) =>
+    [
+      row.applicantName,
+      row.mobileNumber,
+      row.email,
+      row.applicationNumber,
+      row.studyProgram,
+      row.university,
+      row.country,
+      row.remarks,
+      row.assignedOfficer?.name,
+      row.counsellor?.name,
+    ]
+      .filter(Boolean)
+      .some((value) => String(value).toLowerCase().includes(normalizedSearch))
+  );
+};
+
+const sortLookupRows = (rows = [], { field, order }) => {
+  const direction = order === 'asc' ? 1 : -1;
+  return rows.slice().sort((left, right) => {
+    const leftValue = left[field];
+    const rightValue = right[field];
+
+    if (leftValue === rightValue) {
+      return 0;
+    }
+
+    if (leftValue === null || typeof leftValue === 'undefined') {
+      return 1;
+    }
+    if (rightValue === null || typeof rightValue === 'undefined') {
+      return -1;
+    }
+
+    if (leftValue instanceof Date || rightValue instanceof Date) {
+      return (new Date(leftValue).getTime() - new Date(rightValue).getTime()) * direction;
+    }
+
+    return String(leftValue).localeCompare(String(rightValue)) * direction;
+  });
+};
+
+const fetchLookupRows = async (req, query = {}) => {
+  const sort = normalizeLookupSort(query.sortBy, query.sortOrder);
+  const filter = await buildLookupFilters(req, query);
+  const [applications, workflowStages] = await Promise.all([
+    Applicant.find(filter)
+      .populate('studentId')
+      .populate('branchId', 'name code isHeadOffice')
+      .populate('assignedOfficer', 'name email role primaryRoleKey branchId')
+      .populate('assignedCounsellor', 'name email role primaryRoleKey branchId')
+      .sort({ [sort.field]: sort.order === 'asc' ? 1 : -1, updatedAt: -1 })
+      .lean(),
+    getTenantApplicationStages(req.companyId),
+  ]);
+
+  const rows = sortLookupRows(
+    applySearchFilter(applications.map(serializeLookupRow), query.search),
+    sort
+  );
+
+  return {
+    rows,
+    applications,
+    workflowStages,
+    sort,
+  };
+};
+
+const appendApplicationNote = (application, content, createdBy) => {
+  const normalizedContent = String(content || '').trim();
+  if (!normalizedContent) {
+    return;
+  }
+
+  application.notes = Array.isArray(application.notes) ? application.notes : [];
+  application.notes.push({
+    content: normalizedContent,
+    createdBy: createdBy || null,
+    createdAt: new Date(),
+  });
+};
+
+const validateTenantUser = async (companyId, userId) => {
+  if (!userId) {
+    return null;
+  }
+
+  const user = await User.findOne({
+    _id: userId,
+    companyId,
+    isActive: true,
+  })
+    .select('name email role primaryRoleKey branchId')
+    .lean();
+
+  if (!user) {
+    throw new Error('Selected user does not belong to this tenant.');
+  }
+
+  return user;
+};
+
+const updateLookupApplicationDocument = async (req, application, payload = {}) => {
+  const updates = {};
+
+  if (payload.assignedOfficer) {
+    updates.assignedOfficer = (await validateTenantUser(req.companyId, payload.assignedOfficer))._id;
+  }
+  if (payload.assignedCounsellor) {
+    updates.assignedCounsellor = (await validateTenantUser(req.companyId, payload.assignedCounsellor))._id;
+  }
+  if (payload.paymentStatus) {
+    updates.paymentStatus = String(payload.paymentStatus).trim();
+  }
+  if (payload.visaStatus) {
+    updates.visaStatus = String(payload.visaStatus).trim();
+  }
+  if (payload.interviewStatus) {
+    updates.interviewStatus = String(payload.interviewStatus).trim();
+  }
+  if (payload.priority) {
+    updates.priority = String(payload.priority).trim();
+  }
+  if (typeof payload.deadline !== 'undefined') {
+    updates.deadline = payload.deadline ? new Date(payload.deadline) : null;
+  }
+  if (typeof payload.remarks !== 'undefined') {
+    updates.remarks = String(payload.remarks || '').trim();
+  }
+  if (payload.tags) {
+    updates.tags = normalizeStringArray(payload.tags);
+  }
+  if (payload.status) {
+    const workflow = application.countryWorkflowId
+      ? await getCountryWorkflow(req.companyId, application.country)
+      : null;
+    const workflowStages = workflow?.applicationStages?.length
+      ? workflow.applicationStages
+      : await getTenantApplicationStages(req.companyId);
+    const normalizedStatus = String(payload.status).trim();
+    const isWorkflowStage = workflowStages.some((stage) => stage.key === normalizedStatus);
+
+    if (!isWorkflowStage && !isValidTransition('APPLICANT', application.status, normalizedStatus)) {
+      throw new Error(`Invalid status transition from ${application.status} to ${normalizedStatus}`);
+    }
+
+    updates.status = normalizedStatus;
+    updates.stage = normalizedStatus;
+    application.timeline = Array.isArray(application.timeline) ? application.timeline : [];
+    application.timeline.push({
+      stage: normalizedStatus,
+      label: getStageLabel(workflowStages, normalizedStatus),
+      notes: String(payload.notes || payload.remarks || 'Lookup inline update').trim(),
+      changedBy: req.user?._id || null,
+      changedAt: new Date(),
+    });
+  }
+
+  Object.assign(application, updates);
+  appendApplicationNote(application, payload.notes || payload.remarks, req.user?._id);
+  await application.save();
+
+  await AuditLog.logAction({
+    companyId: req.companyId,
+    branchId: application.branchId || null,
+    userId: req.user._id,
+    userName: req.user.name,
+    userRole: req.user.role,
+    action: 'application_lookup_updated',
+    actionType: 'update',
+    module: 'applications',
+    resource: 'application_lookup',
+    resourceId: application._id,
+    targetId: application._id,
+    resourceName: application.applicationNumber || application.universityName,
+    changes: { after: payload },
+  });
+
+  return application.populate([
+    { path: 'studentId' },
+    { path: 'branchId', select: 'name code isHeadOffice' },
+    { path: 'assignedOfficer', select: 'name email role primaryRoleKey branchId' },
+    { path: 'assignedCounsellor', select: 'name email role primaryRoleKey branchId' },
+  ]);
+};
 
 exports.createApplication = async (req, res) => {
   try {
@@ -41,7 +413,9 @@ exports.createApplication = async (req, res) => {
     } = req.body;
 
     const student = await Student.findOne({ _id: studentId, companyId: req.companyId });
-    if (!student) return sendError(res, 404, 'Student not found');
+    if (!student) {
+      return sendError(res, 404, 'Student not found');
+    }
 
     const workflow = await getCountryWorkflow(req.companyId, country);
     const workflowStages = workflow?.applicationStages?.length
@@ -58,10 +432,22 @@ exports.createApplication = async (req, res) => {
       country,
       countryWorkflowId: workflow?._id || null,
       courseName,
+      applicationNumber: buildApplicationNumber(),
       intake: { month: intakeMonth, year: intakeYear },
       status: initialStage,
       stage: initialStage,
       assignedOfficer: assignedOfficer || req.user?._id,
+      assignedCounsellor: student.assignedCounselor || null,
+      paymentStatus: req.body.paymentStatus || 'pending',
+      visaStatus: req.body.visaStatus || 'not_started',
+      interviewStatus: req.body.interviewStatus || 'pending',
+      priority: req.body.priority || 'medium',
+      deadline: req.body.deadline ? new Date(req.body.deadline) : null,
+      serviceCharge: req.body.serviceCharge || {},
+      visaFee: req.body.visaFee || {},
+      tuitionFee: req.body.tuitionFee || {},
+      remarks: String(req.body.remarks || '').trim(),
+      tags: normalizeStringArray(req.body.tags),
       timeline: [
         {
           stage: initialStage,
@@ -78,6 +464,9 @@ exports.createApplication = async (req, res) => {
         notes: item.description || '',
       })),
     });
+
+    appendApplicationNote(application, req.body.notes || req.body.remarks, req.user?._id);
+    await application.save();
 
     await AuditLog.logAction({
       companyId: req.companyId,
@@ -98,54 +487,20 @@ exports.createApplication = async (req, res) => {
 
 exports.updateApplicationStatus = async (req, res) => {
   try {
-    const { id } = req.params;
-    const { status } = req.body;
-
-    const application = await Applicant.findOne(await getScopedApplicationFilter(req, { _id: id }));
-    if (!application) return sendError(res, 404, 'Application not found');
-
-    const workflow = application.countryWorkflowId
-      ? await getCountryWorkflow(req.companyId, application.country)
-      : null;
-    const workflowStages = workflow?.applicationStages?.length
-      ? workflow.applicationStages
-      : await getTenantApplicationStages(req.companyId);
-    const isWorkflowStage = workflowStages.some((stage) => stage.key === status);
-
-    if (!isWorkflowStage && !isValidTransition('APPLICANT', application.status, status)) {
-      return sendError(
-        res,
-        400,
-        `Invalid status transition from ${application.status} to ${status}`
-      );
+    const application = await Applicant.findOne(
+      await getScopedApplicationFilter(req, { _id: req.params.id })
+    );
+    if (!application) {
+      return sendError(res, 404, 'Application not found');
     }
 
-    const oldStatus = application.status;
-    application.status = status;
-    application.stage = status;
-    application.timeline = application.timeline || [];
-    application.timeline.push({
-      stage: status,
-      label: getStageLabel(workflowStages, status),
-      notes: req.body.notes || '',
-      changedBy: req.user?._id,
-      changedAt: new Date(),
-    });
-    await application.save();
-
-    await AuditLog.logAction({
-      companyId: req.companyId,
-      userId: req.user._id,
-      userName: req.user.name,
-      userRole: req.user.role,
-      action: 'update',
-      resource: 'application',
-      resourceId: application._id,
-      resourceName: application.universityName,
-      changes: { before: { status: oldStatus }, after: { status } },
+    const updatedApplication = await updateLookupApplicationDocument(req, application, {
+      status: req.body.status,
+      notes: req.body.notes,
+      remarks: req.body.notes,
     });
 
-    return sendSuccess(res, 200, 'Application status updated', application);
+    return sendSuccess(res, 200, 'Application status updated', updatedApplication);
   } catch (error) {
     return sendError(res, 400, 'Failed to update application status', error.message);
   }
@@ -155,9 +510,13 @@ exports.getApplications = async (req, res) => {
   try {
     const applications = await Applicant.find(await getScopedApplicationFilter(req))
       .populate('studentId')
+      .populate('branchId', 'name code isHeadOffice')
       .populate('countryWorkflowId')
-      .populate('assignedOfficer', 'name email role')
-      .sort({ createdAt: -1 });
+      .populate('assignedOfficer', 'name email role primaryRoleKey')
+      .populate('assignedCounsellor', 'name email role primaryRoleKey')
+      .sort({ createdAt: -1 })
+      .lean();
+
     return sendSuccess(res, 200, 'Applications retrieved successfully', applications);
   } catch (error) {
     return sendError(res, 500, 'Failed to fetch applications', error.message);
@@ -166,96 +525,18 @@ exports.getApplications = async (req, res) => {
 
 exports.getApplicationsLookup = async (req, res) => {
   try {
-    const {
-      page = 1,
-      limit = 50,
-      search = '',
-      status = '',
-      country = '',
-      branchId = '',
-    } = req.query;
-
-    const pageValue = Math.max(parseInt(page, 10) || 1, 1);
-    const limitValue = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 200);
-
-    const [applications, workflowStages] = await Promise.all([
-      Applicant.find(
-      await getScopedApplicationFilter(req, {
-        ...(status ? { status } : {}),
-        ...(country ? { country } : {}),
-        ...(branchId ? { branchId } : {}),
-      })
-    )
-      .populate('studentId')
-      .populate('countryWorkflowId')
-      .populate('assignedOfficer', 'name email role')
-      .sort({ updatedAt: -1, createdAt: -1 }),
-      getTenantApplicationStages(req.companyId),
-    ]);
-
-    const normalizedSearch = String(search || '').trim().toLowerCase();
-    const filteredApplications = normalizedSearch
-      ? applications.filter((application) =>
-        [
-          application.studentId?.fullName,
-          application.studentId?.name,
-          application.studentId?.email,
-          application.universityName,
-          application.courseName,
-          application.country,
-          application.status,
-          application.assignedOfficer?.name,
-        ]
-          .filter(Boolean)
-          .some((value) => String(value).toLowerCase().includes(normalizedSearch))
-      )
-      : applications;
-
-    const total = filteredApplications.length;
+    const pageValue = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const limitValue = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
+    const { rows, applications, workflowStages, sort } = await fetchLookupRows(req, req.query);
     const start = (pageValue - 1) * limitValue;
-    const rows = filteredApplications.slice(start, start + limitValue).map((application) => {
-      const documents = Array.isArray(application.documents) ? application.documents : [];
-      const pendingDocuments = documents.filter((item) => item.status === 'pending').length;
-      const verifiedDocuments = documents.filter((item) => item.status === 'verified').length;
-      const timeline = Array.isArray(application.timeline) ? application.timeline : [];
-      const latestTimeline = timeline[timeline.length - 1] || null;
-
-      return {
-        _id: application._id,
-        studentName:
-          application.studentId?.fullName || application.studentId?.name || 'Unknown student',
-        studentEmail: application.studentId?.email || '',
-        universityName: application.universityName || '',
-        country: application.country || '',
-        courseName: application.courseName || '',
-        status: application.status || 'draft',
-        stage: application.stage || application.status || 'draft',
-        timelineCount: timeline.length,
-        latestTimeline,
-        branchId: application.branchId || null,
-        assignedOfficer: application.assignedOfficer
-          ? {
-            _id: application.assignedOfficer._id,
-            name: application.assignedOfficer.name,
-            email: application.assignedOfficer.email,
-            role: application.assignedOfficer.role,
-          }
-          : null,
-        documentSummary: {
-          total: documents.length,
-          pending: pendingDocuments,
-          verified: verifiedDocuments,
-        },
-        createdAt: application.createdAt,
-        updatedAt: application.updatedAt,
-      };
-    });
+    const pagedRows = rows.slice(start, start + limitValue);
 
     return sendSuccess(res, 200, 'Applications lookup retrieved successfully', {
-      rows,
-      total,
+      rows: pagedRows,
+      total: rows.length,
       currentPage: pageValue,
-      totalPages: Math.ceil(total / limitValue) || 1,
+      totalPages: Math.ceil(rows.length / limitValue) || 1,
+      sort,
       availableStatuses: Array.from(
         new Set([
           ...workflowStages.map((stage) => stage.key).filter(Boolean),
@@ -265,8 +546,168 @@ exports.getApplicationsLookup = async (req, res) => {
       availableCountries: Array.from(
         new Set(applications.map((application) => application.country).filter(Boolean))
       ).sort(),
+      availablePriorities: ['low', 'medium', 'high', 'urgent'],
     });
   } catch (error) {
     return sendError(res, 500, 'Failed to fetch applications lookup', error.message);
+  }
+};
+
+exports.patchLookupRow = async (req, res) => {
+  try {
+    const application = await Applicant.findOne(
+      await getScopedApplicationFilter(req, { _id: req.params.id })
+    );
+    if (!application) {
+      return sendError(res, 404, 'Application not found');
+    }
+
+    const updatedApplication = await updateLookupApplicationDocument(req, application, req.body);
+    return sendSuccess(res, 200, 'Lookup row updated successfully', {
+      row: serializeLookupRow(updatedApplication.toObject ? updatedApplication.toObject() : updatedApplication),
+    });
+  } catch (error) {
+    return sendError(res, 400, 'Failed to update application lookup row', error.message);
+  }
+};
+
+exports.bulkUpdateLookup = async (req, res) => {
+  try {
+    const applicationIds = normalizeStringArray(req.body.applicationIds);
+    if (!applicationIds.length) {
+      return sendError(res, 400, 'At least one application is required.');
+    }
+
+    const applications = await Applicant.find(
+      await getScopedApplicationFilter(req, {
+        _id: { $in: applicationIds.map((value) => new mongoose.Types.ObjectId(value)) },
+      })
+    );
+
+    const updated = [];
+    for (const application of applications) {
+      const updatedApplication = await updateLookupApplicationDocument(req, application, req.body);
+      updated.push(serializeLookupRow(updatedApplication.toObject ? updatedApplication.toObject() : updatedApplication));
+    }
+
+    return sendSuccess(res, 200, 'Application lookup bulk update completed', {
+      updatedCount: updated.length,
+      rows: updated,
+    });
+  } catch (error) {
+    return sendError(res, 400, 'Failed to perform bulk update', error.message);
+  }
+};
+
+exports.getLookupViews = async (req, res) => {
+  try {
+    const views = await ApplicationLookupView.find({
+      companyId: req.companyId,
+      $or: [{ ownerUserId: req.user._id }, { isShared: true }],
+    })
+      .sort({ updatedAt: -1, name: 1 })
+      .lean();
+
+    return sendSuccess(res, 200, 'Application lookup views retrieved successfully', {
+      views,
+    });
+  } catch (error) {
+    return sendError(res, 500, 'Failed to fetch application lookup views', error.message);
+  }
+};
+
+exports.saveLookupView = async (req, res) => {
+  try {
+    const name = String(req.body.name || '').trim();
+    if (!name) {
+      return sendError(res, 400, 'View name is required.');
+    }
+
+    const view = await ApplicationLookupView.findOneAndUpdate(
+      {
+        companyId: req.companyId,
+        ownerUserId: req.user._id,
+        name,
+      },
+      {
+        $set: {
+          branchId: req.body.branchId || null,
+          filters: req.body.filters || {},
+          sort: normalizeLookupSort(req.body.sort?.field, req.body.sort?.order),
+          columns: Array.isArray(req.body.columns) ? req.body.columns : [],
+          isShared: req.body.isShared === true,
+          metadata: req.body.metadata || {},
+        },
+        $setOnInsert: {
+          companyId: req.companyId,
+          ownerUserId: req.user._id,
+          name,
+        },
+      },
+      {
+        upsert: true,
+        new: true,
+        runValidators: true,
+      }
+    );
+
+    return sendSuccess(res, 200, 'Application lookup view saved successfully', { view });
+  } catch (error) {
+    return sendError(res, 400, 'Failed to save application lookup view', error.message);
+  }
+};
+
+exports.exportLookup = async (req, res) => {
+  try {
+    const { rows } = await fetchLookupRows(req, req.query);
+    const header = [
+      'Applicant Name',
+      'Application Number',
+      'Country',
+      'University',
+      'Study Program',
+      'Status',
+      'Assigned Officer',
+      'Counsellor',
+      'Payment Status',
+      'Visa Status',
+      'Interview Status',
+      'Priority',
+      'Deadline',
+      'Missing Documents',
+      'Updated At',
+    ];
+
+    const csvRows = rows.map((row) => [
+      row.applicantName,
+      row.applicationNumber,
+      row.country,
+      row.university,
+      row.studyProgram,
+      row.status,
+      row.assignedOfficer?.name || '',
+      row.counsellor?.name || '',
+      row.paymentStatus,
+      row.visaStatus,
+      row.interviewStatus,
+      row.priority,
+      row.deadline ? new Date(row.deadline).toISOString() : '',
+      row.missingDocuments.join('; '),
+      row.updatedAt ? new Date(row.updatedAt).toISOString() : '',
+    ]);
+
+    const csv = [header, ...csvRows]
+      .map((record) =>
+        record
+          .map((value) => `"${String(value ?? '').replace(/"/g, '""')}"`)
+          .join(',')
+      )
+      .join('\n');
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="application-lookup.csv"');
+    return res.status(200).send(csv);
+  } catch (error) {
+    return sendError(res, 500, 'Failed to export application lookup', error.message);
   }
 };

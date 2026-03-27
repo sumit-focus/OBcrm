@@ -163,6 +163,12 @@ export default function FollowUpsPage() {
       description="Monitor upcoming, due-today, overdue, and completed counselling tasks, then complete them with the mandatory outcome workflow."
       actions={
         <>
+          <Link href="/tenant/settings/followup-rules" className="ds-button-secondary">
+            Follow-up rules
+          </Link>
+          <Link href="/tenant/workflow-engine" className="ds-button-secondary">
+            Workflow engine
+          </Link>
           {canTriggerReminderSweep ? (
             <button
               type="button"

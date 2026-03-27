@@ -7,6 +7,7 @@ const AuditLog = require('../models/AuditLog');
 const BillingProfile = require('../models/BillingProfile');
 const SLAConfig = require('../models/SLAConfig');
 const CountryWorkflow = require('../models/CountryWorkflow');
+const WorkingScheduleConfig = require('../models/WorkingScheduleConfig');
 const { sendSuccess, sendError } = require('../utils/responseHandler');
 const { ensureCompanySaaSSetup } = require('../services/tenantProvisioning.service');
 const { getUserBranchIds } = require('../services/accessControl.service');
@@ -33,6 +34,15 @@ const normalizeNumber = (value, fallback = 0) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
 };
+
+const normalizeStringArray = (value = []) =>
+  Array.from(
+    new Set(
+      (Array.isArray(value) ? value : String(value || '').split(','))
+        .map((item) => String(item || '').trim())
+        .filter(Boolean)
+    )
+  );
 
 const parseStageInput = (value = []) => {
   const items = Array.isArray(value)
@@ -97,6 +107,7 @@ exports.getOrganizationSummary = async (req, res) => {
       bundles,
       users,
       slaConfig,
+      workingScheduleConfigs,
       workflows,
       recentAuditLogs,
       subscription,
@@ -115,6 +126,7 @@ exports.getOrganizationSummary = async (req, res) => {
         .sort({ name: 1 })
         .lean(),
       SLAConfig.findOne({ companyId: req.companyId }).lean(),
+      WorkingScheduleConfig.find({ companyId: req.companyId, isActive: true }).lean(),
       CountryWorkflow.find({ companyId: req.companyId, isActive: true })
         .sort({ country: 1 })
         .lean(),
@@ -134,6 +146,7 @@ exports.getOrganizationSummary = async (req, res) => {
       permissionBundles: bundles,
       users,
       slaConfig,
+      workingScheduleConfigs,
       countryWorkflows: workflows,
       subscription,
       planConfig: subscription?.planConfig || getPlanConfig(subscription?.plan),
@@ -147,6 +160,7 @@ exports.getOrganizationSummary = async (req, res) => {
         permissionBundles: bundles.length,
         users: users.length,
         activeUsers: users.filter((user) => user.isActive).length,
+        workingScheduleConfigs: workingScheduleConfigs.length,
         countryWorkflows: workflows.length,
       },
     });
@@ -371,6 +385,103 @@ exports.getSlaConfig = async (req, res) => {
     return sendSuccess(res, 200, 'SLA configuration fetched successfully', { slaConfig });
   } catch (error) {
     return sendError(res, 500, 'Failed to fetch SLA configuration', error.message);
+  }
+};
+
+exports.getFollowUpRules = async (req, res) => {
+  try {
+    await ensureCompanySaaSSetup(req.companyId);
+    const branchId = req.query.branchId || null;
+    const [tenantRules, branchRules, branches] = await Promise.all([
+      WorkingScheduleConfig.findOne({
+        companyId: req.companyId,
+        branchId: null,
+        isActive: true,
+      }).lean(),
+      branchId
+        ? WorkingScheduleConfig.findOne({
+          companyId: req.companyId,
+          branchId,
+          isActive: true,
+        }).lean()
+        : null,
+      Branch.find({ companyId: req.companyId, deletedAt: null })
+        .select('name code isHeadOffice')
+        .sort({ isHeadOffice: -1, name: 1 })
+        .lean(),
+    ]);
+
+    return sendSuccess(res, 200, 'Follow-up rules fetched successfully', {
+      tenantRules,
+      branchRules,
+      branches,
+    });
+  } catch (error) {
+    return sendError(res, 500, 'Failed to fetch follow-up rules', error.message);
+  }
+};
+
+exports.saveFollowUpRules = async (req, res) => {
+  try {
+    const branchId = req.body.branchId || null;
+    const scopeFilter = {
+      companyId: req.companyId,
+      branchId: branchId || null,
+    };
+
+    const rules = await WorkingScheduleConfig.findOneAndUpdate(
+      scopeFilter,
+      {
+        $set: {
+          workingDays: Array.isArray(req.body.workingDays) ? req.body.workingDays : [1, 2, 3, 4, 5],
+          startHour: String(req.body.startHour || req.body.workingHoursStart || '10:00').trim(),
+          endHour: String(req.body.endHour || req.body.workingHoursEnd || '18:00').trim(),
+          slotInterval: normalizeNumber(req.body.slotInterval, 30),
+          timezone: String(req.body.timezone || 'UTC').trim(),
+          reminderLeadMinutes: normalizeNumber(req.body.reminderLeadMinutes, 60),
+          reminderFrequencyMinutes: normalizeNumber(req.body.reminderFrequencyMinutes, 180),
+          escalationAfterMinutes: normalizeNumber(req.body.escalationAfterMinutes, 1440),
+          escalationRoleKeys: normalizeStringArray(req.body.escalationRoleKeys),
+          escalationUserIds: Array.isArray(req.body.escalationUserIds)
+            ? req.body.escalationUserIds
+            : [],
+          mandatoryNextFollowUp: req.body.mandatoryNextFollowUp !== false,
+          allowBranchOverrides: req.body.allowBranchOverrides === true,
+          isActive: req.body.isActive !== false,
+          metadata: req.body.metadata || {},
+        },
+        $setOnInsert: {
+          companyId: req.companyId,
+          branchId: branchId || null,
+        },
+      },
+      {
+        upsert: true,
+        new: true,
+        runValidators: true,
+      }
+    );
+
+    await AuditLog.logAction({
+      companyId: req.companyId,
+      branchId: req.user?.branchId?._id || req.user?.branchId || branchId || null,
+      userId: req.user._id,
+      userName: req.user.name,
+      userEmail: req.user.email,
+      userRole: req.user.role,
+      action: 'follow_up_rules_saved',
+      actionType: 'settings',
+      module: 'followups',
+      resource: 'working_schedule_config',
+      resourceId: rules._id,
+      targetId: rules._id,
+      resourceName: branchId ? 'Branch follow-up rules' : 'Tenant follow-up rules',
+      changes: { after: req.body },
+    });
+
+    return sendSuccess(res, 200, 'Follow-up rules saved successfully', { rules });
+  } catch (error) {
+    return sendError(res, 400, 'Failed to save follow-up rules', error.message);
   }
 };
 

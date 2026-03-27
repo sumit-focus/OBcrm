@@ -75,6 +75,47 @@ const funnelStageSchema = new mongoose.Schema(
       type: requiredActionsSchema,
       default: () => ({}),
     },
+    completionRequirements: {
+      type: [String],
+      default: [],
+    },
+    responsibleRole: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      default: '',
+    },
+    responsibleUserId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    nextStageKey: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      default: '',
+    },
+    autoCreateFollowup: {
+      type: Boolean,
+      default: false,
+    },
+    autoCreateTask: {
+      type: Boolean,
+      default: false,
+    },
+    notifyOnEntry: {
+      type: Boolean,
+      default: true,
+    },
+    notifyOnCompletion: {
+      type: Boolean,
+      default: false,
+    },
+    terminalStage: {
+      type: Boolean,
+      default: false,
+    },
     visibleBranchIds: {
       type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Branch' }],
       default: [],

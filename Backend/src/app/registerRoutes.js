@@ -7,6 +7,7 @@ const registerRoutes = (app) => {
 
   const studentRoutes = require('../../routes/student.routes');
   const applicantRoutes = require('../../routes/applicant.routes');
+  const applicationLookupRoutes = require('../../routes/applicationLookup.routes');
   const invoiceRoutes = require('../../routes/invoice.routes');
   const companyRoutes = require('../../routes/company.routes');
   const agentRoutes = require('../../routes/agent.routes');
@@ -36,6 +37,7 @@ const registerRoutes = (app) => {
   app.use('/api/auth', authRoutes);
   app.use('/api/students', studentRoutes);
   app.use('/api/applicants', applicantRoutes);
+  app.use('/api/applications/lookup', applicationLookupRoutes);
   app.use('/api/leads', leadRoutes);
   app.use('/api/invoices', invoiceRoutes);
   app.use('/api/company', companyRoutes);

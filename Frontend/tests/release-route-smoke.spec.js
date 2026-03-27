@@ -134,6 +134,12 @@ test.describe('release route smoke', () => {
     await page.waitForURL(/\/tenant\/applications\/lookup/, { timeout: 30000 });
     await expect(page.getByRole('heading', { name: /application lookup/i })).toBeVisible();
 
+    await page.goto(`${baseURL}/tenant/settings/followup-rules`, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { name: /follow-up rules/i })).toBeVisible();
+
+    await page.goto(`${baseURL}/tenant/workflow-engine`, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { name: /workflow engine/i })).toBeVisible();
+
     expect(runtime.pageErrors, `Page errors: ${runtime.pageErrors.join('\n')}`).toEqual([]);
     expect(runtime.consoleErrors, `Console errors: ${runtime.consoleErrors.join('\n')}`).toEqual([]);
     expect(

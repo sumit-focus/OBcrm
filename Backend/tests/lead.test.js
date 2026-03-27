@@ -425,6 +425,68 @@ describe('Workflow And Follow-up Flow', () => {
       });
     expect(terminalCompletion.statusCode).toBe(200);
   });
+
+  it('stores follow-up rules and exposes tenant workflow configuration in the lead profile', async () => {
+    const rulesResponse = await request(app)
+      .put('/api/organization/followup-rules')
+      .set(auth(adminToken))
+      .send({
+        workingDays: [1, 2, 3, 4, 5],
+        startHour: '10:00',
+        endHour: '18:00',
+        slotInterval: 30,
+        reminderLeadMinutes: 45,
+        reminderFrequencyMinutes: 120,
+        escalationAfterMinutes: 240,
+        escalationRoleKeys: ['manager', 'application_officer'],
+        mandatoryNextFollowUp: true,
+        allowBranchOverrides: true,
+      });
+
+    expect(rulesResponse.statusCode).toBe(200);
+
+    const rulesFetch = await request(app)
+      .get('/api/organization/followup-rules')
+      .set(auth(adminToken));
+
+    expect(rulesFetch.statusCode).toBe(200);
+    expect(rulesFetch.body.data.tenantRules.mandatoryNextFollowUp).toBe(true);
+    expect(rulesFetch.body.data.tenantRules.allowBranchOverrides).toBe(true);
+
+    const stageResponse = await request(app)
+      .post('/api/funnel/settings/stages')
+      .set(auth(adminToken))
+      .send({
+        key: 'documents_review',
+        name: 'Documents Review',
+        order: 20,
+        responsibleRole: 'application_officer',
+        notifyOnEntry: true,
+        autoCreateFollowup: true,
+        slaHours: 6,
+      });
+
+    expect(stageResponse.statusCode).toBe(200);
+    expect(stageResponse.body.data.stage.responsibleRole).toBe('application_officer');
+    expect(stageResponse.body.data.stage.autoCreateFollowup).toBe(true);
+
+    const settingsResponse = await request(app)
+      .get('/api/funnel/settings')
+      .set(auth(adminToken));
+
+    expect(settingsResponse.statusCode).toBe(200);
+    expect(
+      settingsResponse.body.data.stages.some((stage) => stage.key === 'documents_review')
+    ).toBe(true);
+
+    const detailResponse = await request(app)
+      .get(`/api/leads/${leadBranchOneId}`)
+      .set(auth(adminToken));
+
+    expect(detailResponse.statusCode).toBe(200);
+    expect(detailResponse.body.data.followUpPolicy.mandatoryNextFollowUp).toBe(true);
+    expect(detailResponse.body.data.stageJourney.availableStages.length).toBeGreaterThan(0);
+  });
 });
 
 describe('Student, Applicant, Dashboard, And Role Flow', () => {
@@ -532,6 +594,76 @@ describe('Student, Applicant, Dashboard, And Role Flow', () => {
     expect(managerDashboard.body.data.totalLeads).toBeLessThanOrEqual(dashboardAdmin.body.data.totalLeads);
 
     expect(companyId).not.toBe(otherCompanyId);
+  });
+});
+
+describe('Application Lookup Console', () => {
+  it('lists, updates, bulk-updates, saves views, exports, and enforces tenant isolation', async () => {
+    const lookupResponse = await request(app)
+      .get('/api/applications/lookup')
+      .set(auth(applicationOfficerToken));
+
+    expect(lookupResponse.statusCode).toBe(200);
+    expect(lookupResponse.body.data.rows.some((row) => row._id === applicantId)).toBe(true);
+
+    const patchResponse = await request(app)
+      .patch(`/api/applications/lookup/${applicantId}`)
+      .set(auth(applicationOfficerToken))
+      .send({
+        priority: 'urgent',
+        visaStatus: 'filed',
+        remarks: 'Lookup inline update',
+      });
+
+    expect(patchResponse.statusCode).toBe(200);
+    expect(patchResponse.body.data.row.priority).toBe('urgent');
+    expect(patchResponse.body.data.row.visaStatus).toBe('filed');
+
+    const bulkResponse = await request(app)
+      .post('/api/applications/lookup/bulk-update')
+      .set(auth(adminToken))
+      .send({
+        applicationIds: [applicantId],
+        paymentStatus: 'paid',
+        priority: 'high',
+      });
+
+    expect(bulkResponse.statusCode).toBe(200);
+    expect(bulkResponse.body.data.updatedCount).toBe(1);
+
+    const viewResponse = await request(app)
+      .post('/api/applications/lookup/views')
+      .set(auth(adminToken))
+      .send({
+        name: 'Urgent Cases',
+        filters: {
+          priority: 'high',
+        },
+      });
+
+    expect(viewResponse.statusCode).toBe(200);
+    expect(viewResponse.body.data.view.name).toBe('Urgent Cases');
+
+    const savedViews = await request(app)
+      .get('/api/applications/lookup/views')
+      .set(auth(adminToken));
+
+    expect(savedViews.statusCode).toBe(200);
+    expect(savedViews.body.data.views.some((view) => view.name === 'Urgent Cases')).toBe(true);
+
+    const exportResponse = await request(app)
+      .get('/api/applications/lookup/export')
+      .set(auth(adminToken));
+
+    expect(exportResponse.statusCode).toBe(200);
+    expect(exportResponse.text).toMatch(/Applicant Name/);
+
+    const otherTenantLookup = await request(app)
+      .get('/api/applications/lookup')
+      .set(auth(adminTwoToken));
+
+    expect(otherTenantLookup.statusCode).toBe(200);
+    expect(otherTenantLookup.body.data.rows.some((row) => row._id === applicantId)).toBe(false);
   });
 });
 

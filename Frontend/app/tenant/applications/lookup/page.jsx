@@ -17,90 +17,46 @@ import {
   StatusPill,
   formatDateTime,
 } from '@/components/app/shared';
-import { applicationAPI } from '@/services/api';
+import { applicationLookupAPI, authAPI } from '@/services/api';
 
-const SAVED_VIEWS_STORAGE_KEY = 'trust-education:application-lookup-views';
 const DEFAULT_FILTERS = {
   search: '',
   status: '',
   country: '',
+  paymentStatus: '',
+  visaStatus: '',
+  priority: '',
+  officerId: '',
 };
 
-const mapApplicationRow = (application) => {
-  const documents = Array.isArray(application.documents) ? application.documents : [];
-  const pendingDocuments = documents.filter((item) => item.status === 'pending').length;
-  const verifiedDocuments = documents.filter((item) => item.status === 'verified').length;
-  const timeline = Array.isArray(application.timeline) ? application.timeline : [];
-  const latestTimeline = timeline[timeline.length - 1] || null;
-
-  return {
-    _id: String(application._id || application.id || ''),
-    studentName:
-      application.studentId?.fullName || application.studentId?.name || 'Unknown student',
-    studentEmail: application.studentId?.email || '',
-    universityName: application.universityName || '',
-    country: application.country || '',
-    courseName: application.courseName || '',
-    status: application.status || 'draft',
-    stage: application.stage || application.status || 'draft',
-    timelineCount: timeline.length,
-    latestTimeline,
-    branchId: application.branchId || null,
-    assignedOfficer: application.assignedOfficer
-      ? {
-        _id: application.assignedOfficer._id,
-        name: application.assignedOfficer.name,
-        email: application.assignedOfficer.email,
-        role: application.assignedOfficer.role,
-      }
-      : null,
-    documentSummary: {
-      total: documents.length,
-      pending: pendingDocuments,
-      verified: verifiedDocuments,
-    },
-    createdAt: application.createdAt,
-    updatedAt: application.updatedAt,
-  };
+const emptyBulkAction = {
+  status: '',
+  priority: '',
+  assignedOfficer: '',
 };
 
-const toCsv = (rows = []) => {
-  const header = [
-    'Student',
-    'Email',
-    'University',
-    'Country',
-    'Course',
-    'Status',
-    'Assigned Officer',
-    'Updated At',
-  ];
-
-  const records = rows.map((row) => [
-    row.studentName,
-    row.studentEmail,
-    row.universityName,
-    row.country,
-    row.courseName,
-    row.status,
-    row.assignedOfficer?.name || '',
-    row.updatedAt ? new Date(row.updatedAt).toISOString() : '',
-  ]);
-
-  return [header, ...records]
-    .map((record) =>
-      record
-        .map((value) => `"${String(value ?? '').replace(/"/g, '""')}"`)
-        .join(',')
-    )
-    .join('\n');
+const toneFromPriority = (priority = '') => {
+  if (priority === 'urgent') {
+    return 'overdue';
+  }
+  if (priority === 'high') {
+    return 'due_today';
+  }
+  if (priority === 'medium') {
+    return 'pending';
+  }
+  return 'draft';
 };
 
 export default function TenantApplicationsLookupPage() {
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
-  const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(50);
   const [rows, setRows] = useState([]);
+  const [drafts, setDrafts] = useState({});
+  const [views, setViews] = useState([]);
+  const [viewName, setViewName] = useState('');
+  const [officers, setOfficers] = useState([]);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [bulkAction, setBulkAction] = useState(emptyBulkAction);
   const [meta, setMeta] = useState({
     total: 0,
     currentPage: 1,
@@ -108,86 +64,55 @@ export default function TenantApplicationsLookupPage() {
     availableStatuses: [],
     availableCountries: [],
   });
-  const [savedViews, setSavedViews] = useState([]);
-  const [viewName, setViewName] = useState('');
-  const [selectedIds, setSelectedIds] = useState([]);
-  const [bulkStatus, setBulkStatus] = useState('');
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(50);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [submittingId, setSubmittingId] = useState('');
-  const [bulkUpdating, setBulkUpdating] = useState(false);
+  const [savingRowId, setSavingRowId] = useState('');
+  const [bulkSaving, setBulkSaving] = useState(false);
 
-  useEffect(() => {
-    if (typeof window === 'undefined') {
-      return;
-    }
-
-    try {
-      const raw = window.localStorage.getItem(SAVED_VIEWS_STORAGE_KEY);
-      setSavedViews(raw ? JSON.parse(raw) : []);
-    } catch {
-      setSavedViews([]);
-    }
+  const loadViews = useCallback(async () => {
+    const response = await applicationLookupAPI.getViews();
+    setViews(Array.isArray(response.data?.data?.views) ? response.data.data.views : []);
   }, []);
-
-  const persistSavedViews = (nextViews) => {
-    setSavedViews(nextViews);
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem(SAVED_VIEWS_STORAGE_KEY, JSON.stringify(nextViews));
-    }
-  };
 
   const loadLookup = useCallback(async () => {
     setLoading(true);
     setError('');
-
     try {
-      const response = await applicationAPI.list();
-      const applications = Array.isArray(response.data?.data) ? response.data.data : [];
-      const normalizedSearch = filters.search.trim().toLowerCase();
-      const filteredRows = applications
-        .map(mapApplicationRow)
-        .filter((row) => {
-          const matchesSearch =
-            !normalizedSearch ||
-            [
-              row.studentName,
-              row.studentEmail,
-              row.universityName,
-              row.country,
-              row.courseName,
-              row.assignedOfficer?.name,
-              row.status,
-            ]
-              .filter(Boolean)
-              .some((value) => String(value).toLowerCase().includes(normalizedSearch));
-          const matchesStatus = !filters.status || row.status === filters.status;
-          const matchesCountry = !filters.country || row.country === filters.country;
-          return matchesSearch && matchesStatus && matchesCountry;
-        });
-      const start = (page - 1) * limit;
-      const pagedRows = filteredRows.slice(start, start + limit);
+      const [lookupResponse, officerResponse] = await Promise.all([
+        applicationLookupAPI.list({
+          ...filters,
+          page,
+          limit,
+        }),
+        authAPI.getUsers({ compact: 'dashboard' }),
+      ]);
 
-      setRows(pagedRows);
+      const data = lookupResponse.data?.data || {};
+      const nextRows = Array.isArray(data.rows) ? data.rows : [];
+      setRows(nextRows);
+      setDrafts(
+        nextRows.reduce((accumulator, row) => {
+          accumulator[row._id] = {
+            status: row.status || '',
+            paymentStatus: row.paymentStatus || '',
+            visaStatus: row.visaStatus || '',
+            priority: row.priority || '',
+            assignedOfficer: row.assignedOfficer?._id || '',
+            remarks: row.remarks || '',
+          };
+          return accumulator;
+        }, {})
+      );
       setMeta({
-        total: filteredRows.length,
-        currentPage: page,
-        totalPages: Math.ceil(filteredRows.length / limit) || 1,
-        availableStatuses: Array.from(
-          new Set(
-            applications
-              .map((application) => application.status)
-              .filter(Boolean)
-          )
-        ).sort(),
-        availableCountries: Array.from(
-          new Set(
-            applications
-              .map((application) => application.country)
-              .filter(Boolean)
-          )
-        ).sort(),
+        total: data.total || 0,
+        currentPage: data.currentPage || 1,
+        totalPages: data.totalPages || 1,
+        availableStatuses: Array.isArray(data.availableStatuses) ? data.availableStatuses : [],
+        availableCountries: Array.isArray(data.availableCountries) ? data.availableCountries : [],
       });
+      setOfficers(Array.isArray(officerResponse.data?.data?.users) ? officerResponse.data.data.users : []);
       setSelectedIds([]);
     } catch (requestError) {
       setError(
@@ -204,111 +129,88 @@ export default function TenantApplicationsLookupPage() {
     loadLookup();
   }, [loadLookup]);
 
+  useEffect(() => {
+    loadViews().catch((requestError) => {
+      setError(
+        requestError?.response?.data?.message ||
+          requestError?.message ||
+          'Failed to load saved lookup views.'
+      );
+    });
+  }, [loadViews]);
+
   const stats = useMemo(() => {
-    const grouped = rows.reduce(
-      (accumulator, row) => {
-        accumulator.total += 1;
-        accumulator.offerAndVisa += ['offer', 'offer_received', 'visa', 'visa_applied'].includes(
-          row.status
-        )
-          ? 1
-          : 0;
-        accumulator.completed += ['completed', 'enrolled'].includes(row.status) ? 1 : 0;
-        accumulator.pendingReview += ['draft', 'review', 'submitted', 'assessment'].includes(
-          row.status
-        )
-          ? 1
-          : 0;
-        return accumulator;
-      },
-      { total: 0, pendingReview: 0, offerAndVisa: 0, completed: 0 }
-    );
+    const urgentCount = rows.filter((row) => row.priority === 'urgent').length;
+    const docsPendingCount = rows.filter((row) => row.missingDocumentsCount > 0).length;
+    const visaPendingCount = rows.filter((row) =>
+      ['documents_pending', 'filed', 'interview_scheduled'].includes(row.visaStatus)
+    ).length;
 
     return [
       {
         label: 'Loaded Rows',
-        value: grouped.total,
-        helper: `${meta.total || 0} total records in the scoped backend dataset`,
+        value: rows.length,
+        helper: `${meta.total} total scoped applications`,
       },
       {
-        label: 'Pending Review',
-        value: grouped.pendingReview,
-        helper: 'Draft, review, and submission-stage applications',
+        label: 'Urgent',
+        value: urgentCount,
+        helper: 'Priority cases needing same-day review',
       },
       {
-        label: 'Offer / Visa',
-        value: grouped.offerAndVisa,
-        helper: 'Late-stage application handling',
+        label: 'Missing Docs',
+        value: docsPendingCount,
+        helper: 'Cases blocked by incomplete documentation',
       },
       {
-        label: 'Completed',
-        value: grouped.completed,
-        helper: 'Converted and closed application journeys',
+        label: 'Visa Pipeline',
+        value: visaPendingCount,
+        helper: 'Visa-stage application workload',
       },
     ];
   }, [meta.total, rows]);
 
-  const toggleSelected = (applicationId) => {
-    setSelectedIds((current) =>
-      current.includes(applicationId)
-        ? current.filter((item) => item !== applicationId)
-        : [...current, applicationId]
-    );
+  const updateDraft = (rowId, key, value) => {
+    setDrafts((current) => ({
+      ...current,
+      [rowId]: {
+        ...current[rowId],
+        [key]: value,
+      },
+    }));
   };
 
-  const toggleAllSelected = () => {
-    setSelectedIds((current) =>
-      current.length === rows.length ? [] : rows.map((row) => row._id)
-    );
-  };
-
-  const updateStatus = async (applicationId, status) => {
-    setSubmittingId(applicationId);
+  const saveRow = async (rowId) => {
+    setSavingRowId(rowId);
     setError('');
-
     try {
-      await applicationAPI.changeStage(
-        applicationId,
-        status,
-        'Inline update from the application lookup console.'
-      );
+      const draft = drafts[rowId];
+      await applicationLookupAPI.updateRow(rowId, draft);
       await loadLookup();
     } catch (requestError) {
       setError(
         requestError?.response?.data?.message ||
           requestError?.message ||
-          'Failed to update the application status.'
+          'Failed to save the row.'
       );
     } finally {
-      setSubmittingId('');
+      setSavingRowId('');
     }
   };
 
   const handleBulkUpdate = async () => {
-    if (!bulkStatus || !selectedIds.length) {
+    if (!selectedIds.length) {
       return;
     }
 
-    setBulkUpdating(true);
+    setBulkSaving(true);
     setError('');
-
     try {
-      const results = await Promise.allSettled(
-        selectedIds.map((applicationId) =>
-          applicationAPI.changeStage(
-            applicationId,
-            bulkStatus,
-            'Bulk update from the application lookup console.'
-          )
-        )
-      );
-
-      const failedCount = results.filter((result) => result.status === 'rejected').length;
-      if (failedCount) {
-        throw new Error(`${failedCount} application updates failed during the bulk action.`);
-      }
-
-      setBulkStatus('');
+      await applicationLookupAPI.bulkUpdate({
+        applicationIds: selectedIds,
+        ...bulkAction,
+      });
+      setBulkAction(emptyBulkAction);
       await loadLookup();
     } catch (requestError) {
       setError(
@@ -317,51 +219,66 @@ export default function TenantApplicationsLookupPage() {
           'Failed to apply the bulk action.'
       );
     } finally {
-      setBulkUpdating(false);
+      setBulkSaving(false);
     }
   };
 
-  const handleExport = () => {
-    if (!rows.length || typeof window === 'undefined') {
+  const handleSaveView = async () => {
+    if (!viewName.trim()) {
       return;
     }
 
-    const blob = new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8;' });
-    const url = window.URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = 'application-lookup.csv';
-    anchor.click();
-    window.URL.revokeObjectURL(url);
-  };
-
-  const handleSaveView = () => {
-    const normalizedName = viewName.trim();
-    if (!normalizedName) {
-      return;
+    try {
+      await applicationLookupAPI.saveView({
+        name: viewName.trim(),
+        filters,
+      });
+      setViewName('');
+      await loadViews();
+    } catch (requestError) {
+      setError(
+        requestError?.response?.data?.message ||
+          requestError?.message ||
+          'Failed to save the lookup view.'
+      );
     }
-
-    const nextViews = [
-      ...savedViews.filter((view) => view.name !== normalizedName),
-      { name: normalizedName, filters },
-    ];
-    persistSavedViews(nextViews);
-    setViewName('');
   };
 
-  const applySavedView = (view) => {
-    setFilters({
-      search: view.filters?.search || '',
-      status: view.filters?.status || '',
-      country: view.filters?.country || '',
-    });
-    setPage(1);
+  const handleExport = async () => {
+    try {
+      const response = await applicationLookupAPI.exportCsv(filters);
+      const blob = new Blob([response.data], { type: 'text/csv;charset=utf-8;' });
+      const url = window.URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'application-lookup.csv';
+      anchor.click();
+      window.URL.revokeObjectURL(url);
+    } catch (requestError) {
+      setError(
+        requestError?.response?.data?.message ||
+          requestError?.message ||
+          'Failed to export the lookup console.'
+      );
+    }
+  };
+
+  const toggleSelected = (rowId) => {
+    setSelectedIds((current) =>
+      current.includes(rowId)
+        ? current.filter((item) => item !== rowId)
+        : [...current, rowId]
+    );
+  };
+
+  const toggleAll = () => {
+    setSelectedIds((current) => (current.length === rows.length ? [] : rows.map((row) => row._id)));
   };
 
   return (
     <AppShell
       title="Application Lookup"
-      description="Spreadsheet-style admissions console backed by the real applicant workflow, with inline updates, saved views, export, and tenant-safe bulk actions."
+      description="Spreadsheet-style decision console for application officers, with tenant-safe filtering, inline updates, saved views, export, and bulk actions."
       actions={
         <>
           <Link href="/tenant/applications" className="ds-button-secondary">
@@ -380,9 +297,9 @@ export default function TenantApplicationsLookupPage() {
         <div className="space-y-6">
           <SectionCard tone="muted">
             <SectionHeader
-              eyebrow="Lookup Console"
-              title="Admissions queue analysis"
-              description="Use saved views, backend filters, inline updates, and bulk actions without leaving the tenant workspace."
+              eyebrow="Decision Console"
+              title="Operational admissions board"
+              description="Compare many cases at once, update workflow signals inline, and keep application officers aligned without opening every record one by one."
               actions={
                 <div className="flex flex-wrap gap-2">
                   <input
@@ -401,10 +318,10 @@ export default function TenantApplicationsLookupPage() {
           </SectionCard>
 
           <FilterToolbar>
-            <div className="grid gap-3 xl:grid-cols-[minmax(0,1.2fr)_220px_220px_120px_auto]">
+            <div className="grid gap-3 xl:grid-cols-[minmax(0,1.2fr)_180px_180px_180px_180px_180px_auto]">
               <input
                 className="ds-field"
-                placeholder="Search student, university, course, country, or officer"
+                placeholder="Search applicant, email, application number, university, course, or officer"
                 value={filters.search}
                 onChange={(event) => {
                   setFilters((current) => ({ ...current, search: event.target.value }));
@@ -422,7 +339,7 @@ export default function TenantApplicationsLookupPage() {
                 <option value="">All statuses</option>
                 {meta.availableStatuses.map((status) => (
                   <option key={status} value={status}>
-                    {String(status).replace(/_/g, ' ')}
+                    {status}
                   </option>
                 ))}
               </select>
@@ -443,97 +360,173 @@ export default function TenantApplicationsLookupPage() {
               </select>
               <select
                 className="ds-field"
-                value={String(limit)}
+                value={filters.paymentStatus}
                 onChange={(event) => {
-                  setLimit(Number(event.target.value || 50));
+                  setFilters((current) => ({ ...current, paymentStatus: event.target.value }));
                   setPage(1);
                 }}
               >
-                {[25, 50, 100].map((size) => (
-                  <option key={size} value={size}>
-                    {size} rows
-                  </option>
-                ))}
+                <option value="">All payment</option>
+                <option value="pending">Pending</option>
+                <option value="partial">Partial</option>
+                <option value="paid">Paid</option>
+                <option value="waived">Waived</option>
+              </select>
+              <select
+                className="ds-field"
+                value={filters.visaStatus}
+                onChange={(event) => {
+                  setFilters((current) => ({ ...current, visaStatus: event.target.value }));
+                  setPage(1);
+                }}
+              >
+                <option value="">All visa</option>
+                <option value="not_started">Not started</option>
+                <option value="documents_pending">Docs pending</option>
+                <option value="filed">Filed</option>
+                <option value="interview_scheduled">Interview scheduled</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+              </select>
+              <select
+                className="ds-field"
+                value={filters.priority}
+                onChange={(event) => {
+                  setFilters((current) => ({ ...current, priority: event.target.value }));
+                  setPage(1);
+                }}
+              >
+                <option value="">All priorities</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="urgent">Urgent</option>
               </select>
               <button type="button" onClick={loadLookup} className="ds-button-secondary">
-                Refresh
+                Apply
               </button>
             </div>
+          </FilterToolbar>
 
-            {savedViews.length ? (
-              <div className="mt-4 flex flex-wrap gap-2">
-                {savedViews.map((view) => (
+          {views.length ? (
+            <SectionCard>
+              <SectionHeader
+                eyebrow="Saved Views"
+                title="Reusable operational slices"
+                description="Bring back the exact queue filters your application officers use every day."
+              />
+              <div className="mt-6 flex flex-wrap gap-2">
+                {views.map((view) => (
                   <button
-                    key={view.name}
+                    key={view._id}
                     type="button"
-                    onClick={() => applySavedView(view)}
-                    className="ds-chip"
+                    onClick={() => {
+                      setFilters({ ...DEFAULT_FILTERS, ...(view.filters || {}) });
+                      setPage(1);
+                    }}
+                    className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-300"
                   >
                     {view.name}
                   </button>
                 ))}
               </div>
-            ) : null}
-          </FilterToolbar>
+            </SectionCard>
+          ) : null}
+
+          <SectionCard>
+            <SectionHeader
+              eyebrow="Bulk Actions"
+              title={`${selectedIds.length} selected`}
+              description="Assign officers, mark priority, or change stage in one controlled action."
+            />
+            <div className="mt-6 grid gap-3 xl:grid-cols-[220px_220px_260px_auto]">
+              <select
+                className="ds-field"
+                value={bulkAction.status}
+                onChange={(event) => setBulkAction((current) => ({ ...current, status: event.target.value }))}
+              >
+                <option value="">Bulk status</option>
+                {meta.availableStatuses.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="ds-field"
+                value={bulkAction.priority}
+                onChange={(event) => setBulkAction((current) => ({ ...current, priority: event.target.value }))}
+              >
+                <option value="">Bulk priority</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="urgent">Urgent</option>
+              </select>
+              <select
+                className="ds-field"
+                value={bulkAction.assignedOfficer}
+                onChange={(event) =>
+                  setBulkAction((current) => ({ ...current, assignedOfficer: event.target.value }))
+                }
+              >
+                <option value="">Bulk officer</option>
+                {officers.map((user) => (
+                  <option key={user._id} value={user._id}>
+                    {user.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={!selectedIds.length || bulkSaving}
+                onClick={handleBulkUpdate}
+                className="ds-button-primary disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {bulkSaving ? 'Applying...' : 'Apply bulk action'}
+              </button>
+            </div>
+          </SectionCard>
 
           <DataTableSurface>
             <SectionHeader
-              eyebrow="Live Data Grid"
-              title={`${meta.total || 0} applications matched`}
-              description="Every row below is coming from the live applicant API with tenant and branch scoping applied server-side."
-              actions={
-                <div className="flex flex-wrap gap-2">
-                  <select
-                    className="ds-field min-w-[220px]"
-                    value={bulkStatus}
-                    onChange={(event) => setBulkStatus(event.target.value)}
-                  >
-                    <option value="">Bulk status action</option>
-                    {meta.availableStatuses.map((status) => (
-                      <option key={status} value={status}>
-                        {String(status).replace(/_/g, ' ')}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={handleBulkUpdate}
-                    disabled={!bulkStatus || !selectedIds.length || bulkUpdating}
-                    className="ds-button-primary"
-                  >
-                    {bulkUpdating ? 'Updating...' : `Apply to ${selectedIds.length || 0}`}
-                  </button>
-                </div>
-              }
+              eyebrow="Lookup Grid"
+              title="Spreadsheet-style admissions workflow"
+              description="Inline updates write back to the real backend so status, payment, visa, notes, officer assignment, and urgency all stay synchronized."
             />
 
             {!rows.length ? (
               <div className="mt-6">
                 <EmptyState
-                  title="No applications matched this view"
-                  description="Adjust the filters or create applications from the applicant workflow to populate the console."
+                  title="No applications matched"
+                  description="Adjust the filters or save a different operational view."
                 />
               </div>
             ) : (
               <div className="ds-table-wrap mt-6">
-                <table className="ds-table min-w-[1280px]">
+                <table className="ds-table min-w-[1800px]">
                   <thead>
                     <tr>
                       <th>
                         <input
                           type="checkbox"
-                          checked={rows.length > 0 && selectedIds.length === rows.length}
-                          onChange={toggleAllSelected}
+                          checked={selectedIds.length === rows.length}
+                          onChange={toggleAll}
                         />
                       </th>
-                      <th>Student</th>
-                      <th>University</th>
-                      <th>Course</th>
+                      <th>Applicant</th>
+                      <th>Application</th>
+                      <th>University / Program</th>
+                      <th>Country / Intake</th>
+                      <th>Missing Docs</th>
                       <th>Status</th>
-                      <th>Documents</th>
+                      <th>Payment</th>
+                      <th>Visa</th>
                       <th>Officer</th>
-                      <th>Timeline</th>
-                      <th>Updated</th>
+                      <th>Priority</th>
+                      <th>Deadline</th>
+                      <th>Remarks</th>
+                      <th className="text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -547,64 +540,132 @@ export default function TenantApplicationsLookupPage() {
                           />
                         </td>
                         <td>
-                          <div className="font-semibold text-slate-900">{row.studentName}</div>
+                          <div className="font-semibold text-slate-900">{row.applicantName}</div>
                           <div className="text-sm text-slate-500">
-                            {row.studentEmail || 'Email not available'}
-                          </div>
-                          <div className="mt-2">
-                            <StatusPill tone="pending">{row.country || 'Country not set'}</StatusPill>
+                            {row.mobileNumber || row.email || 'No direct contact'}
                           </div>
                         </td>
-                        <td className="text-sm text-slate-600">{row.universityName || 'Not set'}</td>
-                        <td className="text-sm text-slate-600">{row.courseName || 'Not set'}</td>
+                        <td>
+                          <div className="font-medium text-slate-900">{row.applicationNumber || 'Pending number'}</div>
+                          <div className="text-sm text-slate-500">{row.email}</div>
+                        </td>
+                        <td>
+                          <div className="font-medium text-slate-900">{row.university}</div>
+                          <div className="text-sm text-slate-500">{row.studyProgram}</div>
+                        </td>
+                        <td>
+                          <div className="font-medium text-slate-900">{row.country}</div>
+                          <div className="text-sm text-slate-500">
+                            {row.intake?.month || 'TBD'} {row.intake?.year || ''}
+                          </div>
+                        </td>
+                        <td>
+                          {row.missingDocumentsCount ? (
+                            <div className="space-y-1">
+                              <StatusPill tone="overdue">{row.missingDocumentsCount} pending</StatusPill>
+                              <div className="text-xs text-slate-500">
+                                {row.missingDocuments.join(', ')}
+                              </div>
+                            </div>
+                          ) : (
+                            <StatusPill tone="completed">Complete</StatusPill>
+                          )}
+                        </td>
+                        <td>
+                          <select
+                            className="ds-field min-w-[150px]"
+                            value={drafts[row._id]?.status || row.status}
+                            onChange={(event) => updateDraft(row._id, 'status', event.target.value)}
+                          >
+                            {meta.availableStatuses.map((status) => (
+                              <option key={status} value={status}>
+                                {status}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td>
+                          <select
+                            className="ds-field min-w-[140px]"
+                            value={drafts[row._id]?.paymentStatus || row.paymentStatus}
+                            onChange={(event) => updateDraft(row._id, 'paymentStatus', event.target.value)}
+                          >
+                            <option value="pending">pending</option>
+                            <option value="partial">partial</option>
+                            <option value="paid">paid</option>
+                            <option value="waived">waived</option>
+                            <option value="refunded">refunded</option>
+                          </select>
+                        </td>
+                        <td>
+                          <select
+                            className="ds-field min-w-[160px]"
+                            value={drafts[row._id]?.visaStatus || row.visaStatus}
+                            onChange={(event) => updateDraft(row._id, 'visaStatus', event.target.value)}
+                          >
+                            <option value="not_started">not_started</option>
+                            <option value="documents_pending">documents_pending</option>
+                            <option value="filed">filed</option>
+                            <option value="interview_scheduled">interview_scheduled</option>
+                            <option value="approved">approved</option>
+                            <option value="rejected">rejected</option>
+                          </select>
+                        </td>
+                        <td>
+                          <select
+                            className="ds-field min-w-[180px]"
+                            value={drafts[row._id]?.assignedOfficer || row.assignedOfficer?._id || ''}
+                            onChange={(event) => updateDraft(row._id, 'assignedOfficer', event.target.value)}
+                          >
+                            <option value="">Unassigned</option>
+                            {officers.map((user) => (
+                              <option key={user._id} value={user._id}>
+                                {user.name}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
                         <td>
                           <div className="space-y-2">
-                            <StatusPill tone={row.status}>
-                              {String(row.status || 'draft').replace(/_/g, ' ')}
+                            <StatusPill tone={toneFromPriority(drafts[row._id]?.priority || row.priority)}>
+                              {drafts[row._id]?.priority || row.priority}
                             </StatusPill>
                             <select
-                              className="ds-field min-w-[180px] py-2.5"
-                              value={row.status}
-                              onChange={(event) => updateStatus(row._id, event.target.value)}
-                              disabled={submittingId === row._id}
+                              className="ds-field min-w-[140px]"
+                              value={drafts[row._id]?.priority || row.priority}
+                              onChange={(event) => updateDraft(row._id, 'priority', event.target.value)}
                             >
-                              {meta.availableStatuses.map((status) => (
-                                <option key={status} value={status}>
-                                  {String(status).replace(/_/g, ' ')}
-                                </option>
-                              ))}
+                              <option value="low">low</option>
+                              <option value="medium">medium</option>
+                              <option value="high">high</option>
+                              <option value="urgent">urgent</option>
                             </select>
                           </div>
                         </td>
+                        <td>{row.deadline ? formatDateTime(row.deadline) : 'Not set'}</td>
                         <td>
-                          <div className="space-y-1 text-sm text-slate-600">
-                            <p>{row.documentSummary?.verified || 0} verified</p>
-                            <p>{row.documentSummary?.pending || 0} pending</p>
-                            <p>{row.documentSummary?.total || 0} total</p>
-                          </div>
+                          <textarea
+                            rows={3}
+                            className="ds-field min-w-[220px]"
+                            value={drafts[row._id]?.remarks || ''}
+                            onChange={(event) => updateDraft(row._id, 'remarks', event.target.value)}
+                            placeholder="Quick operational remark"
+                          />
                         </td>
-                        <td>
-                          <div className="font-medium text-slate-900">
-                            {row.assignedOfficer?.name || 'Unassigned'}
+                        <td className="text-right">
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => saveRow(row._id)}
+                              disabled={savingRowId === row._id}
+                              className="ds-button-primary px-3 py-2 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              {savingRowId === row._id ? 'Saving...' : 'Save row'}
+                            </button>
+                            <Link href="/tenant/applications" className="ds-button-secondary px-3 py-2">
+                              Review
+                            </Link>
                           </div>
-                          <div className="text-sm text-slate-500">
-                            {row.assignedOfficer?.email || 'No officer email'}
-                          </div>
-                        </td>
-                        <td>
-                          <div className="space-y-1 text-sm text-slate-600">
-                            <p>{row.timelineCount || 0} stage events</p>
-                            <p>
-                              {row.latestTimeline?.label ||
-                                String(row.latestTimeline?.stage || row.status || 'draft').replace(
-                                  /_/g,
-                                  ' '
-                                )}
-                            </p>
-                          </div>
-                        </td>
-                        <td className="text-sm text-slate-600">
-                          {formatDateTime(row.updatedAt || row.createdAt)}
                         </td>
                       </tr>
                     ))}
@@ -614,27 +675,37 @@ export default function TenantApplicationsLookupPage() {
             )}
 
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm text-slate-500">
-                Page {meta.currentPage || 1} of {meta.totalPages || 1}
-              </p>
-              <div className="flex gap-2">
+              <div className="text-sm text-slate-500">
+                Page {meta.currentPage} of {meta.totalPages} · {meta.total} records
+              </div>
+              <div className="flex items-center gap-3">
+                <select
+                  className="ds-field w-[120px]"
+                  value={limit}
+                  onChange={(event) => {
+                    setLimit(Number(event.target.value || 50));
+                    setPage(1);
+                  }}
+                >
+                  {[25, 50, 100, 150].map((value) => (
+                    <option key={value} value={value}>
+                      {value} rows
+                    </option>
+                  ))}
+                </select>
                 <button
                   type="button"
+                  disabled={page <= 1}
                   onClick={() => setPage((current) => Math.max(current - 1, 1))}
-                  disabled={(meta.currentPage || 1) <= 1}
-                  className="ds-button-secondary"
+                  className="ds-button-secondary disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Previous
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    setPage((current) =>
-                      Math.min(current + 1, meta.totalPages || current + 1)
-                    )
-                  }
-                  disabled={(meta.currentPage || 1) >= (meta.totalPages || 1)}
-                  className="ds-button-secondary"
+                  disabled={page >= meta.totalPages}
+                  onClick={() => setPage((current) => Math.min(current + 1, meta.totalPages))}
+                  className="ds-button-secondary disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Next
                 </button>

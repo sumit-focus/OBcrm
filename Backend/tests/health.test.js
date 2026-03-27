@@ -1,6 +1,8 @@
 const request = require('supertest');
 const { createApp } = require('../src/app/createApp');
 
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret';
+
 describe('Health Check API', () => {
   let app;
 
