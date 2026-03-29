@@ -56,7 +56,7 @@ class AuthService {
       branchId: headOfficeBranch?._id,
       name,
       email,
-password: await bcrypt.hash(password, 12), // Hash here
+      password: await bcrypt.hash(password, 12), // Hash here
       role: 'head_office_admin',
       primaryRoleKey: 'head_office_admin',
       isHeadOffice: true,
@@ -237,4 +237,3 @@ password: await bcrypt.hash(password, 12), // Hash here
 }
 
 module.exports = AuthService;
-

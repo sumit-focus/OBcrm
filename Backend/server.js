@@ -128,7 +128,10 @@ mongoose.connection.on('disconnected', () => {
   scheduleMongoReconnect();
 });
 
-void connectMongo();
+if (require.main === module) {
+  void connectMongo();
+}
+
 
 const shutdown = (signal) => {
   isShuttingDown = true;
@@ -153,3 +156,6 @@ const shutdown = (signal) => {
 
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
+
+module.exports = { app, server, connectMongo };
+

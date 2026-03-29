@@ -4,8 +4,12 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   BellRing,
+  Briefcase,
   Building2,
+  CalendarDays,
+  Clock3,
   CreditCard,
+  FileText,
   Gauge,
   GraduationCap,
   LayoutDashboard,
@@ -21,14 +25,40 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useBranding } from '@/context/BrandingContext';
 import { cn } from '@/lib/utils';
-import { formatRoleLabel, getInitials } from './shared';
+import { formatRoleLabel, getInitials } from './shared.js';
 import { getDefaultWorkspacePath, isPlatformUser } from '@/apps/shared/routing';
-import { hasPermission, normalizeRoleKey } from '@/services/access';
+import { hasFeatureAccess, hasPermission, normalizeRoleKey } from '@/services/access';
 import { branchAPI, notificationAPI } from '@/services/api';
 import {
   getSelectedBranchId,
   setSelectedBranchId as persistSelectedBranchId,
 } from '@/services/workspace';
+import ImpersonationBanner from '@/components/tenant/ImpersonationBanner';
+
+const TENANT_VISIBLE_ROLES = [
+  'admin',
+  'tenant_admin',
+  'manager',
+  'frontdesk',
+  'front_desk',
+  'counselor',
+  'counsellor',
+  'follow_up_team',
+  'branch_manager',
+  'branch_admin',
+  'head_office_admin',
+  'application_officer',
+  'accountant',
+];
+
+const LEADERSHIP_ROLES = [
+  'admin',
+  'tenant_admin',
+  'manager',
+  'branch_manager',
+  'branch_admin',
+  'head_office_admin',
+];
 
 const NAV_ITEMS = [
   {
@@ -52,6 +82,12 @@ const NAV_ITEMS = [
   {
     href: '/tenant/follow-ups',
     label: 'Follow-ups',
+    icon: BellRing,
+    permission: ['followups', 'view'],
+  },
+  {
+    href: '/tenant/reminders',
+    label: 'Reminders',
     icon: BellRing,
     permission: ['followups', 'view'],
   },
@@ -89,18 +125,69 @@ const NAV_ITEMS = [
     label: 'Transfers',
     icon: Route,
     permission: ['transfers', 'view'],
+    featureKey: 'transfers',
   },
   {
     href: '/tenant/commissions',
     label: 'Commissions',
     icon: CreditCard,
     permission: ['commissions', 'view'],
+    featureKey: 'commissions',
   },
   {
     href: '/tenant/reports',
     label: 'Reports',
     icon: Gauge,
     permission: ['reports', 'view'],
+    featureKey: 'reports',
+  },
+  {
+    href: '/tenant/courses',
+    label: 'Courses',
+    icon: GraduationCap,
+    roles: TENANT_VISIBLE_ROLES,
+  },
+  {
+    href: '/tenant/calendar',
+    label: 'Calendar',
+    icon: CalendarDays,
+    roles: TENANT_VISIBLE_ROLES,
+  },
+  {
+    href: '/tenant/tasks',
+    label: 'Tasks',
+    icon: Clock3,
+    roles: TENANT_VISIBLE_ROLES,
+  },
+  {
+    href: '/tenant/highlights',
+    label: 'Highlights',
+    icon: FileText,
+    roles: TENANT_VISIBLE_ROLES,
+  },
+  {
+    href: '/tenant/attendance',
+    label: 'Attendance',
+    icon: CalendarDays,
+    roles: TENANT_VISIBLE_ROLES,
+  },
+  {
+    href: '/tenant/leave',
+    label: 'Leave',
+    icon: CalendarDays,
+    roles: TENANT_VISIBLE_ROLES,
+  },
+  {
+    href: '/tenant/meetings',
+    label: 'Meetings',
+    icon: CalendarDays,
+    roles: TENANT_VISIBLE_ROLES,
+  },
+  {
+    href: '/tenant/tickets',
+    label: 'Tickets',
+    icon: FileText,
+    roles: TENANT_VISIBLE_ROLES,
   },
   {
     href: '/tenant/branches',
@@ -115,22 +202,54 @@ const NAV_ITEMS = [
     permission: ['users', 'view'],
   },
   {
+    href: '/tenant/employees',
+    label: 'Employees',
+    icon: Users,
+    roles: LEADERSHIP_ROLES,
+  },
+  {
+    href: '/tenant/user-management',
+    label: 'User Management',
+    icon: Users,
+    permission: ['users', 'view'],
+  },
+  {
     href: '/tenant/automations',
     label: 'Automations',
     icon: Workflow,
     permission: ['automations', 'view'],
+    featureKey: 'automations',
   },
   {
     href: '/tenant/forms',
     label: 'Forms',
     icon: Route,
     permission: ['publicforms', 'view'],
+    featureKey: 'publicForms',
   },
   {
     href: '/tenant/settings',
     label: 'Settings',
     icon: Paintbrush2,
     permission: ['settings', 'view'],
+  },
+  {
+    href: '/tenant/setup',
+    label: 'Setup',
+    icon: Briefcase,
+    roles: LEADERSHIP_ROLES,
+  },
+  {
+    href: '/tenant/cash-received',
+    label: 'Cash Received',
+    icon: CreditCard,
+    roles: LEADERSHIP_ROLES,
+  },
+  {
+    href: '/tenant/newsletter-templates',
+    label: 'Newsletter Templates',
+    icon: FileText,
+    roles: LEADERSHIP_ROLES,
   },
 ];
 
@@ -189,6 +308,10 @@ export default function AppShell({
   const navigationItems = useMemo(() => {
     const userRole = normalizeRoleKey(user);
     return NAV_ITEMS.filter((item) => {
+      if (item.featureKey && !hasFeatureAccess(user, item.featureKey)) {
+        return false;
+      }
+
       if (item.permission) {
         return hasPermission(user, item.permission[0], item.permission[1]);
       }
@@ -437,7 +560,7 @@ export default function AppShell({
 
                 {hasPermission(user, 'notifications', 'view') ? (
                   <Link
-                    href="/tenant/follow-ups"
+                    href="/tenant/reminders"
                     className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-white"
                   >
                     <BellRing className="h-4 w-4" />
@@ -473,7 +596,10 @@ export default function AppShell({
               {actions ? <div className="flex flex-wrap gap-3">{actions}</div> : null}
             </header>
 
-            <div className="pt-6">{children}</div>
+            <div className="space-y-6 pt-6">
+              <ImpersonationBanner />
+              {children}
+            </div>
           </div>
         </main>
       </div>

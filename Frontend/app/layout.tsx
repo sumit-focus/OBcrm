@@ -3,9 +3,9 @@ import { Inter } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/context/AuthContext';
 import { BrandingProvider } from '@/context/BrandingContext';
-import { AppDataProvider } from '@/context/AppDataStore';
 import { ConfirmProvider } from '@/components/ConfirmProvider';
 import { Toaster } from '@/components/ui/toaster';
+import { ThemeProvider } from '@/context/ThemeContext';
 
 const inter = Inter({ subsets: ['latin'] });
 
@@ -23,12 +23,12 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <body className={inter.className}>
         <AuthProvider>
-          <AppDataProvider>
-            <BrandingProvider>
+          <BrandingProvider>
+            <ThemeProvider>
               <ConfirmProvider>{children}</ConfirmProvider>
               <Toaster />
-            </BrandingProvider>
-          </AppDataProvider>
+            </ThemeProvider>
+          </BrandingProvider>
         </AuthProvider>
       </body>
     </html>

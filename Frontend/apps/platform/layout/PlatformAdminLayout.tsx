@@ -1,12 +1,12 @@
 import React from 'react';
+import SuperAdminShell from '@/components/admin/super-admin-shell';
 
 interface Props {
   children: React.ReactNode;
 }
 
-// Placeholder for PlatformAdminLayout
 const PlatformAdminLayout: React.FC<Props> = ({ children }) => (
-  <div>{children}</div>
+  <SuperAdminShell>{children}</SuperAdminShell>
 );
 
 export default PlatformAdminLayout;

@@ -1,6 +1,7 @@
 'use client';
 
 const DEFAULT_LOCAL_API_URL = 'http://localhost:5000/api';
+const BROWSER_PROXY_API_PATH = '/backend-api';
 const trimTrailingSlash = (value = '') => String(value).replace(/\/+$/, '');
 const hasApiSuffix = (value = '') => /\/api$/i.test(value);
 
@@ -36,7 +37,7 @@ export const getApiBaseUrl = () => {
   const normalizedConfiguredUrl = normalizeConfiguredApiUrl(configuredUrl);
 
   if (typeof window !== 'undefined') {
-    return '/api';
+    return BROWSER_PROXY_API_PATH;
   }
 
   if (normalizedConfiguredUrl) {

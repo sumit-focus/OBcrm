@@ -13,13 +13,14 @@ const {
   isSubscriptionActive,
   isWithinLimit,
 } = require('../services/subscription.service');
+const { getAuthTokenFromRequest } = require('../src/modules/auth/auth.cookie');
 
 // JWT_SECRET is validated at server startup (server.js). Safe to use directly.
 const JWT_SECRET = process.env.JWT_SECRET;
 const AUTH_CONTEXT_CACHE_TTL_MS = 5 * 1000;
 const authContextCache = new Map();
 const PLATFORM_ROUTE_PREFIXES = ['/api/super-admin'];
-const SHARED_ROUTE_PREFIXES = ['/api/auth'];
+const SHARED_ROUTE_PREFIXES = ['/api/auth', '/api/super-admin/impersonation/exit'];
 
 const AUTH_USER_SELECT =
   '_id name email role primaryRoleKey companyId branchId additionalBranchIds accessibleBranchIds countries permissions permissionBundleIds roleId isHeadOffice managerEnabled fieldAccessOverrides avatar isActive updatedAt';
@@ -33,6 +34,20 @@ const pruneAuthContextCache = () => {
   const now = Date.now();
   for (const [key, entry] of authContextCache.entries()) {
     if (!entry || (!entry.inflight && entry.expiresAt <= now)) {
+      authContextCache.delete(key);
+    }
+  }
+};
+
+const clearAuthContextCache = (companyId = null) => {
+  if (!companyId) {
+    authContextCache.clear();
+    return;
+  }
+
+  const prefix = `${String(companyId)}:`;
+  for (const key of authContextCache.keys()) {
+    if (String(key).startsWith(prefix)) {
       authContextCache.delete(key);
     }
   }
@@ -121,11 +136,10 @@ const loadAuthContext = async (decoded) => {
 // verify token and attach user to req
 exports.protect = async (req, res, next) => {
   try {
-    const header = req.headers.authorization;
-    if (!header || !header.startsWith('Bearer ')) {
+    const token = getAuthTokenFromRequest(req);
+    if (!token) {
       return sendError(res, 401, 'Authorization token missing');
     }
-    const token = header.split(' ')[1];
     const decoded = jwt.verify(token, JWT_SECRET);
 
     const authContext = await loadAuthContext(decoded);
@@ -179,7 +193,7 @@ exports.protect = async (req, res, next) => {
       );
     }
 
-    if (!isPlatformUser && isPlatformRoute) {
+    if (!isPlatformUser && isPlatformRoute && !isOwnerImpersonation) {
       return sendError(res, 403, 'Tenant users cannot access platform control routes.');
     }
 
@@ -261,3 +275,5 @@ exports.enforceLimit = (limitKey) => {
     }
   };
 };
+
+exports.clearAuthContextCache = clearAuthContextCache;

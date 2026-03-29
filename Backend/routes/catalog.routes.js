@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const controller = require('../controllers/catalog.controller');
+const courseImportController = require('../controllers/courseImport.controller');
 const {
   protect,
   requireFeature,
@@ -28,6 +29,18 @@ router.post(
   requireFeature('bulkImports'),
   requirePermission('imports', 'execute'),
   controller.executeBulkImport
+);
+router.post(
+  '/imports/url-preview',
+  requireFeature('bulkImports'),
+  requirePermission('imports', 'preview'),
+  courseImportController.previewImportFromUrl
+);
+router.post(
+  '/imports/url-execute',
+  requireFeature('bulkImports'),
+  requirePermission('imports', 'execute'),
+  courseImportController.executeImportFromUrl
 );
 router.get(
   '/imports/logs',

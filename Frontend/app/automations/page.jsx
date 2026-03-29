@@ -2,14 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import { Bot, Workflow } from 'lucide-react';
-import AppShell from '@/components/app/app-shell';
+import AppShell from '@/components/app/app-shell.jsx';
 import {
   EmptyState,
   ErrorState,
   LoadingState,
   StatusPill,
   formatDateTime,
-} from '@/components/app/shared';
+} from '@/components/app/shared.js';
+import TenantFeatureGate from '@/components/tenant/TenantFeatureGate';
 import { platformAPI } from '@/services/api';
 
 const inputClassName =
@@ -84,9 +85,14 @@ export default function AutomationsPage() {
       title="Automations"
       description="Create event-driven rules for lead assignment, follow-up scheduling, escalation, and notification workflows."
     >
-      {loading ? <LoadingState label="Loading automations..." /> : null}
-      {!loading ? (
-        <div className="space-y-6">
+      <TenantFeatureGate
+        featureKey="automations"
+        title="Automations are disabled for this tenant"
+        description="Enable the automations feature flag from the platform subscription panel to manage event-driven rules here."
+      >
+        {loading ? <LoadingState label="Loading automations..." /> : null}
+        {!loading ? (
+          <div className="space-y-6">
           {error ? <ErrorState message={error} onRetry={loadWorkspace} /> : null}
 
           <div className="grid gap-6 xl:grid-cols-[0.95fr_1.05fr]">
@@ -265,8 +271,9 @@ export default function AutomationsPage() {
               )}
             </div>
           </section>
-        </div>
-      ) : null}
+          </div>
+        ) : null}
+      </TenantFeatureGate>
     </AppShell>
   );
 }

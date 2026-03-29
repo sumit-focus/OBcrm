@@ -438,10 +438,12 @@ const hasFeatureAccess = (subscription, featureKey) => {
     return false;
   }
 
-  return Boolean(
-    subscription?.featureAccess?.[featureKey] ||
-      subscription?.planConfig?.featureAccess?.[featureKey]
-  );
+  const subscriptionFeatures = subscription?.featureAccess || {};
+  if (Object.prototype.hasOwnProperty.call(subscriptionFeatures, featureKey)) {
+    return Boolean(subscriptionFeatures[featureKey]);
+  }
+
+  return Boolean(subscription?.planConfig?.featureAccess?.[featureKey]);
 };
 
 const getUsageValueForLimit = (subscription, limitKey) => {

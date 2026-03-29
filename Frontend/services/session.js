@@ -16,7 +16,7 @@ export const getStoredToken = () => {
     return null;
   }
 
-  return localStorage.getItem(STORAGE_KEYS.token);
+  return null;
 };
 
 export const getStoredRefreshToken = () => {
@@ -24,7 +24,7 @@ export const getStoredRefreshToken = () => {
     return null;
   }
 
-  return localStorage.getItem(STORAGE_KEYS.refreshToken);
+  return null;
 };
 
 export const getStoredUser = () => {
@@ -55,8 +55,8 @@ export const getStoredTenantId = () => {
 };
 
 export const getStoredSession = () => ({
-  token: getStoredToken(),
-  refreshToken: getStoredRefreshToken(),
+  token: null,
+  refreshToken: null,
   user: getStoredUser(),
   tenantId: getStoredTenantId(),
 });
@@ -66,17 +66,8 @@ export const setStoredSession = ({ token, refreshToken, user, tenantId }) => {
     return;
   }
 
-  if (token) {
-    localStorage.setItem(STORAGE_KEYS.token, token);
-  } else {
-    localStorage.removeItem(STORAGE_KEYS.token);
-  }
-
-  if (refreshToken) {
-    localStorage.setItem(STORAGE_KEYS.refreshToken, refreshToken);
-  } else {
-    localStorage.removeItem(STORAGE_KEYS.refreshToken);
-  }
+  localStorage.removeItem(STORAGE_KEYS.token);
+  localStorage.removeItem(STORAGE_KEYS.refreshToken);
 
   if (user) {
     localStorage.setItem(STORAGE_KEYS.user, JSON.stringify(user));

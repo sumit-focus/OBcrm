@@ -7,34 +7,36 @@
     "cors": "^2.8.5",
     "express": "^4.18.2",
     "helmet": "^7.0.0",
+    "jsonwebtoken": "^9.0.3",
     "mongoose": "^7.5.0",
-    "morgan": "^1.10.0"
+    "morgan": "^1.10.0",
+    "socket.io": "^4.8.3"
   },
   "scripts": {
     "postinstall": "npm run install:backend && npm run install:frontend",
-"install:backend":"cd Backend && npm install --legacy-peer-deps",
+    "install:backend": "cd Backend && npm install --legacy-peer-deps",
     "install:frontend": "cd Frontend && npm install --legacy-peer-deps",
     "build": "npm run build:backend && npm run build:frontend",
     "build:frontend": "cd Frontend && npm run build",
     "build:backend": "node -e \"console.log('Backend build step not required')\"",
     "start": "npm run start:backend",
     "start:frontend": "cd Frontend && npm start",
-"start:backend":"cd Backend && npm start",
+    "start:backend": "cd Backend && npm start",
     "start:fullstack": "concurrently \"npm run start:backend\" \"npm run start:frontend\"",
     "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
-    "seed:backend": "cd backend && npm run seed",
-"dev:backend":"cd Backend && npm run dev",
+    "seed:backend": "cd Backend && npm run seed",
+    "dev:backend": "cd Backend && npm run dev",
     "dev:frontend": "cd Frontend && npm run dev",
     "lint": "npm run lint:backend && npm run lint:frontend",
-"lint:backend":"cd Backend && npm run lint",
+    "lint:backend": "cd Backend && npm run lint",
     "lint:frontend": "cd Frontend && npm run lint",
     "lint:fix": "npm run lint:fix:backend && npm run lint:fix:frontend",
-"lint:fix:backend":"cd Backend && npm run lint:fix",
+    "lint:fix:backend": "cd Backend && npm run lint:fix",
     "lint:fix:frontend": "cd Frontend && npm run lint:fix",
     "format": "npm run format:backend && npm run format:frontend",
-"format:backend":"cd Backend && npm run format",
+    "format:backend": "cd Backend && npm run format",
     "format:frontend": "cd Frontend && npm run format",
-"test:system":"cd Backend && npm test",
+    "test:system": "cd Backend && npm test",
     "prepare": "husky install"
   },
   "keywords": [
@@ -55,4 +57,3 @@
     "husky": "^9.1.7"
   }
 }
-

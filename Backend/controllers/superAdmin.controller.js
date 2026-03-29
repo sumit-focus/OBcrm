@@ -1,9 +1,11 @@
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const Company = require('../models/Company');
 const Subscription = require('../models/Subscription');
 const Branch = require('../models/Branch');
 const User = require('../models/User');
 const AuditLog = require('../models/AuditLog');
+const AutomationLog = require('../models/AutomationLog');
 const CountryWorkflow = require('../models/CountryWorkflow');
 const PublicLeadForm = require('../models/PublicLeadForm');
 const QRCode = require('../models/QRCode');
@@ -29,6 +31,7 @@ const {
   getBillingPlanConfig,
   getEffectiveSubscription,
 } = require('../services/subscription.service');
+const { clearAuthContextCache } = require('../middleware/AuthMiddleware');
 const {
   normalizeKey,
   ensureControlPlaneSeedData,
@@ -45,6 +48,7 @@ const {
   getTenantBillingInvoices,
   updateTenantBillingInvoice,
 } = require('../services/tenantBilling.service');
+const { applyTenantOnboardingConfiguration } = require('../services/tenantOnboarding.service');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 const PLATFORM_TEAM_ROLES = ['super_admin', 'super_admin_manager'];
@@ -236,11 +240,16 @@ const buildTenantInvoiceKpis = (invoices = []) => {
   };
 };
 
-const serializeTenantUser = async (user, company = null) => {
+const serializeTenantUser = async (user, company = null, options = {}) => {
   const branch = user.branchId
     ? await Branch.findById(user.branchId).select('name code isHeadOffice').lean()
     : null;
   const effectiveAccess = await buildEffectiveAccess(user);
+  const subscription =
+    options.subscription?.toObject?.() ||
+    options.subscription ||
+    null;
+  const impersonation = options.impersonation || {};
 
   return {
     id: user._id,
@@ -259,12 +268,19 @@ const serializeTenantUser = async (user, company = null) => {
     effectivePermissions: effectiveAccess.permissions,
     fieldAccess: effectiveAccess.fieldAccess,
     permissionBundles: effectiveAccess.bundles,
+    isOwnerImpersonation: Boolean(impersonation.isOwnerImpersonation),
+    impersonatedBy: impersonation.impersonatedBy || null,
+    subscription,
+    featureAccess:
+      subscription?.featureAccess ||
+      company?.subscription?.featureAccess ||
+      {},
     company: company
       ? {
         id: company._id,
         name: company.name,
         settings: company.settings,
-        subscription: company.subscription,
+        subscription: subscription || company.subscription,
       }
       : undefined,
     isActive: user.isActive,
@@ -777,6 +793,11 @@ exports.createTenant = async (req, res) => {
       branding = {},
       branches = [],
       onboardingProfile = {},
+      organizationSetup = {},
+      workflowSetup = {},
+      roleSetup = {},
+      starterData = {},
+      activation = {},
       aiSetup = {},
       templateKey,
     } = req.body;
@@ -819,6 +840,8 @@ exports.createTenant = async (req, res) => {
       aiSetup?.applyRecommendations && aiSetup?.recommendation?.featureAccess
         ? aiSetup.recommendation.featureAccess
         : {};
+    const workspaceIsActive =
+      typeof activation.activateWorkspace === 'boolean' ? activation.activateWorkspace : true;
     const company = await Company.create({
       companyId: await generateCompanyId(),
       name: consultancy.name,
@@ -861,8 +884,11 @@ exports.createTenant = async (req, res) => {
         maxCounselors: Math.max(3, Math.min(resolvedPlan.userLimit, 20)),
         maxStudents: 1000,
       },
-      isActive: true,
+      isActive: workspaceIsActive,
+      isPaused: !workspaceIsActive,
+      pauseReason: workspaceIsActive ? '' : 'Awaiting platform activation',
       metadata: {
+        onboardingStatus: workspaceIsActive ? 'completed' : 'draft',
         onboardingCompletedAt: null,
         createdFromSuperAdmin: true,
         onboardingProfile,
@@ -943,8 +969,9 @@ exports.createTenant = async (req, res) => {
     }
 
     const completedMetadata = {
+      onboardingStatus: workspaceIsActive ? 'completed' : 'draft',
       createdFromSuperAdmin: true,
-      onboardingCompletedAt: new Date(),
+      onboardingCompletedAt: workspaceIsActive ? new Date() : null,
       onboardingProfile,
     };
     if (aiSetup?.applyRecommendations && aiSetup?.recommendation) {
@@ -1000,6 +1027,7 @@ exports.createTenant = async (req, res) => {
         subscription.renewalDate;
       await subscription.save();
       clearSubscriptionCache(company._id);
+      clearAuthContextCache(company._id);
     }
 
     let appliedTemplateSummary = null;
@@ -1026,6 +1054,20 @@ exports.createTenant = async (req, res) => {
       });
     }
 
+    const onboardingSummary = await applyTenantOnboardingConfiguration({
+      company: await Company.findById(company._id),
+      headOfficeBranch: await Branch.findById(headOfficeBranch._id),
+      adminUser: admin,
+      branchInputs: branches,
+      organizationSetup,
+      onboardingProfile,
+      workflowSetup,
+      roleSetup,
+      starterData,
+      recommendation: aiSetup?.applyRecommendations ? aiSetup?.recommendation || null : null,
+      actorUserId: req.user._id,
+    });
+
     await logOwnerAction(req, {
       companyId: company._id,
       action: 'tenant_created',
@@ -1043,6 +1085,20 @@ exports.createTenant = async (req, res) => {
           },
           templateKey: requestedTemplateKey || null,
           onboardingProfile,
+          organizationSetup,
+          workflowSetup: {
+            followUpStyle:
+              onboardingSummary?.workflowSummary?.followUpStyle ||
+              workflowSetup?.followUpStyle ||
+              onboardingProfile?.followUpProcessStyle ||
+              'balanced',
+            workflowCount: onboardingSummary?.workflowSummary?.workflowCount || 0,
+          },
+          roleSetup: onboardingSummary?.roleSummary || {},
+          starterData: onboardingSummary?.starterDataSummary || {},
+          activation: {
+            activateWorkspace: workspaceIsActive,
+          },
           aiSetupApplied: Boolean(aiDashboardConfig),
         },
       },
@@ -1059,6 +1115,7 @@ exports.createTenant = async (req, res) => {
       },
       appliedTemplateSummary,
       aiDashboardConfig,
+      onboardingSummary,
     });
   } catch (error) {
     return sendError(res, 500, 'Failed to create tenant', error.message);
@@ -1108,6 +1165,7 @@ exports.updateTenantStatus = async (req, res) => {
       }
     );
     clearSubscriptionCache(company._id);
+    clearAuthContextCache(company._id);
 
     await logOwnerAction(req, {
       companyId: company._id,
@@ -1197,6 +1255,7 @@ exports.updateTenantSubscription = async (req, res) => {
         : subscription.suspensionReason;
     await subscription.save();
     clearSubscriptionCache(company._id);
+    clearAuthContextCache(company._id);
 
     company.subscription = {
       ...(company.subscription?.toObject ? company.subscription.toObject() : company.subscription || {}),
@@ -1542,7 +1601,16 @@ exports.impersonateTenant = async (req, res) => {
     }
 
     await ensureCompanySaaSSetup(company._id);
-    const serializedUser = await serializeTenantUser(user, company);
+    const subscription = await getEffectiveSubscription(company._id, {
+      includeUsage: false,
+    });
+    const serializedUser = await serializeTenantUser(user, company, {
+      subscription,
+      impersonation: {
+        isOwnerImpersonation: true,
+        impersonatedBy: req.user._id,
+      },
+    });
     const token = jwt.sign(
       {
         userId: user._id,
@@ -1587,6 +1655,207 @@ exports.impersonateTenant = async (req, res) => {
     });
   } catch (error) {
     return sendError(res, 500, 'Failed to impersonate tenant', error.message);
+  }
+};
+
+exports.exitTenantImpersonation = async (req, res) => {
+  try {
+    if (!req.isOwnerImpersonation || !req.impersonatedBy) {
+      return sendError(res, 400, 'No active tenant impersonation session to exit');
+    }
+
+    const ownerUser = await User.findById(req.impersonatedBy).select('-password');
+    if (!ownerUser || !ownerUser.isActive) {
+      return sendError(res, 404, 'Original platform user could not be restored');
+    }
+
+    const ownerCompany = await Company.findById(ownerUser.companyId).lean();
+    if (!ownerCompany) {
+      return sendError(res, 404, 'Original platform workspace is unavailable');
+    }
+
+    const token = jwt.sign(
+      {
+        userId: ownerUser._id,
+        companyId: ownerUser.companyId,
+        role: ownerUser.role,
+        primaryRoleKey: ownerUser.primaryRoleKey || ownerUser.role,
+        email: ownerUser.email,
+      },
+      JWT_SECRET,
+      { expiresIn: '7d' }
+    );
+
+    setAuthSessionCookie(res, token);
+
+    const subscription = await getEffectiveSubscription(ownerCompany._id, {
+      includeUsage: false,
+    });
+    const serializedUser = await serializeTenantUser(ownerUser, ownerCompany, {
+      subscription,
+    });
+
+    await logOwnerAction(req, {
+      companyId: req.companyId,
+      action: 'tenant_impersonation_exited',
+      module: 'support',
+      resource: 'tenant',
+      resourceId: req.companyId,
+      resourceName: req.company?.name || 'Tenant',
+      changes: {
+        after: {
+          restoredUserId: ownerUser._id,
+          restoredUserEmail: ownerUser.email,
+        },
+      },
+    });
+
+    return sendSuccess(res, 200, 'Impersonation exited successfully', {
+      token,
+      user: serializedUser,
+      company: {
+        id: ownerCompany._id,
+        name: ownerCompany.name,
+        settings: ownerCompany.settings,
+      },
+    });
+  } catch (error) {
+    return sendError(res, 500, 'Failed to exit impersonation', error.message);
+  }
+};
+
+exports.getSystemHealth = async (req, res) => {
+  try {
+    const mongoState = mongoose.connection.readyState;
+    const mongoConnected = mongoState === 1;
+    const authChecks = [];
+    let authStatus = 'healthy';
+
+    if (!JWT_SECRET) {
+      authStatus = 'down';
+      authChecks.push('JWT secret is missing.');
+    } else {
+      try {
+        const probeToken = jwt.sign({ probe: true }, JWT_SECRET, { expiresIn: '1m' });
+        jwt.verify(probeToken, JWT_SECRET);
+        authChecks.push('JWT sign/verify probe succeeded.');
+      } catch (error) {
+        authStatus = 'down';
+        authChecks.push(`JWT probe failed: ${error.message}`);
+      }
+    }
+
+    const [
+      tenantCount,
+      activeTenantCount,
+      activeUserCount,
+      activeAutomationCount,
+      recentAutomationFailures,
+      recentAuditFailures,
+    ] = await Promise.all([
+      Company.countDocuments({ deletedAt: null }),
+      Subscription.countDocuments({ status: { $in: ['trial', 'active'] } }),
+      User.countDocuments({ isActive: true, deletedAt: null }),
+      AutomationRule.countDocuments({ isActive: true }),
+      AutomationLog.find({ status: 'failure' }).sort({ runAt: -1 }).limit(10).lean(),
+      AuditLog.find({ status: 'failure' }).sort({ createdAt: -1 }).limit(10).lean(),
+    ]);
+
+    const automationStatus = recentAutomationFailures.length ? 'degraded' : 'healthy';
+    const databaseStatus = mongoConnected ? 'healthy' : 'down';
+    const backendStatus = mongoConnected ? 'healthy' : 'degraded';
+    const overallStatus = [databaseStatus, authStatus, automationStatus].includes('down')
+      ? 'down'
+      : [databaseStatus, authStatus, automationStatus].includes('degraded')
+        ? 'degraded'
+        : 'healthy';
+
+    const services = [
+      {
+        key: 'backend_api',
+        label: 'Backend API',
+        status: backendStatus,
+        message: mongoConnected
+          ? 'Express API is serving requests from the live control plane.'
+          : 'API process is up, but database connectivity is degraded.',
+        details: {
+          uptimeSeconds: Math.round(process.uptime()),
+          environment: process.env.NODE_ENV || 'development',
+        },
+      },
+      {
+        key: 'database',
+        label: 'MongoDB',
+        status: databaseStatus,
+        message: mongoConnected
+          ? 'Mongo connection is healthy.'
+          : 'Mongo connection is unavailable.',
+        details: {
+          readyState: mongoState,
+          configured: Boolean(process.env.MONGO_URI),
+        },
+      },
+      {
+        key: 'auth',
+        label: 'Auth Service',
+        status: authStatus,
+        message:
+          authStatus === 'healthy'
+            ? 'JWT signing and verification are working.'
+            : 'Authentication probes failed.',
+        details: {
+          checks: authChecks,
+        },
+      },
+      {
+        key: 'automations',
+        label: 'Jobs & Automations',
+        status: automationStatus,
+        message: recentAutomationFailures.length
+          ? 'Recent automation failures need review.'
+          : 'No recent automation failures detected.',
+        details: {
+          activeAutomationCount,
+          recentFailureCount: recentAutomationFailures.length,
+        },
+      },
+    ];
+
+    const issueLogs = [
+      ...recentAutomationFailures.map((log) => ({
+        source: 'automation',
+        id: log._id,
+        status: log.status,
+        message: log.message || 'Automation failure recorded',
+        occurredAt: log.runAt || log.createdAt,
+        companyId: log.companyId || null,
+      })),
+      ...recentAuditFailures.map((log) => ({
+        source: 'audit',
+        id: log._id,
+        status: log.status,
+        message: log.errorMessage || `${log.action} failed`,
+        occurredAt: log.createdAt,
+        companyId: log.companyId || null,
+      })),
+    ]
+      .sort((left, right) => new Date(right.occurredAt) - new Date(left.occurredAt))
+      .slice(0, 20);
+
+    return sendSuccess(res, 200, 'System health fetched successfully', {
+      overallStatus,
+      checkedAt: new Date().toISOString(),
+      services,
+      kpis: {
+        tenantCount,
+        activeTenantCount,
+        activeUserCount,
+        activeAutomationCount,
+      },
+      issueLogs,
+    });
+  } catch (error) {
+    return sendError(res, 500, 'Failed to fetch system health', error.message);
   }
 };
 

@@ -153,7 +153,14 @@ exports.updateApplicationStatus = async (req, res) => {
 
 exports.getApplications = async (req, res) => {
   try {
-    const applications = await Applicant.find(await getScopedApplicationFilter(req))
+    const applications = await Applicant.find(
+      await getScopedApplicationFilter(
+        req,
+        req.query.branchId && mongoose.Types.ObjectId.isValid(req.query.branchId)
+          ? { branchId: new mongoose.Types.ObjectId(req.query.branchId) }
+          : {}
+      )
+    )
       .populate('studentId')
       .populate('countryWorkflowId')
       .populate('assignedOfficer', 'name email role')

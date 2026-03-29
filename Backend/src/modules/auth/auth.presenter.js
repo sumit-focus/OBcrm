@@ -29,8 +29,14 @@ const serializeAuthUser = async (user, company = null, options = {}) => {
       ? await Branch.findById(user.branchId).select('name code isHeadOffice').lean()
       : null);
   const effectiveAccess = options.effectiveAccess || (await buildEffectiveAccess(user));
+  const subscription =
+    options.subscription?.toObject?.() ||
+    options.subscription ||
+    null;
+  const impersonation = options.impersonation || {};
 
   return {
+    _id: user._id,
     id: user._id,
     name: user.name,
     email: user.email,
@@ -50,12 +56,19 @@ const serializeAuthUser = async (user, company = null, options = {}) => {
     effectivePermissions: effectiveAccess.permissions,
     fieldAccess: effectiveAccess.fieldAccess,
     permissionBundles: effectiveAccess.bundles,
+    isOwnerImpersonation: Boolean(impersonation.isOwnerImpersonation),
+    impersonatedBy: impersonation.impersonatedBy || null,
+    subscription,
+    featureAccess:
+      subscription?.featureAccess ||
+      company?.subscription?.featureAccess ||
+      {},
     company: company
       ? {
         id: company._id,
         name: company.name,
         settings: company.settings,
-        subscription: company.subscription,
+        subscription: subscription || company.subscription,
       }
       : undefined,
     isActive: user.isActive,

@@ -17,13 +17,21 @@ import {
   formatDateTime,
 } from '@/components/app/shared.js';
 import { CompleteFollowUpModal } from '@/components/leads/follow-up-modals';
-import { useAuth } from '@/context/AuthContext';
+import {
+  TenantWorkspaceFallback,
+  useTenantWorkspaceAccess,
+} from '@/components/tenant/TenantWorkspaceGate';
 import { leadAPI } from '@/services/api';
+import { hasPermission } from '@/services/access';
 import { useLeadStore } from '@/src/stores/AppDataStore';
 import { CalendarCheck2, Clock3, RefreshCw, UserRoundCheck } from 'lucide-react';
 
 export default function FollowUpsPage() {
-  const { user } = useAuth();
+  const {
+    user,
+    hasTenantWorkspace,
+    isLoading: workspaceAccessLoading,
+  } = useTenantWorkspaceAccess();
   const [actionError, setActionError] = useState('');
   const [filters, setFilters] = useState({
     search: '',
@@ -40,7 +48,7 @@ export default function FollowUpsPage() {
     loadFollowUps,
   } = useLeadStore();
 
-  const canTriggerReminderSweep = ['super_admin', 'admin', 'manager'].includes(user?.role);
+  const canTriggerReminderSweep = hasPermission(user, 'followups', 'manage');
 
   const loadPage = useCallback(async () => {
     try {
@@ -62,10 +70,10 @@ export default function FollowUpsPage() {
   const error = actionError || storeError;
 
   useEffect(() => {
-    if (user?.role) {
+    if (!workspaceAccessLoading && hasTenantWorkspace && user?.role) {
       loadPage();
     }
-  }, [loadPage, user?.role]);
+  }, [hasTenantWorkspace, loadPage, user?.role, workspaceAccessLoading]);
 
   const summaryCards = useMemo(
     () => [
@@ -93,6 +101,8 @@ export default function FollowUpsPage() {
     ],
     [summary]
   );
+  const showTenantWorkspaceFallback =
+    !workspaceAccessLoading && !hasTenantWorkspace;
 
   const handleCompleteFollowUp = async (form) => {
     if (!selectedItem) {
@@ -134,6 +144,14 @@ export default function FollowUpsPage() {
       setRunningReminderSweep(false);
     }
   };
+
+  if (workspaceAccessLoading) {
+    return <LoadingState label="Preparing workspace access..." />;
+  }
+
+  if (showTenantWorkspaceFallback) {
+    return <TenantWorkspaceFallback />;
+  }
 
   return (
     <AppShell
@@ -219,7 +237,7 @@ export default function FollowUpsPage() {
               description="Track scheduled touchpoints, reminder status, and completion outcomes in one operational queue."
             />
 
-            {followUps.length === 0 ? (
+            {followUps?.length === 0 ? (
               <div className="mt-6">
                 <EmptyState
                   title="No follow-ups found"

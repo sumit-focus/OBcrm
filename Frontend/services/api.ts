@@ -5,6 +5,7 @@ type Data = Record<string, unknown>;
 
 export const superAdminAPI = {
   getOverview: () => apiClient.get('/super-admin/overview'),
+  getSystemHealth: () => apiClient.get('/super-admin/system-health'),
   getOnboardingRecommendation: (data: Data) =>
     apiClient.post('/super-admin/onboarding/recommendations', data),
   getOnboardingRequests: (params?: Params) => apiClient.get('/super-admin/onboarding', { params }),
@@ -25,6 +26,7 @@ export const superAdminAPI = {
   applyTemplate: (id: string, templateKey: string) =>
     apiClient.post(`/super-admin/tenants/${id}/apply-template`, { templateKey }),
   impersonateTenant: (id: string) => apiClient.post(`/super-admin/tenants/${id}/impersonate`),
+  exitImpersonation: () => apiClient.post('/super-admin/impersonation/exit'),
   deleteTenant: (id: string) => apiClient.delete(`/super-admin/tenants/${id}`),
   getBillingPlans: () => apiClient.get('/super-admin/billing-plans'),
   saveTemplate: (data: Data) => apiClient.post('/super-admin/templates', data),
@@ -51,9 +53,19 @@ export const applicationAPI = {
 
 export const catalogAPI = {
   getCatalog: (params?: Params) => apiClient.get('/catalog', { params }),
-  createCatalogItem: (data: Data) => apiClient.post('/catalog', data),
-  updateCatalogItem: (id: string, data: Data) => apiClient.put(`/catalog/${id}`, data),
-  deleteCatalogItem: (id: string) => apiClient.delete(`/catalog/${id}`),
+  getUniversities: (params?: Params) => apiClient.get('/catalog/universities', { params }),
+  createUniversity: (data: Data) => apiClient.post('/catalog/universities', data),
+  updateUniversity: (id: string, data: Data) => apiClient.put(`/catalog/universities/${id}`, data),
+  getCourses: (params?: Params) => apiClient.get('/catalog/courses', { params }),
+  createCourse: (data: Data) => apiClient.post('/catalog/courses', data),
+  updateCourse: (id: string, data: Data) => apiClient.put(`/catalog/courses/${id}`, data),
+  previewImport: (data: Data) => apiClient.post('/catalog/imports/preview', data),
+  executeImport: (data: Data) => apiClient.post('/catalog/imports/execute', data),
+  previewImportFromUrl: (data: Data) => apiClient.post('/catalog/imports/url-preview', data),
+  executeImportFromUrl: (data: Data) => apiClient.post('/catalog/imports/url-execute', data),
+  getImportLogs: (params?: Params) => apiClient.get('/catalog/imports/logs', { params }),
+  createCatalogItem: (data: Data) => apiClient.post('/catalog/universities', data),
+  updateCatalogItem: (id: string, data: Data) => apiClient.put(`/catalog/universities/${id}`, data),
 };
 
 export const leadAPI = {
@@ -86,38 +98,58 @@ export const leadAPI = {
 
 export const publicAPI = {
   getForm: (slug: string) => apiClient.get(`/public/forms/${slug}`),
-  submitForm: (slug: string, data: Data) => apiClient.post(`/public/forms/${slug}`, data),
+  submitForm: (slug: string, data: Data) => apiClient.post(`/public/forms/${slug}/submit`, data),
   getQRCode: (id: string) => apiClient.get(`/public/qr/${id}`),
+  getQRCodeLanding: (id: string) => apiClient.get(`/public/qr/${id}`),
 };
 
 export const platformAPI = {
   getIntegrations: (params?: Params) => apiClient.get('/platform/integrations', { params }),
   createIntegration: (data: Data) => apiClient.post('/platform/integrations', data),
-  updateIntegration: (id: string, data: Data) => apiClient.put(`/platform/integrations/${id}`, data),
-  deleteIntegration: (id: string) => apiClient.delete(`/platform/integrations/${id}`),
+  saveIntegration: (data: Data) => apiClient.post('/platform/integrations', data),
   getAutomations: (params?: Params) => apiClient.get('/platform/automations', { params }),
   saveAutomation: (data: Data) => apiClient.post('/platform/automations', data),
-  getPublicForms: (params?: Params) => apiClient.get('/platform/public-forms', { params }),
-  createPublicForm: (data: Data) => apiClient.post('/platform/public-forms', data),
-  updatePublicForm: (id: string, data: Data) => apiClient.put(`/platform/public-forms/${id}`, data),
-  deletePublicForm: (id: string) => apiClient.delete(`/platform/public-forms/${id}`),
+  getForms: (params?: Params) => apiClient.get('/platform/forms', { params }),
+  saveForm: (data: Data) => apiClient.post('/platform/forms', data),
+  getPublicForms: (params?: Params) => apiClient.get('/platform/forms', { params }),
+  createPublicForm: (data: Data) => apiClient.post('/platform/forms', data),
+  getWebsiteIntegrations: (params?: Params) =>
+    apiClient.get('/platform/website-integrations', { params }),
+  saveWebsiteIntegration: (data: Data) => apiClient.post('/platform/website-integrations', data),
+  getQRCodes: (params?: Params) => apiClient.get('/platform/qr-codes', { params }),
+  createQRCode: (data: Data) => apiClient.post('/platform/qr-codes', data),
   getBillingOverview: (params?: Params) => apiClient.get('/platform/billing', { params }),
 };
 
 export const intelligenceAPI = {
+  getOverview: (params?: Params) => apiClient.get('/intelligence/overview', { params }),
+  listDatasets: (params?: Params) => apiClient.get('/intelligence/datasets', { params }),
+  uploadDataset: (data: FormData) => apiClient.post('/intelligence/datasets/upload', data),
+  getDatasetById: (id: string) => apiClient.get(`/intelligence/datasets/${id}`),
+  reanalyzeDataset: (id: string) => apiClient.post(`/intelligence/datasets/${id}/reanalyze`),
+  createDatasetReport: (id: string) => apiClient.post(`/intelligence/datasets/${id}/report`),
+  listReports: (params?: Params) => apiClient.get('/intelligence/reports', { params }),
+  getReportById: (id: string) => apiClient.get(`/intelligence/reports/${id}`),
+  downloadReportPdf: (id: string) =>
+    apiClient.get(`/intelligence/reports/${id}/pdf`, { responseType: 'blob' }),
+  updateReportSharing: (id: string, data: Data) =>
+    apiClient.post(`/intelligence/reports/${id}/share`, data),
+  getSharedReport: (token: string) => apiClient.get(`/intelligence/share/${token}`),
   getIntelligenceReport: (id: string) => apiClient.get(`/intelligence/reports/${id}`),
-  shareIntelligenceReport: (id: string) => apiClient.post(`/intelligence/reports/${id}/share`),
+  shareIntelligenceReport: (id: string, data?: Data) =>
+    apiClient.post(`/intelligence/reports/${id}/share`, data),
   getSharedIntelligenceReport: (token: string) => apiClient.get(`/intelligence/share/${token}`),
-  getIntelligenceWorkspace: () => apiClient.get('/intelligence/workspace'),
-  askIntelligence: (data: Data) => apiClient.post('/intelligence/ask', data),
 };
 
 export const invoiceAPI = {
   getInvoices: (params?: Params) => apiClient.get('/invoices', { params }),
-  getInvoice: (id: string) => apiClient.get(`/invoices/${id}`),
   createInvoice: (data: Data) => apiClient.post('/invoices', data),
-  updateInvoice: (id: string, data: Data) => apiClient.put(`/invoices/${id}`, data),
-  deleteInvoice: (id: string) => apiClient.delete(`/invoices/${id}`),
+  updateStatus: (id: string, status: string, paymentMethod?: string) =>
+    apiClient.patch(`/invoices/${id}/status`, {
+      status,
+      ...(paymentMethod ? { paymentMethod } : {}),
+    }),
+  sendEmail: (id: string) => apiClient.post(`/invoices/${id}/send-email`),
 };
 
 export const studentAPI = {
@@ -160,12 +192,13 @@ export const organizationAPI = {
 export const transferAPI = {
   getTransfers: (params?: Params) => apiClient.get('/transfers', { params }),
   createTransfer: (data: Data) => apiClient.post('/transfers', data),
-  getTransfer: (id: string) => apiClient.get(`/transfers/${id}`),
-  updateTransfer: (id: string, data: Data) => apiClient.put(`/transfers/${id}`, data),
-  deleteTransfer: (id: string) => apiClient.delete(`/transfers/${id}`),
+  approveTransfer: (id: string, data?: Data) => apiClient.post(`/transfers/${id}/approve`, data),
+  rejectTransfer: (id: string, data?: Data) => apiClient.post(`/transfers/${id}/reject`, data),
+  cancelTransfer: (id: string, data?: Data) => apiClient.post(`/transfers/${id}/cancel`, data),
 };
 
 export const visaAPI = {
+  getAll: (params?: Params) => apiClient.get('/visa', { params }),
   getVisaApplications: (params?: Params) => apiClient.get('/visa-applications', { params }),
 };
 
@@ -183,6 +216,7 @@ export const dashboardAPI = {
 };
 
 export const reportAPI = {
+  getSummary: (params?: Params) => apiClient.get('/reports/summary', { params }),
   getReports: (params?: Params) => apiClient.get('/reports/summary', { params }),
 };
 

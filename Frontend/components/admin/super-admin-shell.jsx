@@ -28,7 +28,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
-import { getInitials } from '@/components/app/shared';
+import { getInitials } from '@/components/app/shared.js';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -57,6 +57,12 @@ const NAV_ITEMS = [
     label: 'Tenants',
     icon: Building2,
     basePath: '/platform/tenants',
+  },
+  {
+    href: '/platform/alerts',
+    label: 'Health',
+    icon: Bell,
+    basePath: '/platform/alerts',
   },
   {
     href: '/platform/billing',

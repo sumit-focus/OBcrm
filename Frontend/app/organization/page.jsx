@@ -2,13 +2,15 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Building2, CreditCard, Globe2, ShieldCheck, Users, Workflow } from 'lucide-react';
-import AppShell from '@/components/app/app-shell';
+import AppShell from '@/components/app/app-shell.jsx';
 import {
   ErrorState,
   LoadingState,
   MetricCard,
   StatusPill,
-} from '@/components/app/shared';
+} from '@/components/app/shared.js';
+import WorkflowStageBuilder from '@/components/organization/WorkflowStageBuilder';
+import TenantFeatureGate from '@/components/tenant/TenantFeatureGate';
 import { useAuth } from '@/context/AuthContext';
 import { organizationAPI } from '@/services/api';
 import { hasPermission } from '@/services/access';
@@ -28,7 +30,36 @@ const emptyWorkflowForm = {
   firstResponseHours: 4,
   firstFollowUpHours: 8,
   offerDecisionHours: 72,
+  leadStageDefinitions: [
+    { label: 'Enquiry', actions: [], notificationTemplate: '', autoFollowUpHours: 0 },
+    { label: 'Counselling', actions: [], notificationTemplate: '', autoFollowUpHours: 0 },
+    { label: 'Docs', actions: [], notificationTemplate: '', autoFollowUpHours: 0 },
+    { label: 'Lodge', actions: [], notificationTemplate: '', autoFollowUpHours: 0 },
+    { label: 'Visa', actions: [], notificationTemplate: '', autoFollowUpHours: 0 },
+  ],
+  applicationStageDefinitions: [
+    { label: 'Draft', actions: [], notificationTemplate: '', autoFollowUpHours: 0 },
+    { label: 'Submitted', actions: [], notificationTemplate: '', autoFollowUpHours: 0 },
+    { label: 'Offer', actions: [], notificationTemplate: '', autoFollowUpHours: 0 },
+    { label: 'Visa', actions: [], notificationTemplate: '', autoFollowUpHours: 0 },
+    { label: 'Completed', actions: [], notificationTemplate: '', autoFollowUpHours: 0 },
+  ],
 };
+
+const createStageDefinition = (stage = {}, index = 0) => ({
+  key: stage.key || '',
+  label: stage.label || String(stage || ''),
+  order: Number(stage.order || index + 1),
+  actions: Array.isArray(stage.actions) ? stage.actions : [],
+  notificationTemplate: stage.notificationTemplate || '',
+  autoFollowUpHours: Number(stage.autoFollowUpHours || 0),
+});
+
+const parseStageDefinitionsFromText = (value = '') =>
+  String(value || '')
+    .split(',')
+    .map((item, index) => item.trim() ? createStageDefinition({ label: item.trim() }, index) : null)
+    .filter(Boolean);
 
 export default function OrganizationPage() {
   const { user } = useAuth();
@@ -84,6 +115,10 @@ export default function OrganizationPage() {
           firstResponseHours: firstWorkflow.slaRules?.firstResponseHours || 4,
           firstFollowUpHours: firstWorkflow.slaRules?.firstFollowUpHours || 8,
           offerDecisionHours: firstWorkflow.slaRules?.offerDecisionHours || 72,
+          leadStageDefinitions: (firstWorkflow.leadStages || []).map(createStageDefinition),
+          applicationStageDefinitions: (firstWorkflow.applicationStages || []).map(
+            createStageDefinition
+          ),
         });
       }
     } catch (requestError) {
@@ -169,22 +204,28 @@ export default function OrganizationPage() {
     try {
       await organizationAPI.saveCountryWorkflow({
         country: workflowForm.country,
-        leadStages: workflowForm.leadStages
-          .split(',')
-          .map((item, index) => ({
-            key: item.trim().toLowerCase().replace(/\s+/g, '_'),
-            label: item.trim(),
-            order: index + 1,
-          }))
-          .filter((item) => item.label),
-        applicationStages: workflowForm.applicationStages
-          .split(',')
-          .map((item, index) => ({
-            key: item.trim().toLowerCase().replace(/\s+/g, '_'),
-            label: item.trim(),
-            order: index + 1,
-          }))
-          .filter((item) => item.label),
+        leadStages: (workflowForm.leadStageDefinitions?.length
+          ? workflowForm.leadStageDefinitions
+          : parseStageDefinitionsFromText(workflowForm.leadStages)
+        ).map((item, index) => ({
+          key: (item.key || item.label || '').trim().toLowerCase().replace(/\s+/g, '_'),
+          label: item.label,
+          order: index + 1,
+          actions: Array.isArray(item.actions) ? item.actions : [],
+          notificationTemplate: item.notificationTemplate || '',
+          autoFollowUpHours: Number(item.autoFollowUpHours || 0),
+        })),
+        applicationStages: (workflowForm.applicationStageDefinitions?.length
+          ? workflowForm.applicationStageDefinitions
+          : parseStageDefinitionsFromText(workflowForm.applicationStages)
+        ).map((item, index) => ({
+          key: (item.key || item.label || '').trim().toLowerCase().replace(/\s+/g, '_'),
+          label: item.label,
+          order: index + 1,
+          actions: Array.isArray(item.actions) ? item.actions : [],
+          notificationTemplate: item.notificationTemplate || '',
+          autoFollowUpHours: Number(item.autoFollowUpHours || 0),
+        })),
         documentChecklist: workflowForm.documentChecklist
           .split(',')
           .map((item) => ({
@@ -342,6 +383,13 @@ export default function OrganizationPage() {
           </div>
 
           <div className="grid gap-6 xl:grid-cols-[1fr_1fr]">
+            <TenantFeatureGate
+              featureKey="advancedWorkflows"
+              title="Advanced workflows are disabled for this tenant"
+              description="Enable the advanced workflows feature flag to manage country-specific stage builders, follow-up cadence, and workflow metadata."
+              fallbackHref="/tenant/settings"
+              fallbackLabel="Open settings"
+            >
             <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
               <div className="flex items-start justify-between gap-4">
                 <div>
@@ -384,6 +432,12 @@ export default function OrganizationPage() {
                           firstResponseHours: workflow.slaRules?.firstResponseHours || 4,
                           firstFollowUpHours: workflow.slaRules?.firstFollowUpHours || 8,
                           offerDecisionHours: workflow.slaRules?.offerDecisionHours || 72,
+                          leadStageDefinitions: (workflow.leadStages || []).map(
+                            createStageDefinition
+                          ),
+                          applicationStageDefinitions: (workflow.applicationStages || []).map(
+                            createStageDefinition
+                          ),
                         })
                       }
                       className="w-full rounded-2xl border border-slate-200 p-4 text-left transition hover:border-teal-300 hover:bg-teal-50/60"
@@ -410,26 +464,49 @@ export default function OrganizationPage() {
                       }
                     />
                   </label>
-                  {[
-                    ['leadStages', 'Lead stages (comma separated)'],
-                    ['applicationStages', 'Application stages (comma separated)'],
-                    ['documentChecklist', 'Document checklist (comma separated)'],
-                  ].map(([field, label]) => (
-                    <label key={field} className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-700">{label}</span>
-                      <textarea
-                        rows={3}
-                        className={inputClassName}
-                        value={workflowForm[field]}
-                        onChange={(event) =>
-                          setWorkflowForm((current) => ({
-                            ...current,
-                            [field]: event.target.value,
-                          }))
-                        }
-                      />
-                    </label>
-                  ))}
+                  <WorkflowStageBuilder
+                    title="Lead workflow builder"
+                    description="Drag and reorder counselling stages, then attach stage-specific actions and reminder intent."
+                    stages={workflowForm.leadStageDefinitions || []}
+                    onChange={(nextStages) =>
+                      setWorkflowForm((current) => ({
+                        ...current,
+                        leadStageDefinitions: nextStages,
+                        leadStages: nextStages.map((item) => item.label).filter(Boolean).join(', '),
+                      }))
+                    }
+                  />
+                  <WorkflowStageBuilder
+                    title="Application workflow builder"
+                    description="Control applicant progression from draft to offer and visa readiness with the saved stage order."
+                    stages={workflowForm.applicationStageDefinitions || []}
+                    onChange={(nextStages) =>
+                      setWorkflowForm((current) => ({
+                        ...current,
+                        applicationStageDefinitions: nextStages,
+                        applicationStages: nextStages
+                          .map((item) => item.label)
+                          .filter(Boolean)
+                          .join(', '),
+                      }))
+                    }
+                  />
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-slate-700">
+                      Document checklist (comma separated)
+                    </span>
+                    <textarea
+                      rows={3}
+                      className={inputClassName}
+                      value={workflowForm.documentChecklist}
+                      onChange={(event) =>
+                        setWorkflowForm((current) => ({
+                          ...current,
+                          documentChecklist: event.target.value,
+                        }))
+                      }
+                    />
+                  </label>
                   <div className="grid gap-4 md:grid-cols-2">
                     {[
                       ['initialHours', 'Initial follow-up hours'],
@@ -479,6 +556,7 @@ export default function OrganizationPage() {
                 </form>
               </div>
             </section>
+            </TenantFeatureGate>
 
             <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
               <div className="flex items-start justify-between gap-4">

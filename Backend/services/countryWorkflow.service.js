@@ -122,6 +122,13 @@ const normalizeStage = (stage, fallbackOrder = 0) => {
         .replace(/_/g, ' ')
         .replace(/\b\w/g, (char) => char.toUpperCase()),
     order: Number.isFinite(Number(stage?.order)) ? Number(stage.order) : fallbackOrder,
+    actions: Array.isArray(stage?.actions)
+      ? stage.actions.map((item) => String(item || '').trim()).filter(Boolean)
+      : [],
+    notificationTemplate: String(stage?.notificationTemplate || '').trim(),
+    autoFollowUpHours: Number.isFinite(Number(stage?.autoFollowUpHours))
+      ? Number(stage.autoFollowUpHours)
+      : 0,
   };
 };
 

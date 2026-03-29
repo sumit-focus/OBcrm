@@ -1,20 +1,15 @@
-# TypeScript & Syntax Error Fixes
+# API Frontend/Backend Alignment Fixes
 
-## Plan Summary
+## Current Progress: 0/8
 
-Fix 3 specific errors with minimal changes:
+- [x] 1. Create feature branch `blackboxai/api-mismatch-fixes` ✓
+- [x] 2. Verify backend support for follow-up APIs ✓ No dedicated completeFollowUp found - gap
+- [ ] 3. Gap - no backend match, no add (recommend backend endpoint or use updateLead)
+- [x] 4. Fixed applications → applicants path mismatch ✓
+- [x] 5. No student create UI found - gap (backend ready) ✓
+- [ ] 6. Align student create payload if UI exists (fullName, phone etc.)
+- [ ] 7. Frontend build `npm run build` in Frontend/, fix any linter errors from changes
+- [ ] 8. Test key flows (lead create, notifications mark, follow-up complete)
+- [ ] 9. Commit changes and create PR
 
-1. Frontend/app/notifications/page.tsx - unknown state typing (add interfaces for Notification/ Meta)
-2. Frontend/services/api.ts - implicit any params (add Params/Data types)
-3. Backend/controllers/auth.controller.js - invalid chars near line 98 (clean stray \\n\\n)
-
-## Steps
-
-- [x] Step 1: Fix Backend/controllers/auth.controller.js syntax (remove extra newlines, added serialize stubs)
-- [ ] Step 2: Add types to Frontend/services/api.ts
-- [ ] Step 3: Add types to Frontend/app/notifications/page.tsx
-- [ ] Step 4: Validate Backend JS syntax
-- [ ] Step 5: Validate Frontend TS
-- [ ] Step 6: Mark complete
-
-**Current Progress: Step 3 complete, validating...**
+**Safety:** No changes to working leads/auth. Root cause only.

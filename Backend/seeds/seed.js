@@ -1,825 +1,901 @@
-/**
- * Seed file for Trust Education CRM+ERP
- * Seeds: Company, branches, users, leads, visa rules, sample visa applications
- * Run: node seeds/seed.js
- */
+#!/usr/bin/env node
+/* eslint-disable no-console */
 
-require('dotenv').config({ path: '../.env' });
+const path = require('path');
+const dotenv = require('dotenv');
+
+[
+  path.resolve(__dirname, '../../.env'),
+  path.resolve(__dirname, '../.env'),
+].forEach((envPath) => {
+  dotenv.config({ path: envPath, override: false });
+});
+
 const mongoose = require('mongoose');
 
-const Company = require('../models/Company');
-const User = require('../models/User');
+const Applicant = require('../models/Applicant');
 const Branch = require('../models/Branch');
+const BulkImportLog = require('../models/BulkImportLog');
+const Company = require('../models/Company');
+const Course = require('../models/Course');
+const Invoice = require('../models/Invoice');
 const Lead = require('../models/Lead');
+const Notification = require('../models/Notification');
 const Student = require('../models/Student');
-const VisaRule = require('../models/VisaRule');
+const TransferRequest = require('../models/TransferRequest');
+const University = require('../models/University');
+const User = require('../models/User');
 const VisaApplication = require('../models/VisaApplication');
+const { ensureCompanySaaSSetup } = require('../services/tenantProvisioning.service');
 
 const MONGO_URI = process.env.MONGO_URI;
+const DEMO_PASSWORD = process.env.DEMO_SEED_PASSWORD || 'Trust@2026!';
 
-if (!MONGO_URI) {
-  throw new Error('MONGO_URI is required to run the seed script.');
-}
-
-async function seed() {
-  await mongoose.connect(MONGO_URI);
-  console.log('✅ Connected to MongoDB');
-
-  // ─── Clean collections ─────────────────────────────────────────────────────
-  await Promise.all([
-    Company.deleteMany({}),
-    User.deleteMany({}),
-    Branch.deleteMany({}),
-    Lead.deleteMany({}),
-    VisaRule.deleteMany({}),
-    VisaApplication.deleteMany({}),
-  ]);
-  console.log('🗑️  Cleared existing data');
-
-  // ─── 1. Company ───────────────────────────────────────────────────────────
-  const company = await Company.create({
-    companyId: 'COMP_TRUST2026',
-    name: 'Trust Education Foundation',
-    email: 'info@trusteducation.com.np',
-    phone: '+977-1-4567890',
-    website: 'https://www.trusteducation.com.np',
+const DEMO_TENANTS = [
+  {
+    key: 'trust',
+    companyId: 'COMP_TRUST_DEMO',
+    name: 'Trust Education Demo',
+    email: 'ops@trusteducationdemo.com',
     country: 'Nepal',
     timezone: 'Asia/Kathmandu',
-    industry: 'Education',
-    subscription: {
+    website: 'https://trusteducationdemo.com',
+    primaryColor: '#0f766e',
+    secondaryColor: '#0f172a',
+    accentColor: '#2dd4bf',
+    extraBranches: [
+      {
+        name: 'Kathmandu Branch',
+        code: 'KTM',
+        city: 'Kathmandu',
+        country: 'Nepal',
+      },
+      {
+        name: 'Pokhara Branch',
+        code: 'PKR',
+        city: 'Pokhara',
+        country: 'Nepal',
+      },
+    ],
+  },
+  {
+    key: 'northstar',
+    companyId: 'COMP_NORTHSTAR_DEMO',
+    name: 'North Star Education Demo',
+    email: 'ops@northstaredu-demo.com',
+    country: 'Nepal',
+    timezone: 'Asia/Kathmandu',
+    website: 'https://northstaredu-demo.com',
+    primaryColor: '#1d4ed8',
+    secondaryColor: '#0f172a',
+    accentColor: '#f59e0b',
+    extraBranches: [
+      {
+        name: 'Lalitpur Branch',
+        code: 'LTP',
+        city: 'Lalitpur',
+        country: 'Nepal',
+      },
+    ],
+  },
+];
+
+const addDays = (date, days) => {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return next;
+};
+
+const addHours = (date, hours) => {
+  const next = new Date(date);
+  next.setHours(next.getHours() + hours);
+  return next;
+};
+
+const requireMongoUri = () => {
+  if (!MONGO_URI) {
+    throw new Error('MONGO_URI is required to run the demo seed.');
+  }
+};
+
+const assertSafeExecution = () => {
+  if (
+    String(process.env.NODE_ENV || '').trim().toLowerCase() === 'production' &&
+    String(process.env.ALLOW_PRODUCTION_DEMO_SEED || '')
+      .trim()
+      .toLowerCase() !== 'true'
+  ) {
+    throw new Error(
+      'Refusing to run demo seed in production without ALLOW_PRODUCTION_DEMO_SEED=true.'
+    );
+  }
+};
+
+const normalizeEmail = (value) => String(value || '').trim().toLowerCase();
+
+const ensureCompany = async (config) => {
+  let company =
+    (await Company.findOne({ companyId: config.companyId })) ||
+    (await Company.findOne({ email: normalizeEmail(config.email) }));
+
+  if (!company) {
+    company = new Company({
+      companyId: config.companyId,
+      name: config.name,
+      email: normalizeEmail(config.email),
+      country: config.country,
+      timezone: config.timezone,
+      website: config.website,
+      industry: 'Education',
+      subscription: {
+        plan: 'enterprise',
+        status: 'active',
+      },
+      limits: {
+        maxUsers: 100,
+        maxStudents: 10000,
+        maxCounselors: 200,
+        storageGB: 100,
+      },
+      settings: {
+        currency: 'USD',
+        theme: 'light',
+        primaryColor: config.primaryColor,
+        secondaryColor: config.secondaryColor,
+        accentColor: config.accentColor,
+        fontFamily: 'DM Sans',
+        supportEmail: normalizeEmail(config.email),
+        transferApprovalRequired: false,
+        branchVisibilityMode: 'shared',
+      },
+      billing: {
+        billingEmail: normalizeEmail(config.email),
+        companyName: config.name,
+      },
+      isActive: true,
+    });
+  } else {
+    company.name = config.name;
+    company.email = normalizeEmail(config.email);
+    company.country = config.country;
+    company.timezone = config.timezone;
+    company.website = config.website;
+    company.subscription = {
+      ...(company.subscription || {}),
       plan: 'enterprise',
       status: 'active',
-    },
-    settings: {
+    };
+    company.settings = {
+      ...(company.settings || {}),
       currency: 'USD',
-      timezone: 'Asia/Kathmandu',
-    },
-    branding: {
-      primaryColor: '#6366f1',
-      secondaryColor: '#818cf8',
-      name: 'Trust Education Foundation',
-    },
+      theme: 'light',
+      primaryColor: config.primaryColor,
+      secondaryColor: config.secondaryColor,
+      accentColor: config.accentColor,
+      fontFamily: 'DM Sans',
+      supportEmail: normalizeEmail(config.email),
+      transferApprovalRequired: false,
+      branchVisibilityMode: 'shared',
+    };
+    company.isActive = true;
+  }
+
+  await company.save();
+  await ensureCompanySaaSSetup(company._id);
+
+  const headOffice = await Branch.findOne({ companyId: company._id, isHeadOffice: true });
+  if (!headOffice) {
+    throw new Error(`Head office branch missing for ${company.name}.`);
+  }
+
+  const extraBranches = [];
+  for (const branchConfig of config.extraBranches || []) {
+    const branch = await Branch.findOneAndUpdate(
+      { companyId: company._id, name: branchConfig.name },
+      {
+        $set: {
+          code: branchConfig.code,
+          city: branchConfig.city,
+          country: branchConfig.country,
+          location: branchConfig.city,
+          isActive: true,
+          visibility: 'tenant',
+        },
+        $setOnInsert: {
+          companyId: company._id,
+        },
+      },
+      { new: true, upsert: true, runValidators: true }
+    );
+    extraBranches.push(branch);
+  }
+
+  company.headOfficeBranchId = headOffice._id;
+  await company.save();
+
+  return {
+    company,
+    headOffice,
+    branches: [headOffice, ...extraBranches],
+  };
+};
+
+const clearCompanyDemoData = async (companyId) => {
+  await Promise.all([
+    Applicant.deleteMany({ companyId }),
+    BulkImportLog.deleteMany({ companyId }),
+    Course.deleteMany({ companyId }),
+    Invoice.deleteMany({ companyId }),
+    Lead.deleteMany({ companyId }),
+    Notification.deleteMany({ companyId }),
+    Student.deleteMany({ companyId }),
+    TransferRequest.deleteMany({ companyId }),
+    University.deleteMany({ companyId }),
+    VisaApplication.deleteMany({ companyId }),
+  ]);
+};
+
+const upsertUser = async ({
+  companyId,
+  branchId,
+  accessibleBranchIds = [],
+  email,
+  name,
+  role,
+  primaryRoleKey,
+  isHeadOffice = false,
+  managerEnabled = false,
+}) => {
+  const normalizedEmail = normalizeEmail(email);
+  let user = await User.findOne({ companyId, email: normalizedEmail }).select('+password');
+
+  if (!user) {
+    user = new User({ companyId, email: normalizedEmail });
+  }
+
+  user.name = name;
+  user.companyId = companyId;
+  user.branchId = branchId;
+  user.accessibleBranchIds = accessibleBranchIds;
+  user.additionalBranchIds = [];
+  user.role = role;
+  user.primaryRoleKey = primaryRoleKey;
+  user.isHeadOffice = isHeadOffice;
+  user.managerEnabled = managerEnabled;
+  user.isActive = true;
+  user.loginAttempts = 0;
+  user.lockUntil = null;
+  user.password = DEMO_PASSWORD;
+
+  await user.save();
+  return user;
+};
+
+const createTrustDemoData = async ({
+  company,
+  headOffice,
+  branches,
+  users,
+}) => {
+  const now = new Date();
+  const kathmanduBranch = branches.find((branch) => branch.name === 'Kathmandu Branch') || headOffice;
+  const pokharaBranch = branches.find((branch) => branch.name === 'Pokhara Branch') || headOffice;
+
+  const university1 = await University.create({
+    companyId: company._id,
+    name: 'Swinburne University of Technology',
+    country: 'Australia',
+    city: 'Melbourne',
+    website: 'https://www.swinburne.edu.au',
+    intakeMonths: ['February', 'July'],
+    englishRequirements: 'IELTS 6.0 overall',
+    isActive: true,
   });
-  console.log('✅ Company created:', company.name);
 
-  // ─── 2. Branches ─────────────────────────────────────────────────────────
-  const [mainBranch, lalitpurBranch, pokharaBranch] = await Branch.insertMany([
-    {
-      companyId: company._id,
-      name: 'Kathmandu Head Office',
-      city: 'Kathmandu',
-      country: 'Nepal',
-      isActive: true,
-    },
-    {
-      companyId: company._id,
-      name: 'Lalitpur Branch',
-      city: 'Lalitpur',
-      country: 'Nepal',
-      isActive: true,
-    },
-    {
-      companyId: company._id,
-      name: 'Pokhara Branch',
-      city: 'Pokhara',
-      country: 'Nepal',
-      isActive: true,
-    },
-  ]);
-  console.log('✅ Branches created: 3');
+  const university2 = await University.create({
+    companyId: company._id,
+    name: 'University of Hertfordshire',
+    country: 'United Kingdom',
+    city: 'Hatfield',
+    website: 'https://www.herts.ac.uk',
+    intakeMonths: ['January', 'September'],
+    englishRequirements: 'IELTS 6.0 overall',
+    isActive: true,
+  });
 
-  // ─── 3. Users (Admin + Counsellors) ──────────────────────────────────────
-  const bcrypt = require('bcrypt');
-  const hashedPwd = await bcrypt.hash('Trust@2025', 10);
+  await Course.create({
+    companyId: company._id,
+    universityId: university1._id,
+    name: 'Master of Information Technology',
+    level: 'Postgraduate',
+    discipline: 'Technology',
+    feeAmount: 23500,
+    currency: 'AUD',
+    intakeMonths: ['February', 'July'],
+    country: 'Australia',
+    campus: 'Melbourne',
+    isActive: true,
+  });
 
-  const [superAdmin, counsellor1, counsellor2, counsellor3] = await User.insertMany([
-    {
-      companyId: company._id,
-      branchId: mainBranch._id,
-      name: 'Super Admin',
-      email: 'admin@trusteducation.com',
-      password: hashedPwd,
-      role: 'super_admin',
-      isActive: true,
-    },
-    {
-      companyId: company._id,
-      branchId: mainBranch._id,
-      name: 'Prakriti Tiwari',
-      email: 'prakriti@trusteducation.com',
-      password: hashedPwd,
-      role: 'counselor',
-      isActive: true,
-    },
-    {
-      companyId: company._id,
-      branchId: lalitpurBranch._id,
-      name: 'Manoj Shrestha',
-      email: 'manoj@trusteducation.com',
-      password: hashedPwd,
-      role: 'counselor',
-      isActive: true,
-    },
-    {
-      companyId: company._id,
-      branchId: pokharaBranch._id,
-      name: 'Sita Rana',
-      email: 'sita@trusteducation.com',
-      password: hashedPwd,
-      role: 'counselor',
-      isActive: true,
-    },
-  ]);
-  console.log('✅ Users created: 4');
+  await Course.create({
+    companyId: company._id,
+    universityId: university2._id,
+    name: 'BSc Computer Science',
+    level: 'Bachelor',
+    discipline: 'Technology',
+    feeAmount: 15500,
+    currency: 'GBP',
+    intakeMonths: ['January', 'September'],
+    country: 'United Kingdom',
+    campus: 'Hatfield',
+    isActive: true,
+  });
 
-  // ─── 4. Sample Leads ──────────────────────────────────────────────────────
-  await Lead.insertMany([
+  await BulkImportLog.create({
+    companyId: company._id,
+    branchId: headOffice._id,
+    module: 'universities',
+    mode: 'execute',
+    fileName: 'trust-demo-universities.json',
+    status: 'completed',
+    totalRows: 2,
+    successCount: 2,
+    failedCount: 0,
+    executedBy: users.tenantAdmin._id,
+  });
+
+  const leadConfigs = [
     {
-      companyId: company._id,
-      branchId: mainBranch._id,
-      firstName: 'Ronika',
-      lastName: 'Rai',
-      email: 'ronika.rai@gmail.com',
-      phone: '9841653526',
-      source: 'facebook',
-      status: 'new',
-      preferredCountries: ['United Kingdom'],
-      preferredStudyLevel: 'bachelor',
-      preferredIntake: 'September 2025',
-      budget: 2500000,
-      assignedCounsellor: counsellor1._id,
-      englishTest: { type: 'ielts', score: 6.5 },
-      education: { lastDegree: 'Higher Secondary', percentage: 75, passingYear: 2023 },
-      leadScore: 72,
-      leadCategory: 'hot',
-      tags: ['uk-bound', 'ielts-ready'],
-    },
-    {
-      companyId: company._id,
-      branchId: mainBranch._id,
-      firstName: 'Robin',
-      lastName: 'Tamang',
-      email: 'robin.tamang@gmail.com',
-      phone: '9841234567',
-      source: 'walk-in',
-      status: 'contacted',
-      preferredCountries: ['Canada'],
-      preferredStudyLevel: 'postgraduate',
-      budget: 3000000,
-      assignedCounsellor: counsellor2._id,
-      englishTest: { type: 'pte', score: 65 },
-      education: { lastDegree: 'Bachelor', percentage: 68, passingYear: 2022 },
-      leadScore: 78,
-      leadCategory: 'hot',
-    },
-    {
-      companyId: company._id,
-      branchId: lalitpurBranch._id,
-      firstName: 'Sagar',
-      lastName: 'Adhikari',
-      email: 'sagar.adhikari@gmail.com',
-      phone: '9845678901',
-      source: 'instagram',
-      status: 'qualified',
-      preferredCountries: ['Australia'],
-      preferredStudyLevel: 'bachelor',
-      budget: 2000000,
-      assignedCounsellor: counsellor1._id,
-      englishTest: { type: 'ielts', score: 6.0 },
-      education: { lastDegree: 'Higher Secondary', percentage: 70, passingYear: 2024 },
-      leadScore: 65,
-      leadCategory: 'warm',
-      tags: ['australia-visa-started'],
-    },
-    {
-      companyId: company._id,
-      branchId: mainBranch._id,
-      firstName: 'Priya',
-      lastName: 'Sharma',
-      email: 'priya.sharma@gmail.com',
-      phone: '9812345678',
-      source: 'referral',
-      status: 'counselling_done',
-      preferredCountries: ['United States'],
-      preferredStudyLevel: 'postgraduate',
-      budget: 4000000,
-      assignedCounsellor: counsellor3._id,
-      englishTest: { type: 'toefl', score: 95 },
-      education: { lastDegree: 'Bachelor', percentage: 80, passingYear: 2021, gpa: 3.5 },
-      leadScore: 85,
-      leadCategory: 'hot',
-    },
-    {
-      companyId: company._id,
-      branchId: pokharaBranch._id,
-      firstName: 'Amit',
-      lastName: 'Gurung',
-      email: 'amit.gurung@gmail.com',
-      phone: '9860123456',
+      firstName: 'Aarav',
+      lastName: 'Shrestha',
+      email: 'aarav.shrestha@example.com',
+      phone: '9800000001',
       source: 'website',
+      sourceType: 'website_form',
+      status: 'contacted',
+      branch: kathmanduBranch,
+      assignee: users.counsellor,
+      preferredCountries: ['Australia'],
+      courseLevel: 'Bachelor',
+      interestedCourse: 'Computer Science',
+      budget: 22000,
+      followUps: [
+        {
+          scheduledAt: addHours(now, -5),
+          scheduledBy: users.frontdesk._id,
+          type: 'call',
+          notes: 'Initial outreach after website enquiry.',
+          status: 'overdue',
+          counsellorName: users.counsellor.name,
+          reminderMeta: {
+            isOverdue: true,
+            lastReminderSentAt: addHours(now, -2),
+            reminderCount: 1,
+            reminderStatus: 'sent',
+            history: [
+              {
+                sentAt: addHours(now, -2),
+                status: 'sent',
+                message: 'Reminder sent to assigned counsellor.',
+              },
+            ],
+          },
+        },
+      ],
+    },
+    {
+      firstName: 'Maya',
+      lastName: 'Gurung',
+      email: 'maya.gurung@example.com',
+      phone: '9800000002',
+      source: 'referral',
+      sourceType: 'manual_entry',
+      status: 'qualified',
+      branch: kathmanduBranch,
+      assignee: users.counsellor,
+      preferredCountries: ['United Kingdom'],
+      courseLevel: 'Postgraduate',
+      interestedCourse: 'Business Analytics',
+      budget: 26000,
+      followUps: [
+        {
+          scheduledAt: addDays(now, -2),
+          scheduledBy: users.tenantAdmin._id,
+          type: 'email',
+          notes: 'Requested academic transcripts.',
+          status: 'completed',
+          completedAt: addDays(now, -1),
+          completedBy: users.counsellor._id,
+          outcomeType: 'next_followup_needed',
+          completionNotes: 'Student shared draft SOP and transcripts.',
+          counsellorName: users.counsellor.name,
+        },
+        {
+          scheduledAt: addHours(now, 18),
+          scheduledBy: users.counsellor._id,
+          type: 'meeting',
+          notes: 'Document review session.',
+          status: 'pending',
+          counsellorName: users.counsellor.name,
+        },
+      ],
+    },
+    {
+      firstName: 'Nabin',
+      lastName: 'Karki',
+      email: 'nabin.karki@example.com',
+      phone: '9800000003',
+      source: 'walk-in',
+      sourceType: 'manual_entry',
+      status: 'application_started',
+      branch: pokharaBranch,
+      assignee: users.counsellor,
+      preferredCountries: ['Australia'],
+      courseLevel: 'Postgraduate',
+      interestedCourse: 'Master of Information Technology',
+      budget: 24000,
+      followUps: [
+        {
+          scheduledAt: addDays(now, 2),
+          scheduledBy: users.counsellor._id,
+          type: 'whatsapp',
+          notes: 'Check application form progress.',
+          status: 'pending',
+          counsellorName: users.counsellor.name,
+        },
+      ],
+    },
+    {
+      firstName: 'Sanjana',
+      lastName: 'Rai',
+      email: 'sanjana.rai@example.com',
+      phone: '9800000004',
+      source: 'instagram',
+      sourceType: 'manual_entry',
       status: 'new',
-      preferredCountries: ['Germany'],
-      preferredStudyLevel: 'bachelor',
-      budget: 1500000,
-      assignedCounsellor: counsellor3._id,
-      education: { lastDegree: 'Higher Secondary', percentage: 65, passingYear: 2024 },
-      leadScore: 35,
-      leadCategory: 'cold',
-    },
-  ]);
-  console.log('✅ Sample leads created: 5');
-
-  // ─── 5. Visa Rules ────────────────────────────────────────────────────────
-  const visaRules = [
-    // ── UNITED KINGDOM ──────────────────────────────────────────────────────
-    {
-      country: 'United Kingdom',
-      countryCode: 'UK',
-      visaType: 'tier4',
-      studyLevel: ['bachelor', 'postgraduate', 'phd'],
-      embassy: 'British Embassy / UKVI',
-      processingCenter: 'VFS Global',
-      flagEmoji: '🇬🇧',
-      isActive: true,
-      requiredDocuments: [
-        { name: 'Valid Passport (6+ months validity)', category: 'identity', required: true },
-        {
-          name: 'Confirmation of Acceptance for Studies (CAS)',
-          category: 'academic',
-          required: true,
-        },
-        { name: 'Bank Statement (28 days original)', category: 'financial', required: true },
-        { name: 'IELTS/English Test Certificate', category: 'language', required: true },
-        { name: 'Academic Transcripts & Certificates', category: 'academic', required: true },
-        {
-          name: 'Proof of Tuition Fee Payment / Deposit Receipt',
-          category: 'financial',
-          required: true,
-        },
-        { name: 'Tuberculosis (TB) Test Certificate', category: 'medical', required: true },
-        { name: 'Parental Consent (if under 18)', category: 'other', required: false },
-        { name: 'Sponsor Letter & Bank Statements', category: 'financial', required: false },
-        { name: 'Photo (UK Biometric standard)', category: 'identity', required: true },
-      ],
-      optionalDocuments: [
-        { name: 'Previous UK Visa (if any)', category: 'travel', required: false },
-        { name: 'Gap Year Explanation Letter', category: 'academic', required: false },
-      ],
-      financialRequirements: {
-        currency: 'GBP',
-        maintenanceFundsRequired: 9207,
-        maintenanceFundsDescription: '£1,023 per month for 9 months for courses outside London',
-        tuitionDepositRequired: true,
-        livingCostPerMonth: 1023,
-        durationMonths: 9,
-        ihsRequired: true,
-        ihsCostPerYear: 776,
-        specialRequirements: [
-          'IHS Surcharge mandatory',
-          'Funds must be held for 28 consecutive days',
-        ],
-      },
-      languageRequirements: {
-        minIeltsOverall: 5.5,
-        minIeltsBand: 5.5,
-        minPteOverall: 42,
-        minToeflOverall: 69,
-        acceptedTests: ['ielts', 'pte', 'toefl', 'cambridge'],
-        notes: 'UKVI approved IELTS required, not Academic IELTS',
-      },
-      biometricRequired: true,
-      interviewRequired: false,
-      medicalRequired: false,
-      policeClearanceRequired: false,
-      casRequired: true,
-      tbTestRequired: true,
-      visaFee: 490,
-      visaFeeCurrency: 'GBP',
-      surchargeFee: 776,
-      surchargeCurrency: 'GBP',
-      processingTimeWeeksMin: 3,
-      processingTimeWeeksMax: 8,
-      rejectionReasonsCatalog: [
-        'Insufficient maintenance funds',
-        'Funds not held for 28 consecutive days',
-        'Invalid CAS',
-        'English test score below threshold',
-        'Credibility interview failed',
-        'False information provided',
-        'Immigration history concerns',
-      ],
-      preDepartureChecklist: [
-        'Collect BRP within 10 days of arrival',
-        'Register with GP',
-        'Open UK student bank account',
-        'Confirm university accommodation',
-        'Attend university welcome/induction',
-        'Register with local police (if required)',
-        'Understand work rights: 20h/week during term',
-      ],
-      workflowMilestones: [
-        { order: 1, key: 'cas_issued', label: 'CAS Issued by University', estimatedDays: 14 },
-        { order: 2, key: 'tb_test_done', label: 'TB Test Completed', estimatedDays: 3 },
-        {
-          order: 3,
-          key: 'funds_verified',
-          label: 'Bank Funds Verified (28 days)',
-          estimatedDays: 28,
-        },
-        { order: 4, key: 'ihs_paid', label: 'IHS Surcharge Paid', estimatedDays: 1 },
-        {
-          order: 5,
-          key: 'visa_application_submitted',
-          label: 'Visa Application Submitted Online',
-          estimatedDays: 1,
-        },
-        {
-          order: 6,
-          key: 'biometrics_done',
-          label: 'Biometrics Submitted at VFS',
-          estimatedDays: 3,
-        },
-        { order: 7, key: 'decision_received', label: 'Visa Decision Received', estimatedDays: 21 },
-      ],
-      notes:
-        'Student visa (Tier 4) for studies in the UK. Students from Nepal require a TB test certificate from an approved clinic.',
-    },
-
-    // ── UNITED STATES ────────────────────────────────────────────────────────
-    {
-      country: 'United States',
-      countryCode: 'US',
-      visaType: 'f1',
-      studyLevel: ['bachelor', 'postgraduate', 'phd', 'english_course'],
-      embassy: 'U.S. Embassy Kathmandu',
-      processingCenter: 'U.S. Embassy',
-      flagEmoji: '🇺🇸',
-      isActive: true,
-      requiredDocuments: [
-        { name: 'Valid Passport', category: 'identity', required: true },
-        {
-          name: 'I-20 (Certificate of Eligibility from University)',
-          category: 'academic',
-          required: true,
-        },
-        { name: 'DS-160 Confirmation Page', category: 'other', required: true },
-        { name: 'SEVIS Fee Receipt (Form I-901)', category: 'financial', required: true },
-        { name: 'Visa Application Fee Receipt (MRV fee)', category: 'financial', required: true },
-        { name: 'Bank Statements (past 6 months)', category: 'financial', required: true },
-        { name: 'Sponsor Affidavit of Support (I-134)', category: 'financial', required: true },
-        { name: 'Academic Transcripts & Degrees', category: 'academic', required: true },
-        { name: 'English Test (TOEFL/IELTS/Duolingo) Score', category: 'language', required: true },
-        { name: 'University Admission Letter', category: 'academic', required: true },
-        { name: 'Photos (5x5 cm, white background)', category: 'identity', required: true },
-      ],
-      optionalDocuments: [
-        { name: 'Employment Letter (for working sponsor)', category: 'other', required: false },
-        { name: 'Property/Assets Documentation', category: 'financial', required: false },
-        { name: 'Previous US Visa', category: 'travel', required: false },
-      ],
-      financialRequirements: {
-        currency: 'USD',
-        maintenanceFundsRequired: 25000,
-        maintenanceFundsDescription:
-          'Must demonstrate ability to cover tuition + living expenses for at least 1 year',
-        tuitionDepositRequired: false,
-        livingCostPerMonth: 1500,
-        durationMonths: 12,
-      },
-      languageRequirements: {
-        minIeltsOverall: 6.0,
-        minToeflOverall: 80,
-        minDuolingoScore: 110,
-        acceptedTests: ['ielts', 'toefl', 'duolingo', 'pte'],
-      },
-      biometricRequired: false,
-      interviewRequired: true,
-      medicalRequired: false,
-      policeClearanceRequired: false,
-      i20Required: true,
-      ds160Required: true,
-      sevisFeeRequired: true,
-      sevisFeeAmount: 350,
-      visaFee: 185,
-      visaFeeCurrency: 'USD',
-      processingTimeWeeksMin: 1,
-      processingTimeWeeksMax: 4,
-      rejectionReasonsCatalog: [
-        'Insufficient financial evidence',
-        'Strong ties to home country not proven',
-        'Intent to immigrate suspected',
-        'I-20 not from SEVP-approved school',
-        'Incomplete application',
-        'Visa denial under section 214(b)',
-      ],
-      preDepartureChecklist: [
-        'Complete SEVIS registration',
-        'Arrange campus or off-campus housing',
-        'Purchase US health insurance',
-        'Notify bank of international travel',
-        'Check in with DSO (Designated School Official) on arrival',
-        'Get SSN if working on campus',
-        'Understand OPT/CPT rules',
-      ],
-      workflowMilestones: [
-        {
-          order: 1,
-          key: 'i20_received',
-          label: 'I-20 Received from University',
-          estimatedDays: 14,
-        },
-        { order: 2, key: 'sevis_paid', label: 'SEVIS Fee Paid', estimatedDays: 1 },
-        { order: 3, key: 'ds160_completed', label: 'DS-160 Form Completed', estimatedDays: 2 },
-        { order: 4, key: 'mrf_paid', label: 'MRV (Visa) Fee Paid', estimatedDays: 1 },
-        {
-          order: 5,
-          key: 'appointment_booked',
-          label: 'Embassy Interview Appointment Booked',
-          estimatedDays: 5,
-        },
-        { order: 6, key: 'interview_done', label: 'Embassy Interview Completed', estimatedDays: 1 },
-        { order: 7, key: 'visa_approved', label: 'Visa Stamped in Passport', estimatedDays: 3 },
-      ],
-    },
-
-    // ── CANADA ────────────────────────────────────────────────────────────────
-    {
-      country: 'Canada',
-      countryCode: 'CA',
-      visaType: 'study_permit',
-      studyLevel: ['diploma', 'bachelor', 'postgraduate', 'phd'],
-      embassy: 'High Commission of Canada / IRCC',
-      processingCenter: 'VFS Global / Online',
-      flagEmoji: '🇨🇦',
-      isActive: true,
-      requiredDocuments: [
-        { name: 'Valid Passport', category: 'identity', required: true },
-        { name: 'Letter of Acceptance (LOA) from DLI', category: 'academic', required: true },
-        {
-          name: 'Proof of Financial Support (GIC or Bank Statement)',
-          category: 'financial',
-          required: true,
-        },
-        { name: 'English Test (IELTS/PTE/TOEFL) Score', category: 'language', required: true },
-        { name: 'Academic Transcripts & Certificates', category: 'academic', required: true },
-        { name: 'Biometric Fee Receipt', category: 'other', required: true },
-        { name: 'Statement of Purpose (SOP)', category: 'other', required: true },
-        { name: 'Photos (35mm x 45mm)', category: 'identity', required: true },
-        {
-          name: 'Provincial Attestation Letter (PAL) — if applicable',
-          category: 'academic',
-          required: false,
-        },
-        { name: 'Medical Exam (if requested)', category: 'medical', required: false },
-      ],
-      optionalDocuments: [
-        { name: 'Sponsor / Co-signer Documents', category: 'financial', required: false },
-        { name: 'Work Experience Letter', category: 'other', required: false },
-      ],
-      financialRequirements: {
-        currency: 'CAD',
-        maintenanceFundsRequired: 20635,
-        maintenanceFundsDescription: 'Tuition + CAD 10,000 living expenses (first year)',
-        tuitionDepositRequired: true,
-        livingCostPerMonth: 833,
-        durationMonths: 12,
-        gicRequired: true,
-        gicAmount: 10000,
-        sdsAvailable: true,
-        specialRequirements: [
-          'GIC of CAD 10,000 from approved institution (for SDS applicants)',
-          'Bank statement covering full tuition + living for 1 year for non-SDS',
-        ],
-      },
-      languageRequirements: {
-        minIeltsOverall: 6.0,
-        minIeltsBand: 6.0,
-        minPteOverall: 60,
-        acceptedTests: ['ielts', 'pte', 'toefl', 'duolingo'],
-      },
-      biometricRequired: true,
-      interviewRequired: false,
-      medicalRequired: false,
-      policeClearanceRequired: false,
-      loaRequired: true,
-      visaFee: 150,
-      visaFeeCurrency: 'CAD',
-      processingTimeWeeksMin: 4,
-      processingTimeWeeksMax: 16,
-      rejectionReasonsCatalog: [
-        'Insufficient financial documents',
-        'GIC not obtained',
-        'Weak ties to home country',
-        'Purpose of visit unclear',
-        'Misrepresentation',
-        'Application incomplete',
-      ],
-      preDepartureChecklist: [
-        'Activate GIC upon arrival at Canadian bank',
-        'Apply for SIN (Social Insurance Number)',
-        'Enroll in provincial health insurance plan (OHIP, MSP etc.)',
-        'Find accommodation (homestay / on-campus)',
-        'Attend international student orientation',
-        'Open Canadian bank account',
-      ],
-      workflowMilestones: [
-        {
-          order: 1,
-          key: 'loa_received',
-          label: 'Letter of Acceptance Received from DLI',
-          estimatedDays: 14,
-        },
-        { order: 2, key: 'gic_opened', label: 'GIC Account Opened', estimatedDays: 7 },
-        {
-          order: 3,
-          key: 'application_submitted_online',
-          label: 'Study Permit Application Submitted (IRCC)',
-          estimatedDays: 2,
-        },
-        {
-          order: 4,
-          key: 'biometrics_enrolled',
-          label: 'Biometrics Enrolled at VFS',
-          estimatedDays: 5,
-        },
-        {
-          order: 5,
-          key: 'medicals_done',
-          label: 'Medical Examination (if requested)',
-          estimatedDays: 7,
-        },
-        {
-          order: 6,
-          key: 'port_of_entry_letter',
-          label: 'Port of Entry (POE) Letter Received',
-          estimatedDays: 7,
-        },
-        {
-          order: 7,
-          key: 'arrival_study_permit',
-          label: 'Study Permit Issued at Port of Entry',
-          estimatedDays: 1,
-        },
-      ],
-    },
-
-    // ── AUSTRALIA ─────────────────────────────────────────────────────────────
-    {
-      country: 'Australia',
-      countryCode: 'AU',
-      visaType: 'student_visa',
-      studyLevel: ['certificate', 'diploma', 'bachelor', 'postgraduate', 'phd'],
-      embassy: 'Australian Embassy / Department of Home Affairs',
-      processingCenter: 'ImmiAccount (online)',
-      flagEmoji: '🇦🇺',
-      isActive: true,
-      requiredDocuments: [
-        { name: 'Valid Passport', category: 'identity', required: true },
-        {
-          name: 'Confirmation of Enrolment (CoE) from University/College',
-          category: 'academic',
-          required: true,
-        },
-        { name: 'Genuine Temporary Entrant (GTE) Statement', category: 'other', required: true },
-        { name: 'English Test (IELTS/PTE/TOEFL) Score', category: 'language', required: true },
-        {
-          name: 'Financial Capacity Evidence (Bank Statements)',
-          category: 'financial',
-          required: true,
-        },
-        {
-          name: 'OSHC (Overseas Student Health Cover) Certificate',
-          category: 'medical',
-          required: true,
-        },
-        { name: 'Academic Transcripts & Certificates', category: 'academic', required: true },
-        { name: 'Statement of Purpose (SOP)', category: 'other', required: true },
-        { name: 'Police Clearance Certificate (if required)', category: 'other', required: false },
-        { name: 'Photos', category: 'identity', required: true },
-      ],
-      optionalDocuments: [
-        { name: 'Sponsor Bank Statement', category: 'financial', required: false },
-        { name: 'Medical Examination', category: 'medical', required: false },
-      ],
-      financialRequirements: {
-        currency: 'AUD',
-        maintenanceFundsRequired: 29710,
-        maintenanceFundsDescription: 'AUD 21,041 living + tuition fees for first year',
-        tuitionDepositRequired: true,
-        livingCostPerMonth: 1753,
-        durationMonths: 12,
-        oshcRequired: true,
-        oshcCostPerYear: 700,
-        specialRequirements: [
-          'Proof of sufficient funds to cover tuition + living for full course duration',
-          'OSHC must be purchased before visa application',
-        ],
-      },
-      languageRequirements: {
-        minIeltsOverall: 5.5,
-        minIeltsBand: 5.0,
-        minPteOverall: 42,
-        minToeflOverall: 46,
-        acceptedTests: ['ielts', 'pte', 'toefl', 'cambridge'],
-      },
-      biometricRequired: false,
-      interviewRequired: false,
-      medicalRequired: false,
-      policeClearanceRequired: false,
-      coeRequired: true,
-      visaFee: 710,
-      visaFeeCurrency: 'AUD',
-      processingTimeWeeksMin: 2,
-      processingTimeWeeksMax: 10,
-      rejectionReasonsCatalog: [
-        'Genuine Temporary Entrant (GTE) criteria not met',
-        'Insufficient financial evidence',
-        'Weak study plan',
-        'English test score insufficient',
-        'CoE not from registered provider',
-        'OSHC not purchased',
-        'Character/health requirements not met',
-      ],
-      preDepartureChecklist: [
-        'Activate OSHC on arrival',
-        'Arrange accommodation (campus or homestay)',
-        'Register with university international office',
-        'Open Australian bank account (Commonwealth, Westpac)',
-        'Get Australian SIM card',
-        'Understand 48-hour work limit per fortnight',
-        'Complete student orientation',
-      ],
-      workflowMilestones: [
-        { order: 1, key: 'coe_received', label: 'CoE Received from Institution', estimatedDays: 7 },
-        { order: 2, key: 'oshc_purchased', label: 'OSHC Health Cover Purchased', estimatedDays: 1 },
-        {
-          order: 3,
-          key: 'gte_statement_prepared',
-          label: 'GTE Statement Prepared',
-          estimatedDays: 3,
-        },
-        {
-          order: 4,
-          key: 'application_submitted',
-          label: 'Student Visa Application Submitted via ImmiAccount',
-          estimatedDays: 2,
-        },
-        {
-          order: 5,
-          key: 'biometrics_if_required',
-          label: 'Biometrics (if requested)',
-          estimatedDays: 3,
-        },
-        {
-          order: 6,
-          key: 'medicals_if_required',
-          label: 'Medical Examination (if requested)',
-          estimatedDays: 5,
-        },
-        { order: 7, key: 'visa_granted', label: 'Visa Grant Number Received', estimatedDays: 14 },
-      ],
-    },
-
-    // ── GERMANY ────────────────────────────────────────────────────────────────
-    {
-      country: 'Germany',
-      countryCode: 'DE',
-      visaType: 'national_visa',
-      studyLevel: ['bachelor', 'postgraduate', 'phd'],
-      embassy: 'German Embassy Kathmandu',
-      processingCenter: 'German Embassy / VFS Global',
-      flagEmoji: '🇩🇪',
-      isActive: true,
-      requiredDocuments: [
-        { name: 'Valid Passport (2+ years validity)', category: 'identity', required: true },
-        { name: 'University Admission Letter (Zulassung)', category: 'academic', required: true },
-        { name: 'Blocked Account Proof (Sperrkonto)', category: 'financial', required: true },
-        { name: 'German Health Insurance Certificate', category: 'medical', required: true },
-        { name: 'APS Certificate (Akademische Prüfstelle)', category: 'academic', required: true },
-        {
-          name: 'German Language Proficiency (DSH/TestDaF) or English Test',
-          category: 'language',
-          required: true,
-        },
-        {
-          name: 'Academic Transcripts (Certified German Translation)',
-          category: 'academic',
-          required: true,
-        },
-        { name: 'CV / Lebenslauf', category: 'other', required: true },
-        { name: 'Motivation Letter', category: 'other', required: true },
-        { name: 'Photos (Biometric)', category: 'identity', required: true },
-        { name: 'Visa Application Form', category: 'other', required: true },
-      ],
-      optionalDocuments: [
-        {
-          name: 'German Language Certificate (if required by university)',
-          category: 'language',
-          required: false,
-        },
-        {
-          name: 'Employment Certificate (for part-time work context)',
-          category: 'other',
-          required: false,
-        },
-      ],
-      financialRequirements: {
-        currency: 'EUR',
-        maintenanceFundsRequired: 11904,
-        maintenanceFundsDescription: '€11,904 in a blocked account at Deutsche Bank or similar',
-        tuitionDepositRequired: false,
-        livingCostPerMonth: 992,
-        durationMonths: 12,
-        blockedAccountRequired: true,
-        blockedAccountAmount: 11904,
-        specialRequirements: [
-          'Blocked account (Sperrkonto) of €11,904',
-          'Monthly release of €992 after arrival',
-          'German health insurance Techniker Krankenkasse (TK) or AOK',
-        ],
-      },
-      languageRequirements: {
-        minIeltsOverall: 6.0,
-        minPteOverall: 55,
-        acceptedTests: ['ielts', 'pte', 'toefl', 'goethe'],
-        notes:
-          'German-taught programs require B2/C1 German. English-taught programs may accept IELTS 6.0+',
-      },
-      biometricRequired: false,
-      interviewRequired: true,
-      medicalRequired: false,
-      policeClearanceRequired: false,
-      apsRequired: true,
-      visaFee: 75,
-      visaFeeCurrency: 'EUR',
-      processingTimeWeeksMin: 4,
-      processingTimeWeeksMax: 12,
-      rejectionReasonsCatalog: [
-        'Blocked account not opened',
-        'APS not completed',
-        'Health insurance not obtained',
-        'Admission letter not from recognized university',
-        'Insufficient German language proof',
-        'Application incomplete',
-        'Long visa appointment waiting time',
-      ],
-      preDepartureChecklist: [
-        'Activate blocked account monthly release',
-        'Register at Einwohnermeldeamt (city registration) within 14 days',
-        'Enroll in German health insurance',
-        'Open German bank account',
-        'Register at university Studentenwerk',
-        'Apply for student semester ticket (transport)',
-        'Get Anmeldung (registration certificate)',
-        'Apply for extension of residence permit (Aufenthaltstitel)',
-      ],
-      workflowMilestones: [
-        { order: 1, key: 'aps_applied', label: 'APS Application Submitted', estimatedDays: 30 },
-        {
-          order: 2,
-          key: 'aps_certificate_received',
-          label: 'APS Certificate Received',
-          estimatedDays: 60,
-        },
-        {
-          order: 3,
-          key: 'blocked_account_opened',
-          label: 'Blocked Account (Sperrkonto) Opened',
-          estimatedDays: 14,
-        },
-        {
-          order: 4,
-          key: 'health_insurance_obtained',
-          label: 'German Health Insurance Obtained',
-          estimatedDays: 7,
-        },
-        {
-          order: 5,
-          key: 'visa_appointment_booked',
-          label: 'Embassy Appointment Booked',
-          estimatedDays: 30,
-        },
-        { order: 6, key: 'interview_done', label: 'Embassy Interview Completed', estimatedDays: 1 },
-        { order: 7, key: 'visa_granted', label: 'National D Visa Granted', estimatedDays: 14 },
-      ],
-      notes:
-        'Long visa appointment waitlist — book well in advance. Teaching language determines language requirements.',
+      branch: kathmanduBranch,
+      assignee: users.frontdesk,
+      preferredCountries: ['Canada'],
+      courseLevel: 'Diploma',
+      interestedCourse: 'Hospitality Management',
+      budget: 18000,
+      followUps: [],
     },
   ];
 
-  await VisaRule.insertMany(visaRules);
-  console.log('✅ Visa rules created: 5 countries (UK, US, CA, AU, DE)');
+  const leads = [];
+  for (const config of leadConfigs) {
+    const lead = new Lead({
+      companyId: company._id,
+      branchId: config.branch._id,
+      activeBranchId: config.branch._id,
+      branchName: config.branch.name,
+      createdByUser: users.tenantAdmin._id,
+      ownerUserId: config.assignee._id,
+      firstName: config.firstName,
+      lastName: config.lastName,
+      email: config.email,
+      phone: config.phone,
+      mobile: config.phone,
+      source: config.source,
+      sourceType: config.sourceType,
+      campaign: 'Demo Seed',
+      preferredCountries: config.preferredCountries,
+      preferredStudyLevel: config.courseLevel,
+      courseLevel: config.courseLevel,
+      interestedCourse: config.interestedCourse,
+      budget: config.budget,
+      status: config.status,
+      assignedCounsellor: config.assignee._id,
+      assignedTo: config.assignee._id,
+      primaryAssigneeId: config.assignee._id,
+      assigneeIds: [config.assignee._id],
+      followUps: config.followUps,
+      notes: [
+        {
+          content: 'Seeded demo note for dashboard and follow-up verification.',
+          createdBy: users.tenantAdmin._id,
+        },
+      ],
+      activities: [
+        {
+          type: 'lead_created',
+          description: 'Lead created by scoped demo seed.',
+          performedBy: users.tenantAdmin._id,
+        },
+      ],
+    });
+    await lead.save();
+    leads.push(lead);
+  }
 
-  console.log('\n🎉 Seed completed successfully!');
-  console.log('─────────────────────────────────────────────');
-  console.log('  Login: admin@trusteducation.com');
-  console.log('  Password: Trust@2025');
-  console.log('─────────────────────────────────────────────');
-  await mongoose.disconnect();
-  process.exit(0);
+  const student1 = await Student.create({
+    companyId: company._id,
+    branchId: kathmanduBranch._id,
+    branchName: kathmanduBranch.name,
+    createdByUser: users.tenantAdmin._id,
+    leadId: leads[1]._id,
+    fullName: 'Maya Gurung',
+    firstName: 'Maya',
+    lastName: 'Gurung',
+    email: 'maya.gurung@example.com',
+    phone: '9800000002',
+    mobile: '9800000002',
+    source: 'referral',
+    interestedCourse: 'Business Analytics',
+    preferredLocation: 'London',
+    serviceType: 'consultancy',
+    status: 'application-submitted',
+    assignedCounselor: users.counsellor._id,
+  });
+
+  const student2 = await Student.create({
+    companyId: company._id,
+    branchId: pokharaBranch._id,
+    branchName: pokharaBranch.name,
+    createdByUser: users.tenantAdmin._id,
+    leadId: leads[2]._id,
+    fullName: 'Nabin Karki',
+    firstName: 'Nabin',
+    lastName: 'Karki',
+    email: 'nabin.karki@example.com',
+    phone: '9800000003',
+    mobile: '9800000003',
+    source: 'walk-in',
+    interestedCourse: 'Master of Information Technology',
+    preferredLocation: 'Melbourne',
+    serviceType: 'consultancy',
+    status: 'document-collection',
+    assignedCounselor: users.counsellor._id,
+  });
+
+  leads[1].convertedToStudent = true;
+  leads[1].studentId = student1._id;
+  leads[1].convertedAt = addDays(now, -1);
+  await leads[1].save();
+
+  leads[2].convertedToStudent = true;
+  leads[2].studentId = student2._id;
+  leads[2].convertedAt = addHours(now, -10);
+  await leads[2].save();
+
+  await Applicant.create({
+    companyId: company._id,
+    studentId: student1._id,
+    branchId: kathmanduBranch._id,
+    createdByUser: users.tenantAdmin._id,
+    universityName: university2.name,
+    country: university2.country,
+    courseName: 'Business Analytics MSc',
+    intake: { month: 'September', year: new Date().getFullYear() + 1 },
+    applicationFee: {
+      amount: 75,
+      currency: 'GBP',
+      status: 'paid',
+    },
+    tuitionFee: {
+      amount: 15500,
+      currency: 'GBP',
+    },
+    status: 'submitted',
+    stage: 'offer_pending',
+    assignedOfficer: users.tenantAdmin._id,
+    timeline: [
+      {
+        stage: 'submitted',
+        label: 'Submitted to university',
+        notes: 'Demo application submitted for dashboard counters.',
+        changedBy: users.tenantAdmin._id,
+      },
+    ],
+  });
+
+  await Applicant.create({
+    companyId: company._id,
+    studentId: student2._id,
+    branchId: pokharaBranch._id,
+    createdByUser: users.tenantAdmin._id,
+    universityName: university1.name,
+    country: university1.country,
+    courseName: 'Master of Information Technology',
+    intake: { month: 'July', year: new Date().getFullYear() + 1 },
+    applicationFee: {
+      amount: 100,
+      currency: 'AUD',
+      status: 'pending',
+    },
+    tuitionFee: {
+      amount: 23500,
+      currency: 'AUD',
+    },
+    status: 'draft',
+    stage: 'document_collection',
+    assignedOfficer: users.tenantAdmin._id,
+  });
+
+  await Invoice.create({
+    companyId: company._id,
+    studentId: student1._id,
+    branchId: kathmanduBranch._id,
+    createdByUser: users.tenantAdmin._id,
+    invoiceNumber: 'TRUST-DEMO-INV-001',
+    items: [{ description: 'Application processing fee', amount: 500 }],
+    subTotal: 500,
+    tax: { percentage: 0, amount: 0 },
+    totalAmount: 500,
+    currency: 'USD',
+    status: 'paid',
+    dueDate: addDays(now, -3),
+    paidAt: addDays(now, -2),
+    paymentMethod: 'bank_transfer',
+  });
+
+  await Invoice.create({
+    companyId: company._id,
+    studentId: student2._id,
+    branchId: pokharaBranch._id,
+    createdByUser: users.tenantAdmin._id,
+    invoiceNumber: 'TRUST-DEMO-INV-002',
+    items: [{ description: 'Visa documentation support', amount: 300 }],
+    subTotal: 300,
+    tax: { percentage: 0, amount: 0 },
+    totalAmount: 300,
+    currency: 'USD',
+    status: 'draft',
+    dueDate: addDays(now, 7),
+  });
+
+  await Notification.insertMany([
+    {
+      companyId: company._id,
+      branchId: kathmanduBranch._id,
+      user: users.tenantAdmin._id,
+      type: 'reminder',
+      title: 'Follow-up overdue',
+      message: 'Aarav Shrestha needs immediate follow-up.',
+      entityType: 'lead',
+      entityId: leads[0]._id,
+      link: '/tenant/follow-ups',
+      read: false,
+      createdAt: addHours(now, -1),
+    },
+    {
+      companyId: company._id,
+      branchId: kathmanduBranch._id,
+      user: users.counsellor._id,
+      type: 'crm',
+      title: 'Application milestone updated',
+      message: 'Maya Gurung application was submitted to the university.',
+      entityType: 'application',
+      link: '/tenant/applications',
+      read: false,
+      createdAt: addHours(now, -4),
+    },
+  ]);
+};
+
+const createNorthStarDemoData = async ({
+  company,
+  headOffice,
+  users,
+}) => {
+  const lead = new Lead({
+    companyId: company._id,
+    branchId: headOffice._id,
+    activeBranchId: headOffice._id,
+    branchName: headOffice.name,
+    createdByUser: users.tenantAdmin._id,
+    ownerUserId: users.tenantAdmin._id,
+    firstName: 'Riya',
+    lastName: 'Thapa',
+    email: 'riya.thapa@example.com',
+    phone: '9811111111',
+    mobile: '9811111111',
+    source: 'website',
+    sourceType: 'website_form',
+    preferredCountries: ['United Kingdom'],
+    preferredStudyLevel: 'Bachelor',
+    courseLevel: 'Bachelor',
+    interestedCourse: 'Nursing',
+    budget: 19000,
+    status: 'new',
+    assignedCounsellor: users.staff._id,
+    assignedTo: users.staff._id,
+    primaryAssigneeId: users.staff._id,
+    assigneeIds: [users.staff._id],
+    followUps: [
+      {
+        scheduledAt: addHours(new Date(), 12),
+        scheduledBy: users.tenantAdmin._id,
+        type: 'call',
+        notes: 'Welcome call for isolation test tenant.',
+        status: 'pending',
+        counsellorName: users.staff.name,
+      },
+    ],
+  });
+
+  await lead.save();
+};
+
+const seedTenant = async (tenantConfig, options = {}) => {
+  const workspace = await ensureCompany(tenantConfig);
+  await clearCompanyDemoData(workspace.company._id);
+
+  const allBranchIds = workspace.branches.map((branch) => branch._id);
+
+  if (tenantConfig.key === 'trust') {
+    const platformSuperAdmin = await upsertUser({
+      companyId: workspace.company._id,
+      branchId: workspace.headOffice._id,
+      accessibleBranchIds: allBranchIds,
+      email: 'platform.owner@trusteducationdemo.com',
+      name: 'Platform Owner',
+      role: 'super_admin',
+      primaryRoleKey: 'super_admin',
+      isHeadOffice: true,
+      managerEnabled: true,
+    });
+
+    const tenantAdmin = await upsertUser({
+      companyId: workspace.company._id,
+      branchId: workspace.headOffice._id,
+      accessibleBranchIds: allBranchIds,
+      email: 'tenant.admin@trusteducationdemo.com',
+      name: 'Tenant Admin',
+      role: 'admin',
+      primaryRoleKey: 'head_office_admin',
+      isHeadOffice: true,
+      managerEnabled: true,
+    });
+
+    const counsellor = await upsertUser({
+      companyId: workspace.company._id,
+      branchId: workspace.branches.find((branch) => branch.name === 'Kathmandu Branch')?._id || workspace.headOffice._id,
+      accessibleBranchIds: allBranchIds,
+      email: 'counsellor@trusteducationdemo.com',
+      name: 'Demo Counsellor',
+      role: 'counsellor',
+      primaryRoleKey: 'counsellor',
+    });
+
+    const frontdesk = await upsertUser({
+      companyId: workspace.company._id,
+      branchId: workspace.headOffice._id,
+      accessibleBranchIds: [workspace.headOffice._id],
+      email: 'frontdesk@trusteducationdemo.com',
+      name: 'Demo Frontdesk',
+      role: 'frontdesk',
+      primaryRoleKey: 'frontdesk',
+    });
+
+    workspace.company.owner = tenantAdmin._id;
+    workspace.company.headOfficeBranchId = workspace.headOffice._id;
+    await workspace.company.save();
+
+    await createTrustDemoData({
+      company: workspace.company,
+      headOffice: workspace.headOffice,
+      branches: workspace.branches,
+      users: {
+        platformSuperAdmin,
+        tenantAdmin,
+        counsellor,
+        frontdesk,
+      },
+    });
+
+    return {
+      company: workspace.company,
+      credentials: [
+        {
+          label: 'Platform Super Admin',
+          email: 'platform.owner@trusteducationdemo.com',
+          password: DEMO_PASSWORD,
+        },
+        {
+          label: 'Tenant Admin',
+          email: 'tenant.admin@trusteducationdemo.com',
+          password: DEMO_PASSWORD,
+        },
+        {
+          label: 'Staff Counsellor',
+          email: 'counsellor@trusteducationdemo.com',
+          password: DEMO_PASSWORD,
+        },
+        {
+          label: 'Frontdesk',
+          email: 'frontdesk@trusteducationdemo.com',
+          password: DEMO_PASSWORD,
+        },
+      ],
+    };
+  }
+
+  const tenantAdmin = await upsertUser({
+    companyId: workspace.company._id,
+    branchId: workspace.headOffice._id,
+    accessibleBranchIds: allBranchIds,
+    email: 'tenant.admin@northstaredu-demo.com',
+    name: 'North Star Admin',
+    role: 'admin',
+    primaryRoleKey: 'head_office_admin',
+    isHeadOffice: true,
+    managerEnabled: true,
+  });
+
+  const staff = await upsertUser({
+    companyId: workspace.company._id,
+    branchId: workspace.headOffice._id,
+    accessibleBranchIds: allBranchIds,
+    email: 'staff@northstaredu-demo.com',
+    name: 'North Star Counsellor',
+    role: 'counsellor',
+    primaryRoleKey: 'counsellor',
+  });
+
+  workspace.company.owner = tenantAdmin._id;
+  workspace.company.headOfficeBranchId = workspace.headOffice._id;
+  await workspace.company.save();
+
+  await createNorthStarDemoData({
+    company: workspace.company,
+    headOffice: workspace.headOffice,
+    users: {
+      tenantAdmin,
+      staff,
+    },
+  });
+
+  return {
+    company: workspace.company,
+    credentials: options.includeNorthStarCredentials
+      ? [
+        {
+          label: 'North Star Tenant Admin',
+          email: 'tenant.admin@northstaredu-demo.com',
+          password: DEMO_PASSWORD,
+        },
+      ]
+      : [],
+  };
+};
+
+async function run() {
+  requireMongoUri();
+  assertSafeExecution();
+
+  await mongoose.connect(MONGO_URI);
+
+  try {
+    const trustSeed = await seedTenant(DEMO_TENANTS[0], {
+      includeNorthStarCredentials: false,
+    });
+    const northStarSeed = await seedTenant(DEMO_TENANTS[1], {
+      includeNorthStarCredentials: true,
+    });
+
+    console.log('Demo seed completed successfully.');
+    console.log('');
+    console.log('Demo tenants:');
+    console.log(`- ${trustSeed.company.name}`);
+    console.log(`- ${northStarSeed.company.name}`);
+    console.log('');
+    console.log('Credentials:');
+    [...trustSeed.credentials, ...northStarSeed.credentials].forEach((credential) => {
+      console.log(`- ${credential.label}: ${credential.email} / ${credential.password}`);
+    });
+    console.log('');
+    console.log('Notes:');
+    console.log('- Platform users must impersonate a tenant before opening tenant operations.');
+    console.log('- Tenant admin and staff accounts are ready for tenant dashboard verification.');
+    console.log('- Seed is scoped to demo tenants only and does not wipe unrelated companies.');
+  } finally {
+    await mongoose.disconnect();
+  }
 }
 
-seed().catch((err) => {
-  console.error('❌ Seed failed:', err);
+run().catch((error) => {
+  console.error(`Demo seed failed: ${error.message}`);
   process.exit(1);
 });

@@ -22,6 +22,7 @@ export default function Header() {
         if (!pathname || pathname === '/dashboard' || pathname === '/superadmin' || pathname === '/admin' || pathname === '/staff') return 'Dashboard';
         const parts = pathname.split('/').filter(Boolean);
         const lastPart = parts[parts.length - 1];
+        if (!lastPart) return 'Dashboard';
         return lastPart.charAt(0).toUpperCase() + lastPart.slice(1).replace(/-/g, ' ');
     };
 

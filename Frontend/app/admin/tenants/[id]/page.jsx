@@ -12,7 +12,7 @@ import {
   formatCurrency,
   formatDate,
   formatDateTime,
-} from '@/components/app/shared';
+} from '@/components/app/shared.js';
 import { useAuth } from '@/context/AuthContext';
 import { superAdminAPI } from '@/services/api';
 import { useTenantStore } from '@/context/AppDataStore';
@@ -27,6 +27,23 @@ const TABS = [
   ['website', 'Website'],
   ['billing', 'Billing'],
   ['audit', 'Audit Logs'],
+];
+
+const FEATURE_FLAG_FIELDS = [
+  ['reports', 'Reports'],
+  ['publicForms', 'Public Forms'],
+  ['websiteIntegration', 'Website Integrations'],
+  ['qrForms', 'QR Forms'],
+  ['automations', 'Automations'],
+  ['advancedWorkflows', 'Advanced Workflows'],
+  ['customBranding', 'Custom Branding'],
+  ['bulkImports', 'Bulk Imports'],
+  ['notifications', 'Notifications'],
+  ['transfers', 'Transfers'],
+  ['commissions', 'Commissions'],
+  ['billing', 'Billing'],
+  ['aiSetupAssistant', 'AI Setup Assistant'],
+  ['premiumAnalytics', 'Premium Analytics'],
 ];
 
 const inputClassName =
@@ -67,6 +84,10 @@ export default function SuperAdminTenantDetailPage() {
     renewalDate: '',
     nextInvoiceDate: '',
     suspensionReason: '',
+    featureAccess: FEATURE_FLAG_FIELDS.reduce((accumulator, [key]) => {
+      accumulator[key] = false;
+      return accumulator;
+    }, {}),
   });
   const {
     tenantDetail: detail,
@@ -103,6 +124,10 @@ export default function SuperAdminTenantDetailPage() {
           ? new Date(payload.subscription.nextInvoiceDate).toISOString().slice(0, 10)
           : '',
         suspensionReason: payload?.subscription?.suspensionReason || '',
+        featureAccess: FEATURE_FLAG_FIELDS.reduce((accumulator, [key]) => {
+          accumulator[key] = Boolean(payload?.subscription?.featureAccess?.[key]);
+          return accumulator;
+        }, {}),
       });
       setSelectedTemplateKey(payload?.templates?.[0]?.key || '');
       setManualInvoiceForm((current) => ({
@@ -215,6 +240,7 @@ export default function SuperAdminTenantDetailPage() {
         documentLimit: Number(subscriptionForm.documentLimit || 0),
         leadLimitMonthly: Number(subscriptionForm.leadLimitMonthly || 0),
         applicationLimitMonthly: Number(subscriptionForm.applicationLimitMonthly || 0),
+        featureAccess: subscriptionForm.featureAccess,
       });
       await loadDetail();
     } catch (requestError) {
@@ -565,6 +591,37 @@ export default function SuperAdminTenantDetailPage() {
                   {detail?.subscription?.leadLimitMonthly || 0} leads,{' '}
                   {detail?.subscription?.usage?.applicationsThisMonth || 0}/
                   {detail?.subscription?.applicationLimitMonthly || 0} applications.
+                </div>
+                <div className="rounded-3xl border border-slate-200 bg-white p-5">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">Tenant feature flags</p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      These flags are enforced by the backend and also shape the tenant workspace navigation.
+                    </p>
+                  </div>
+                  <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                    {FEATURE_FLAG_FIELDS.map(([key, label]) => (
+                      <label
+                        key={key}
+                        className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700"
+                      >
+                        <span className="font-medium text-slate-900">{label}</span>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(subscriptionForm.featureAccess?.[key])}
+                          onChange={(event) =>
+                            setSubscriptionForm((current) => ({
+                              ...current,
+                              featureAccess: {
+                                ...(current.featureAccess || {}),
+                                [key]: event.target.checked,
+                              },
+                            }))
+                          }
+                        />
+                      </label>
+                    ))}
+                  </div>
                 </div>
                 <button type="submit" disabled={saving || !subscriptionForm.plan || !subscriptionForm.status} className="rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60">
                   {saving ? 'Saving...' : 'Save Subscription'}

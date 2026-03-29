@@ -4,11 +4,17 @@ const User = require('../models/User');
 const Company = require('../models/Company');
 const Branch = require('../models/Branch');
 const { sendSuccess, sendError } = require('../utils/responseHandler');
+const { serializeAuthUser, serializeCompactUser } = require('../src/modules/auth/auth.presenter');
+const {
+  clearAuthSessionCookie,
+  setAuthSessionCookie,
+} = require('../src/modules/auth/auth.cookie');
 
 const {
   ensureCompanySaaSSetup,
   getDefaultRoleKey,
 } = require('../services/tenantProvisioning.service');
+const { getEffectiveSubscription } = require('../services/subscription.service');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
@@ -16,36 +22,6 @@ if (!JWT_SECRET) {
   process.exit(1);
 }
 const TOKEN_EXPIRES = '7d';
-
-const serializeAuthUser = async (user, company, options = {}) => {
-  const userObj = user.toObject ? user.toObject() : user;
-  const cleanUser = {
-    _id: userObj._id,
-    name: userObj.name,
-    email: userObj.email,
-    role: userObj.role,
-    primaryRoleKey: userObj.primaryRoleKey,
-    isHeadOffice: userObj.isHeadOffice,
-    managerEnabled: userObj.managerEnabled,
-    companyId: userObj.companyId,
-    branchId: userObj.branchId,
-    ...options,
-  };
-  delete cleanUser.password;
-  return cleanUser;
-};
-
-const serializeCompactUser = (user) => {
-  const userObj = typeof user === 'object' ? user : {};
-  return {
-    _id: userObj._id,
-    name: userObj.name,
-    email: userObj.email,
-    role: userObj.role,
-    primaryRoleKey: userObj.primaryRoleKey,
-    branchId: userObj.branchId,
-  };
-};
 
 // ==================== COMPANY REGISTRATION ====================
 exports.registerCompany = async (req, res) => {
@@ -125,6 +101,7 @@ exports.registerCompany = async (req, res) => {
     );
 
     const serializedUser = await serializeAuthUser(user, company);
+    setAuthSessionCookie(res, token);
 
     sendSuccess(res, 201, 'Company registered successfully', {
       token,
@@ -243,8 +220,13 @@ exports.login = async (req, res) => {
     }
 
     await ensureCompanySaaSSetup(user.companyId);
+    const subscription = await getEffectiveSubscription(user.companyId, {
+      includeUsage: false,
+    });
     const fullUser = await User.findById(user._id).select('-password');
-    const serializedUser = await serializeAuthUser(fullUser, company);
+    const serializedUser = await serializeAuthUser(fullUser, company, {
+      subscription,
+    });
 
     const token = jwt.sign(
       {
@@ -258,6 +240,8 @@ exports.login = async (req, res) => {
       { expiresIn: TOKEN_EXPIRES }
     );
 
+    setAuthSessionCookie(res, token);
+
     sendSuccess(res, 200, 'Login successful', {
       token,
       user: serializedUser,
@@ -270,6 +254,7 @@ exports.login = async (req, res) => {
 // ==================== LOGOUT ====================
 exports.logout = async (req, res) => {
   try {
+    clearAuthSessionCookie(res);
     sendSuccess(res, 200, 'Logout successful');
   } catch (error) {
     sendError(res, 500, 'Logout failed', error.message);
@@ -290,6 +275,11 @@ exports.getMe = async (req, res) => {
     const serializedUser = await serializeAuthUser(req.user, req.company, {
       branch: req.user.branchId,
       effectiveAccess: req.user.effectiveAccess,
+      subscription: req.subscription || null,
+      impersonation: {
+        isOwnerImpersonation: req.isOwnerImpersonation,
+        impersonatedBy: req.impersonatedBy,
+      },
     });
     res.set('Cache-Control', 'private, max-age=30, stale-while-revalidate=60');
     sendSuccess(res, 200, 'User profile retrieved', serializedUser);
@@ -343,4 +333,3 @@ exports.getCompanyUsers = async (req, res) => {
     sendError(res, 500, 'Failed to get company users', error.message);
   }
 };
-

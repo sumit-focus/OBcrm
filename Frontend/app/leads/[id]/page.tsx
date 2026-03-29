@@ -110,8 +110,10 @@ const runAction = async (callback: () => Promise<void>, fallbackMessage: string)
   const leadDetails = [
     { label: 'Status', value: lead?.status },
     { label: 'Source', value: lead?.source },
-    { label: 'Score', value: lead?.score?.toString() },
+    { label: 'Score', value: String(lead?.leadScore ?? lead?.score ?? 0) },
     { label: 'Created', value: formatDateTime(lead?.createdAt) },
+    { label: 'Branch', value: lead?.branchName || lead?.branchId?.name },
+    { label: 'Assignee', value: lead?.assignedCounsellor?.name },
   ];
 
   return (
