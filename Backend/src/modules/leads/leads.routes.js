@@ -1,5 +1,5 @@
 const express = require('express');
-const ctrl = require('./leads.controller');
+const ctrl = require('../../../controllers/lead.controller');
 const { protect, requirePermission } = require('../../../middleware/AuthMiddleware');
 
 const router = express.Router();
