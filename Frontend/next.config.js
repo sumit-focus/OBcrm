@@ -24,6 +24,9 @@ const normalizeBackendApiUrl = (value = '') => {
   }
 };
 
+const looksLikePlaceholderBackendUrl = (value = '') =>
+  /YOUR_BACKEND_SERVICE|your-backend-project|example\.com/i.test(String(value || ''));
+
 const configuredBackendApiUrl =
   process.env.NEXT_PUBLIC_API_URL || process.env.REACT_APP_API_URL || '';
 const backendApiUrl = normalizeBackendApiUrl(
@@ -31,10 +34,12 @@ const backendApiUrl = normalizeBackendApiUrl(
   (process.env.NODE_ENV === 'production' ? '' : DEFAULT_LOCAL_API_URL)
 );
 
-if (process.env.NODE_ENV === 'production' && !configuredBackendApiUrl) {
-  // Fail safe by disabling rewrites instead of silently shipping against an old backend URL.
-  console.warn(
-    '[next.config] Missing NEXT_PUBLIC_API_URL or REACT_APP_API_URL. Production API rewrites are disabled until it is configured.'
+if (
+  process.env.NODE_ENV === 'production' &&
+  (!configuredBackendApiUrl || looksLikePlaceholderBackendUrl(configuredBackendApiUrl))
+) {
+  throw new Error(
+    '[next.config] Missing a valid NEXT_PUBLIC_API_URL or REACT_APP_API_URL. Configure a real backend API URL in the deployment environment before building preview or production.'
   );
 }
 

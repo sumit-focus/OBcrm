@@ -2,6 +2,8 @@
 
 import axios from 'axios';
 import { getApiBaseUrl } from './runtimeConfig';
+import { hasConfiguredApiUrl } from './runtimeConfig';
+import { MISSING_API_CONFIGURATION_MESSAGE } from './runtimeConfig';
 import {
   clearStoredSession,
   emitAuthExpired,
@@ -21,9 +23,25 @@ const emitApiError = (detail = {}) => {
   window.dispatchEvent(new CustomEvent(API_ERROR_EVENT, { detail }));
 };
 
+const createApiConfigurationError = () => {
+  const error = new Error(MISSING_API_CONFIGURATION_MESSAGE);
+  error.userMessage = MISSING_API_CONFIGURATION_MESSAGE;
+  error.status = 0;
+  error.code = 'API_CONFIGURATION_MISSING';
+  return error;
+};
+
 const attachRequestConfig = (config) => {
   const nextConfig = { ...config };
   const apiBaseUrl = getApiBaseUrl();
+
+  if (
+    canUseWindow() &&
+    process.env.NODE_ENV === 'production' &&
+    !hasConfiguredApiUrl()
+  ) {
+    throw createApiConfigurationError();
+  }
 
   if (apiBaseUrl) {
     nextConfig.baseURL = apiBaseUrl;

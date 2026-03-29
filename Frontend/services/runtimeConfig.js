@@ -2,6 +2,8 @@
 
 const DEFAULT_LOCAL_API_URL = 'http://localhost:5000/api';
 const BROWSER_PROXY_API_PATH = '/backend-api';
+export const MISSING_API_CONFIGURATION_MESSAGE =
+  'Frontend API URL is not configured for this deployment. Set NEXT_PUBLIC_API_URL in the deployment environment before using the app.';
 const trimTrailingSlash = (value = '') => String(value).replace(/\/+$/, '');
 const hasApiSuffix = (value = '') => /\/api$/i.test(value);
 
@@ -31,13 +33,20 @@ const normalizeConfiguredApiUrl = (value = '') => {
   }
 };
 
+export const hasConfiguredApiUrl = () =>
+  Boolean(
+    normalizeConfiguredApiUrl(
+      process.env.NEXT_PUBLIC_API_URL || process.env.REACT_APP_API_URL || ''
+    )
+  );
+
 export const getApiBaseUrl = () => {
   const configuredUrl =
     process.env.NEXT_PUBLIC_API_URL || process.env.REACT_APP_API_URL || '';
   const normalizedConfiguredUrl = normalizeConfiguredApiUrl(configuredUrl);
 
   if (typeof window !== 'undefined') {
-    return BROWSER_PROXY_API_PATH;
+    return normalizedConfiguredUrl ? BROWSER_PROXY_API_PATH : '';
   }
 
   if (normalizedConfiguredUrl) {
