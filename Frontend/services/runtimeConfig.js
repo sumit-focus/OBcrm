@@ -11,18 +11,18 @@ export const getApiBaseUrl = () => {
     process.env.REACT_APP_API_URL ||
     '';
 
+  // In production, the URL MUST be configured. The build process should fail if it's missing.
+  // This function should not return an empty string, which leads to silent failures.
+  if (!configuredUrl && process.env.NODE_ENV === 'production') {
+    // This path should not be reachable because next.config.js has a build-time check.
+    // As a runtime safeguard, we throw an error to make misconfigurations obvious.
+    throw new Error('CRITICAL: NEXT_PUBLIC_API_URL is not defined in a production environment.');
+  }
+
   if (configuredUrl) {
     return trimTrailingSlash(configuredUrl);
   }
 
-  if (process.env.NODE_ENV !== 'production') {
-    return DEFAULT_LOCAL_API_URL;
-  }
-
-  return '';
-};
-
-export const getSocketBaseUrl = () => {
   const apiBaseUrl = getApiBaseUrl();
 
   if (!apiBaseUrl) return undefined;
