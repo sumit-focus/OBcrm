@@ -72,16 +72,11 @@ const nextConfig = {
     ],
   },
   async rewrites() {
-    if (!backendApiUrl) {
-      return [];
-    }
-
-    return [
-      {
-        source: `${BROWSER_PROXY_API_PATH}/:path*`,
-        destination: `${backendApiUrl.replace(/\/+$/, '')}/:path*`,
-      },
-    ];
+    // The proxy rewrite was only for local development and has been disabled.
+    // The frontend now calls the backend API directly using the full URL
+    // provided by NEXT_PUBLIC_API_URL. This is the standard and recommended
+    // approach for Vercel deployments.
+    return [];
   },
   async redirects() {
     return [
