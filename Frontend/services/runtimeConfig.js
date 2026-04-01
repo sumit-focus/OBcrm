@@ -2,6 +2,9 @@
 
 const DEFAULT_LOCAL_API_URL = 'http://localhost:5000/api';
 
+export const MISSING_API_CONFIGURATION_MESSAGE =
+  'CRITICAL: NEXT_PUBLIC_API_URL is not defined or is a placeholder in a production environment.';
+
 const trimTrailingSlash = (value = '') =>
   String(value).replace(/\/+$/, '');
 
@@ -28,9 +31,7 @@ export const getApiBaseUrl = () => {
     process.env.NODE_ENV === 'production' &&
     (!baseUrlToProcess || looksLikePlaceholderBackendUrl(baseUrlToProcess))
   ) {
-    throw new Error(
-      'CRITICAL: NEXT_PUBLIC_API_URL is not defined or is a placeholder in a production environment.'
-    );
+    throw new Error(MISSING_API_CONFIGURATION_MESSAGE);
   }
 
   if (!baseUrlToProcess) {
