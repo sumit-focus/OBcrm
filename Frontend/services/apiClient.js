@@ -1,9 +1,11 @@
 'use client';
 
 import axios from 'axios';
-import { getApiBaseUrl } from './runtimeConfig';
-import { hasConfiguredApiUrl } from './runtimeConfig';
-import { MISSING_API_CONFIGURATION_MESSAGE } from './runtimeConfig';
+import {
+  getApiBaseUrl,
+  hasConfiguredApiUrl,
+  MISSING_API_CONFIGURATION_MESSAGE,
+} from './runtimeConfig';
 import {
   clearStoredSession,
   emitAuthExpired,
@@ -31,33 +33,6 @@ const createApiConfigurationError = () => {
   return error;
 };
 
-const attachRequestConfig = (config) => {
-  const nextConfig = { ...config };
-  const apiBaseUrl = getApiBaseUrl();
-
-  if (
-    canUseWindow() &&
-    process.env.NODE_ENV === 'production' &&
-    !hasConfiguredApiUrl()
-  ) {
-    throw createApiConfigurationError();
-  }
-
-  if (apiBaseUrl) {
-    nextConfig.baseURL = apiBaseUrl;
-  } else {
-    delete nextConfig.baseURL;
-  }
-  nextConfig.withCredentials = true;
-  nextConfig.headers = nextConfig.headers || {};
-
-  if (typeof FormData !== 'undefined' && nextConfig.data instanceof FormData) {
-    delete nextConfig.headers['Content-Type'];
-  }
-
-  return nextConfig;
-};
-
 const buildNormalizedError = (error) => {
   const normalizedError = error;
   normalizedError.userMessage = getApiErrorMessage(error);
@@ -75,7 +50,12 @@ export const apiClient = axios.create({
 });
 
 apiClient.interceptors.request.use(
-  (config) => attachRequestConfig(config),
+  (config) => {
+    if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+      delete config.headers['Content-Type'];
+    }
+    return config;
+  },
   (error) => Promise.reject(buildNormalizedError(error))
 );
 

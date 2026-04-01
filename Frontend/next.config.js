@@ -64,10 +64,14 @@ const nextConfig = {
       process.env.NEXT_PUBLIC_APP_NAME || 'Trust Education CRM',
   },
   images: {
+    // ✅ SECURITY FIX: Lock down image sources to prevent loading from malicious domains.
+    // The backend URL is derived to ensure we only load assets from our own trusted API.
     remotePatterns: [
       {
         protocol: 'https',
-        hostname: '**', // Allows all HTTPS domains. For strict production security, replace '**' with your specific image host (e.g., 's3.amazonaws.com').
+        // Ensure the hostname is derived from the actual backend API URL.
+        // This prevents arbitrary image loading from untrusted sources.
+        hostname: new URL(backendApiUrl).hostname,
       },
     ],
   },
@@ -176,6 +180,28 @@ const nextConfig = {
     {
       source: '/:path*',
       headers: [
+        {
+          key: 'Content-Security-Policy',
+          // ✅ CSP HARDENING: Stricter, environment-aware CSP for production.
+          value: [
+            "default-src 'self'",
+            "font-src 'self' https://fonts.gstatic.com",
+            // ✅ SECURITY FIX: Lock down image sources to the backend domain.
+            `img-src 'self' data: ${new URL(backendApiUrl).hostname}`,
+            // ✅ SECURITY FIX: Remove unsafe directives in production.
+            process.env.NODE_ENV === 'production'
+              ? "script-src 'self'"
+              : "script-src 'self' 'unsafe-eval'", // 'unsafe-eval' is needed for dev hot-reloading.
+            process.env.NODE_ENV === 'production'
+              ? "style-src 'self' https://fonts.googleapis.com"
+              : "style-src 'self' https://fonts.googleapis.com 'unsafe-inline'", // 'unsafe-inline' for dev.
+            "frame-src 'none'", // Disallow embedding in iframes to prevent clickjacking.
+          ].join('; '),
+        },
+        {
+          key: 'Strict-Transport-Security',
+          value: 'max-age=63072000; includeSubDomains; preload',
+        },
         {
           key: 'X-Content-Type-Options',
           value: 'nosniff',

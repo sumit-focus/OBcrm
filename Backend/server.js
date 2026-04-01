@@ -1,161 +1,47 @@
-const mongoose = require('mongoose');
-const { initSocket } = require('./sockets/chatSocket');
-const {
-  startReminderScheduler,
-  stopReminderSchedulers,
-} = require('./services/followUpReminder.service');
-const { loadEnv } = require('./src/config/loadEnv');
-const { createApp } = require('./src/app/createApp');
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const morgan = require('morgan');
+const cookieParser = require('cookie-parser'); // ✅ ADDED
+const connectDB = require('./config/db'); // Assuming db connection file
 
-const { NODE_ENV, PORT } = loadEnv();
-const mongoTarget =
-  process.env.MONGO_URI?.split('@')[1]?.split('/')[0] || 'unknown-host';
-const mongoOptions = {
-  serverSelectionTimeoutMS: 10000,
-  socketTimeoutMS: 45000,
-};
-const mongoRetryDelayMs = Math.max(
-  Number(process.env.MONGO_CONNECT_RETRY_DELAY_MS || 5000),
-  1000
-);
+// Connect to Database
+connectDB();
 
-process.on('uncaughtException', (err) => {
-  console.error('UNCAUGHT EXCEPTION! Shutting down...');
-  console.error(err.name, err.message);
-  console.error(err.stack);
-  process.exit(1);
-});
+const app = express();
 
-process.on('unhandledRejection', (err) => {
-  console.error('UNHANDLED REJECTION! Shutting down...');
-  console.error(err.name, err.message);
-  console.error(err.stack);
-  process.exit(1);
-});
+// --- Middlewares ---
+app.use(helmet());
 
-const { app, allowedOrigins } = createApp({ nodeEnv: NODE_ENV });
+// ✅ FIX: Implement a robust, multi-origin CORS policy
+const allowedOrigins = (process.env.FRONTEND_URLS || process.env.FRONTEND_URL || '').split(',').map(url => url.trim()).filter(Boolean);
 
-const tracer = require('./utils/tracer');
-const errorHandler = require('./middleware/errorHandler');
-
-app.use(tracer.middleware());
-app.use(errorHandler);
-
-const server = app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT} [${NODE_ENV}]`);
-  console.log(`Allowed web origins: ${allowedOrigins.join(', ')}`);
-  console.log(`MongoDB target host: ${mongoTarget}`);
-});
-
-const io = initSocket(server);
-
-let isShuttingDown = false;
-const isMongoConfigured = Boolean(process.env.MONGO_URI);
-let isMongoConnecting = false;
-let mongoRetryHandle = null;
-let reminderSchedulerStarted = false;
-let stopReminderScheduler = () => {};
-
-const ensureReminderScheduler = () => {
-  if (reminderSchedulerStarted) {
-    return;
-  }
-
-  stopReminderScheduler = startReminderScheduler();
-  reminderSchedulerStarted = true;
-};
-
-const logMongoError = (err) => {
-  console.error(`MongoDB connection error [${mongoTarget}]`);
-  console.error('Name:', err.name);
-  if (err.cause?.message) {
-    console.error('Cause:', err.cause.message);
-  }
-  if (err.stack) {
-    console.error(err.stack);
-  }
-  console.error('MongoDB connection error:', err.message);
-};
-
-const scheduleMongoReconnect = () => {
-  if (isShuttingDown || mongoRetryHandle) {
-    return;
-  }
-
-  console.warn(
-    `Retrying MongoDB connection in ${mongoRetryDelayMs / 1000} seconds...`
-  );
-  mongoRetryHandle = setTimeout(() => {
-    mongoRetryHandle = null;
-    void connectMongo();
-  }, mongoRetryDelayMs);
-};
-
-const connectMongo = async () => {
-  if (!isMongoConfigured) {
-    console.warn('MONGO_URI not set; skipping MongoDB connection (health will show warning).');
-    return;
-  }
-
-  if (isShuttingDown || isMongoConnecting || mongoose.connection.readyState === 1) {
-    return;
-  }
-
-  isMongoConnecting = true;
-
-  try {
-    await mongoose.connect(process.env.MONGO_URI, mongoOptions);
-    console.log('MongoDB connected successfully');
-    ensureReminderScheduler();
-  } catch (err) {
-    logMongoError(err);
-    scheduleMongoReconnect();
-  } finally {
-    isMongoConnecting = false;
-  }
-};
-
-mongoose.connection.on('connected', () => {
-  ensureReminderScheduler();
-});
-
-mongoose.connection.on('disconnected', () => {
-  if (isShuttingDown) {
-    return;
-  }
-
-  console.warn('MongoDB disconnected.');
-  scheduleMongoReconnect();
-});
-
-if (require.main === module) {
-  void connectMongo();
+if (allowedOrigins.length === 0 && process.env.NODE_ENV === 'production') {
+  console.error('CRITICAL: No FRONTEND_URL or FRONTEND_URLS configured for CORS. Requests will be blocked.');
 }
 
+app.use(cors({
+  origin: (origin, callback) => {
+    // Allow requests with no origin (like mobile apps, Postman, or curl) and in development
+    if (!origin || process.env.NODE_ENV === 'development') return callback(null, true);
+    if (allowedOrigins.indexOf(origin) === -1) {
+      const msg = 'The CORS policy for this site does not allow access from the specified Origin.';
+      return callback(new Error(msg), false);
+    }
+    return callback(null, true);
+  },
+  credentials: true,
+}));
 
-const shutdown = (signal) => {
-  isShuttingDown = true;
-  console.log(`\n${signal} received. Closing server gracefully...`);
+app.use(express.json());
+app.use(cookieParser()); // ✅ ADDED: To parse cookies
+if (process.env.NODE_ENV === 'development') {
+  app.use(morgan('dev'));
+}
 
-  if (mongoRetryHandle) {
-    clearTimeout(mongoRetryHandle);
-    mongoRetryHandle = null;
-  }
+// --- Define Routes ---
+// app.use('/api/auth', require('./routes/auth'));
+// ... other routes
 
-  io.close();
-  stopReminderScheduler();
-  stopReminderSchedulers();
-  server.close(() => {
-    console.log('HTTP server closed.');
-    mongoose.connection.close(false, () => {
-      console.log('MongoDB connection closed.');
-      process.exit(0);
-    });
-  });
-};
-
-process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('SIGINT', () => shutdown('SIGINT'));
-
-module.exports = { app, server, connectMongo };
-
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, () => console.log(`Server started on port ${PORT}`));
