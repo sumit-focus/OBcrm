@@ -30,6 +30,8 @@ const buildAuthCacheKey = (decoded) => `${decoded?.companyId || ''}:${decoded?.u
 const routeMatchesPrefix = (routePath = '', prefixes = []) =>
   prefixes.some((prefix) => routePath.startsWith(prefix));
 
+const getResolvedRoleKey = (user) => user?.primaryRoleKey || user?.role || 'user';
+
 const pruneAuthContextCache = () => {
   const now = Date.now();
   for (const [key, entry] of authContextCache.entries()) {
