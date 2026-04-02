@@ -14,7 +14,10 @@ const app = express();
 app.use(helmet());
 
 // ✅ FIX: Implement a robust, multi-origin CORS policy
-const allowedOrigins = (process.env.FRONTEND_URLS || process.env.FRONTEND_URL || '').split(',').map(url => url.trim()).filter(Boolean);
+const allowedOrigins = (process.env.FRONTEND_URLS || process.env.FRONTEND_URL || '')
+  .split(',')
+  .map((url) => url.trim())
+  .filter(Boolean);
 
 if (allowedOrigins.length === 0 && process.env.NODE_ENV === 'production') {
   console.error('CRITICAL: No FRONTEND_URL or FRONTEND_URLS configured for CORS. Requests will be blocked.');
