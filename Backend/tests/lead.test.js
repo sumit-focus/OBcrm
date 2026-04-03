@@ -11,6 +11,13 @@ const Company = require('../models/Company');
 const Lead = require('../models/Lead');
 const Student = require('../models/Student');
 const Applicant = require('../models/Applicant');
+const Course = require('../models/Course');
+const University = require('../models/University');
+const Notification = require('../models/Notification');
+const StudentAcademicProfile = require('../models/StudentAcademicProfile');
+const StudentTestScore = require('../models/StudentTestScore');
+const CareerInterestProfile = require('../models/CareerInterestProfile');
+const CourseRecommendation = require('../models/CourseRecommendation');
 const Subscription = require('../models/Subscription');
 const TenantBillingInvoice = require('../models/TenantBillingInvoice');
 const User = require('../models/User');
@@ -417,6 +424,208 @@ describe('Student, Applicant, Dashboard, And Role Flow', () => {
     expect(managerDashboard.body.data.totalLeads).toBeLessThanOrEqual(dashboardAdmin.body.data.totalLeads);
 
     expect(companyId).not.toBe(otherCompanyId);
+  });
+});
+
+describe('Application Gating And Course AI Safety', () => {
+  it('notifies application and finance teams, then blocks progression until the account is cleared', async () => {
+    const applicationOfficer = await User.findOne({ email: 'appoff@example.com' }).lean();
+    const accountant = await User.findOne({ email: 'accountant@example.com' }).lean();
+
+    const gatedStudentResponse = await request(app)
+      .post('/api/students')
+      .set(auth(counselorToken))
+      .send({
+        fullName: 'Finance Gated Student',
+        firstName: 'Finance',
+        lastName: 'Gated',
+        email: 'finance-gated@example.com',
+        phone: '9822222222',
+      });
+
+    expect(gatedStudentResponse.statusCode).toBe(201);
+    const gatedStudentId = String(gatedStudentResponse.body.data._id);
+
+    const createApplicant = await request(app)
+      .post('/api/applicants')
+      .set(auth(applicationOfficerToken))
+      .send({
+        studentId: gatedStudentId,
+        universityName: 'Finance Gate University',
+        country: 'Australia',
+        courseName: 'Master of Finance',
+        intakeMonth: 'February',
+        intakeYear: 2027,
+        assignedOfficer: applicationOfficer._id,
+      });
+
+    expect(createApplicant.statusCode).toBe(201);
+    const gatedApplicantId = String(createApplicant.body.data._id);
+    expect(createApplicant.body.data.accountClearance.isCleared).toBe(false);
+
+    const applicationNotifications = await Notification.find({
+      companyId,
+      entityId: gatedApplicantId,
+      entityType: 'application',
+    }).lean();
+
+    expect(
+      applicationNotifications.some((item) => String(item.user) === String(applicationOfficer._id))
+    ).toBe(true);
+    expect(
+      applicationNotifications.some((item) => String(item.user) === String(accountant._id))
+    ).toBe(true);
+
+    const blockedProgress = await request(app)
+      .patch(`/api/applicants/${gatedApplicantId}/status`)
+      .set(auth(applicationOfficerToken))
+      .send({ status: 'offer' });
+
+    expect(blockedProgress.statusCode).toBe(400);
+    expect(blockedProgress.body.message).toMatch(/Account clearance/i);
+
+    const createInvoiceResponse = await request(app)
+      .post('/api/invoices')
+      .set(auth(accountantToken))
+      .send({
+        studentId: gatedStudentId,
+        applicantId: gatedApplicantId,
+        items: [{ description: 'Application clearance fee', amount: 125 }],
+        subTotal: 125,
+        taxPercentage: 0,
+        totalAmount: 125,
+        currency: 'USD',
+        dueDate: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
+      });
+
+    expect(createInvoiceResponse.statusCode).toBe(201);
+    const invoiceId = String(createInvoiceResponse.body.data._id);
+
+    const markPaidResponse = await request(app)
+      .patch(`/api/invoices/${invoiceId}/status`)
+      .set(auth(accountantToken))
+      .send({ status: 'paid', paymentMethod: 'cash' });
+
+    expect(markPaidResponse.statusCode).toBe(200);
+    expect((await Applicant.findById(gatedApplicantId).lean()).applicationFee.status).toBe('paid');
+
+    const allowedProgress = await request(app)
+      .patch(`/api/applicants/${gatedApplicantId}/status`)
+      .set(auth(applicationOfficerToken))
+      .send({ status: 'offer', notes: 'Finance cleared the record' });
+
+    expect(allowedProgress.statusCode).toBe(200);
+    expect(allowedProgress.body.data.accountClearance.isCleared).toBe(true);
+  });
+
+  it('generates course AI recommendations only from the current tenant course catalog', async () => {
+    const tenantUniversity = await University.create({
+      companyId,
+      name: 'Tenant One Technology University',
+      country: 'Australia',
+      city: 'Sydney',
+      website: 'https://tenant-one.example.edu',
+      isActive: true,
+    });
+
+    const otherTenantUniversity = await University.create({
+      companyId: otherCompanyId,
+      name: 'Tenant Two Technology University',
+      country: 'Australia',
+      city: 'Brisbane',
+      website: 'https://tenant-two.example.edu',
+      isActive: true,
+    });
+
+    const tenantCourse = await Course.create({
+      companyId,
+      universityId: tenantUniversity._id,
+      name: 'Master of Applied Technology',
+      level: 'Postgraduate',
+      discipline: 'Technology',
+      feeAmount: 24000,
+      currency: 'AUD',
+      country: 'Australia',
+      campus: 'Sydney',
+      englishRequirement: 'IELTS 6.5 overall',
+      entryRequirements: {
+        academic: '65%',
+        gpa: '3.0',
+        ielts: '6.5',
+      },
+      isActive: true,
+    });
+
+    await Course.create({
+      companyId: otherCompanyId,
+      universityId: otherTenantUniversity._id,
+      name: 'Master of Cross Tenant Leakage',
+      level: 'Postgraduate',
+      discipline: 'Technology',
+      feeAmount: 18000,
+      currency: 'AUD',
+      country: 'Australia',
+      campus: 'Brisbane',
+      englishRequirement: 'IELTS 6.0 overall',
+      entryRequirements: {
+        academic: '55%',
+        gpa: '2.5',
+        ielts: '6.0',
+      },
+      isActive: true,
+    });
+
+    await StudentAcademicProfile.create({
+      leadId: leadBranchOneId,
+      qualificationLevel: 'Bachelors',
+      academicScore: 78,
+      gradingType: 'Percentage',
+      stream: 'Science',
+      completionYear: 2024,
+      studyGap: 0,
+      backlogCount: 0,
+      institutionName: 'Tenant College',
+    });
+
+    await StudentTestScore.create({
+      leadId: leadBranchOneId,
+      testType: 'IELTS',
+      overallScore: 7,
+      testDate: new Date(),
+    });
+
+    await CareerInterestProfile.create({
+      leadId: leadBranchOneId,
+      desiredLevel: 'Postgraduate',
+      targetPrograms: ['Technology'],
+      careerGoal: 'Study advanced technology programs',
+      preferredCountries: ['Australia'],
+      budgetRange: '25000',
+    });
+
+    const generateRecommendations = await request(app)
+      .get(`/api/course-ai/${leadBranchOneId}/generate`)
+      .query({ type: 'lead' })
+      .set(auth(adminToken));
+
+    expect(generateRecommendations.statusCode).toBe(200);
+    expect(generateRecommendations.body.data).toHaveLength(1);
+    expect(String(generateRecommendations.body.data[0].courseId._id)).toBe(String(tenantCourse._id));
+
+    const storedRecommendations = await CourseRecommendation.find({
+      companyId,
+      leadId: leadBranchOneId,
+    }).lean();
+
+    expect(storedRecommendations).toHaveLength(1);
+    expect(storedRecommendations[0].courseModel).toBe('Course');
+
+    const crossTenantRead = await request(app)
+      .get(`/api/course-ai/${leadBranchOneId}`)
+      .query({ type: 'lead' })
+      .set(auth(adminTwoToken));
+
+    expect(crossTenantRead.statusCode).toBe(404);
   });
 });
 

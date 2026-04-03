@@ -1,4 +1,5 @@
 const Invoice = require('../models/Invoice');
+const Applicant = require('../models/Applicant');
 const Student = require('../models/Student');
 const Company = require('../models/Company');
 const AuditLog = require('../models/AuditLog');
@@ -18,6 +19,36 @@ const getScopedInvoiceFilter = async (req, extra = {}) =>
     }),
     extra
   );
+
+const syncApplicantFeeStatus = async (invoice) => {
+  if (!invoice?.applicantId) {
+    return;
+  }
+
+  const relatedInvoices = await Invoice.find({
+    companyId: invoice.companyId,
+    applicantId: invoice.applicantId,
+    status: { $ne: 'void' },
+  })
+    .select('status')
+    .lean();
+
+  const nextFeeStatus = relatedInvoices.some((entry) => entry.status === 'paid')
+    ? 'paid'
+    : 'pending';
+
+  await Applicant.findOneAndUpdate(
+    {
+      _id: invoice.applicantId,
+      companyId: invoice.companyId,
+    },
+    {
+      $set: {
+        'applicationFee.status': nextFeeStatus,
+      },
+    }
+  );
+};
 
 exports.createInvoice = async (req, res) => {
   try {
@@ -66,6 +97,8 @@ exports.createInvoice = async (req, res) => {
       resourceId: invoice._id,
       resourceName: invoiceNumber,
     });
+
+    await syncApplicantFeeStatus(invoice);
 
     return sendSuccess(res, 201, 'Invoice created successfully', invoice);
   } catch (error) {
@@ -148,6 +181,7 @@ exports.updateInvoiceStatus = async (req, res) => {
       invoice.paymentMethod = paymentMethod;
     }
     await invoice.save();
+    await syncApplicantFeeStatus(invoice);
 
     await AuditLog.logAction({
       companyId: req.companyId,

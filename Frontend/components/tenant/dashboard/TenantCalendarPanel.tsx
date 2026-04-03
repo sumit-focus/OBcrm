@@ -78,7 +78,7 @@ export default function TenantCalendarPanel({
 
   return (
     <section
-      className={`rounded-[1.75rem] border border-slate-200 bg-white p-5 shadow-sm ${className}`.trim()}
+      className={`overflow-hidden rounded-[1.75rem] border border-white/70 bg-white/95 p-5 shadow-[0_28px_80px_rgba(15,23,42,0.08)] backdrop-blur ${className}`.trim()}
     >
       <div className="flex flex-col gap-4 border-b border-slate-100 pb-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
@@ -89,7 +89,7 @@ export default function TenantCalendarPanel({
           <p className="mt-2 text-sm text-slate-500">{description}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-1">
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50/90 p-1">
           {calendarViews.map((item) => (
             <button
               key={item.key}
@@ -97,7 +97,7 @@ export default function TenantCalendarPanel({
               onClick={() => setView(item.key)}
               className={`rounded-xl px-3 py-2 text-sm font-medium transition ${
                 view === item.key
-                  ? 'bg-sky-600 text-white shadow-sm'
+                  ? 'bg-[linear-gradient(135deg,#2563eb_0%,#4f46e5_100%)] text-white shadow-sm'
                   : 'text-slate-600 hover:bg-white'
               }`}
             >
@@ -140,7 +140,7 @@ export default function TenantCalendarPanel({
               setActiveDate(new Date(today.getFullYear(), today.getMonth(), 1));
               setView('month');
             }}
-            className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-700"
+            className="inline-flex items-center gap-2 rounded-xl bg-[linear-gradient(135deg,#0ea5e9_0%,#2563eb_100%)] px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-sky-200 transition hover:brightness-105"
           >
             <CalendarDays className="h-4 w-4" />
             Today
@@ -161,7 +161,7 @@ export default function TenantCalendarPanel({
       </div>
 
       <div className="mt-5 overflow-hidden rounded-[1.5rem] border border-slate-200">
-        <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50">
+        <div className="grid grid-cols-7 border-b border-slate-200 bg-[linear-gradient(180deg,#eff6ff_0%,#f8fafc_100%)]">
           {weekdayLabels.map((label) => (
             <div
               key={label}

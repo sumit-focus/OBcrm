@@ -43,6 +43,18 @@ const getStageOptions = (application) => {
   }));
 };
 
+const getAccountTone = (application) =>
+  application?.accountClearance?.isCleared ? 'success' : 'warning';
+
+const getAccountLabel = (application) => {
+  if (application?.accountClearance?.isCleared) {
+    return 'cleared';
+  }
+
+  const fallbackStatus = application?.applicationFee?.status || 'pending';
+  return String(fallbackStatus).replace(/_/g, ' ');
+};
+
 export default function ApplicationsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -173,6 +185,7 @@ export default function ApplicationsPage() {
                       <th>Student</th>
                       <th>University</th>
                       <th>Course</th>
+                      <th>Account</th>
                       <th>Status</th>
                       <th>Update</th>
                     </tr>
@@ -195,6 +208,23 @@ export default function ApplicationsPage() {
                         </td>
                         <td className="text-sm text-slate-600">
                           {application.courseName || 'Not set'}
+                        </td>
+                        <td>
+                          <div className="space-y-1">
+                            <StatusPill tone={getAccountTone(application)}>
+                              {getAccountLabel(application)}
+                            </StatusPill>
+                            {!application?.accountClearance?.isCleared ? (
+                              <p className="max-w-[220px] text-xs text-amber-700">
+                                Submission-style stages are blocked until finance clears the
+                                account.
+                              </p>
+                            ) : (
+                              <p className="text-xs text-emerald-700">
+                                Ready for application progression.
+                              </p>
+                            )}
+                          </div>
                         </td>
                         <td>
                           <StatusPill tone={application.status}>

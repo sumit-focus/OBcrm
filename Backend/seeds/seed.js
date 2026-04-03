@@ -147,6 +147,10 @@ const ensureCompany = async (config) => {
         supportEmail: normalizeEmail(config.email),
         transferApprovalRequired: false,
         branchVisibilityMode: 'shared',
+        entityNaming: {
+          consultancyLabel: 'Client',
+          testPrepLabel: 'Student',
+        },
       },
       billing: {
         billingEmail: normalizeEmail(config.email),
@@ -176,6 +180,11 @@ const ensureCompany = async (config) => {
       supportEmail: normalizeEmail(config.email),
       transferApprovalRequired: false,
       branchVisibilityMode: 'shared',
+      entityNaming: {
+        consultancyLabel:
+          company.settings?.entityNaming?.consultancyLabel || 'Client',
+        testPrepLabel: company.settings?.entityNaming?.testPrepLabel || 'Student',
+      },
     };
     company.isActive = true;
   }
@@ -355,6 +364,7 @@ const createTrustDemoData = async ({
       status: 'contacted',
       branch: kathmanduBranch,
       assignee: users.counsellor,
+      secondaryAssignees: [users.secondCounsellor],
       preferredCountries: ['Australia'],
       courseLevel: 'Bachelor',
       interestedCourse: 'Computer Science',
@@ -392,7 +402,7 @@ const createTrustDemoData = async ({
       sourceType: 'manual_entry',
       status: 'qualified',
       branch: kathmanduBranch,
-      assignee: users.counsellor,
+      assignee: users.secondCounsellor,
       preferredCountries: ['United Kingdom'],
       courseLevel: 'Postgraduate',
       interestedCourse: 'Business Analytics',
@@ -405,18 +415,18 @@ const createTrustDemoData = async ({
           notes: 'Requested academic transcripts.',
           status: 'completed',
           completedAt: addDays(now, -1),
-          completedBy: users.counsellor._id,
+          completedBy: users.secondCounsellor._id,
           outcomeType: 'next_followup_needed',
           completionNotes: 'Student shared draft SOP and transcripts.',
-          counsellorName: users.counsellor.name,
+          counsellorName: users.secondCounsellor.name,
         },
         {
           scheduledAt: addHours(now, 18),
-          scheduledBy: users.counsellor._id,
+          scheduledBy: users.secondCounsellor._id,
           type: 'meeting',
           notes: 'Document review session.',
           status: 'pending',
-          counsellorName: users.counsellor.name,
+          counsellorName: users.secondCounsellor.name,
         },
       ],
     },
@@ -489,7 +499,10 @@ const createTrustDemoData = async ({
       assignedCounsellor: config.assignee._id,
       assignedTo: config.assignee._id,
       primaryAssigneeId: config.assignee._id,
-      assigneeIds: [config.assignee._id],
+      assigneeIds: [
+        config.assignee._id,
+        ...((config.secondaryAssignees || []).map((user) => user._id)),
+      ],
       followUps: config.followUps,
       notes: [
         {
@@ -526,7 +539,7 @@ const createTrustDemoData = async ({
     preferredLocation: 'London',
     serviceType: 'consultancy',
     status: 'application-submitted',
-    assignedCounselor: users.counsellor._id,
+    assignedCounselor: users.secondCounsellor._id,
   });
 
   const student2 = await Student.create({
@@ -559,7 +572,7 @@ const createTrustDemoData = async ({
   leads[2].convertedAt = addHours(now, -10);
   await leads[2].save();
 
-  await Applicant.create({
+  const applicant1 = await Applicant.create({
     companyId: company._id,
     studentId: student1._id,
     branchId: kathmanduBranch._id,
@@ -579,18 +592,18 @@ const createTrustDemoData = async ({
     },
     status: 'submitted',
     stage: 'offer_pending',
-    assignedOfficer: users.tenantAdmin._id,
+    assignedOfficer: users.applicationOfficer._id,
     timeline: [
       {
         stage: 'submitted',
         label: 'Submitted to university',
         notes: 'Demo application submitted for dashboard counters.',
-        changedBy: users.tenantAdmin._id,
+        changedBy: users.applicationOfficer._id,
       },
     ],
   });
 
-  await Applicant.create({
+  const applicant2 = await Applicant.create({
     companyId: company._id,
     studentId: student2._id,
     branchId: pokharaBranch._id,
@@ -610,12 +623,13 @@ const createTrustDemoData = async ({
     },
     status: 'draft',
     stage: 'document_collection',
-    assignedOfficer: users.tenantAdmin._id,
+    assignedOfficer: users.applicationOfficer._id,
   });
 
   await Invoice.create({
     companyId: company._id,
     studentId: student1._id,
+    applicantId: applicant1._id,
     branchId: kathmanduBranch._id,
     createdByUser: users.tenantAdmin._id,
     invoiceNumber: 'TRUST-DEMO-INV-001',
@@ -633,6 +647,7 @@ const createTrustDemoData = async ({
   await Invoice.create({
     companyId: company._id,
     studentId: student2._id,
+    applicantId: applicant2._id,
     branchId: pokharaBranch._id,
     createdByUser: users.tenantAdmin._id,
     invoiceNumber: 'TRUST-DEMO-INV-002',
@@ -662,14 +677,28 @@ const createTrustDemoData = async ({
     {
       companyId: company._id,
       branchId: kathmanduBranch._id,
-      user: users.counsellor._id,
+      user: users.applicationOfficer._id,
       type: 'crm',
       title: 'Application milestone updated',
       message: 'Maya Gurung application was submitted to the university.',
       entityType: 'application',
+      entityId: applicant1._id,
       link: '/tenant/applications',
       read: false,
       createdAt: addHours(now, -4),
+    },
+    {
+      companyId: company._id,
+      branchId: pokharaBranch._id,
+      user: users.accountant._id,
+      type: 'billing',
+      title: 'Account clearance pending',
+      message: 'Nabin Karki still needs finance clearance before application submission.',
+      entityType: 'application',
+      entityId: applicant2._id,
+      link: '/tenant/applications',
+      read: false,
+      createdAt: addHours(now, -3),
     },
   ]);
 };
@@ -759,6 +788,49 @@ const seedTenant = async (tenantConfig, options = {}) => {
       primaryRoleKey: 'counsellor',
     });
 
+    const secondCounsellor = await upsertUser({
+      companyId: workspace.company._id,
+      branchId:
+        workspace.branches.find((branch) => branch.name === 'Pokhara Branch')?._id ||
+        workspace.headOffice._id,
+      accessibleBranchIds: allBranchIds,
+      email: 'counsellor.pokhara@trusteducationdemo.com',
+      name: 'Pokhara Counsellor',
+      role: 'follow_up_team',
+      primaryRoleKey: 'follow_up_team',
+    });
+
+    const manager = await upsertUser({
+      companyId: workspace.company._id,
+      branchId: workspace.headOffice._id,
+      accessibleBranchIds: allBranchIds,
+      email: 'manager@trusteducationdemo.com',
+      name: 'Branch Manager',
+      role: 'manager',
+      primaryRoleKey: 'branch_manager',
+      managerEnabled: true,
+    });
+
+    const applicationOfficer = await upsertUser({
+      companyId: workspace.company._id,
+      branchId: workspace.headOffice._id,
+      accessibleBranchIds: allBranchIds,
+      email: 'application.officer@trusteducationdemo.com',
+      name: 'Application Officer',
+      role: 'application_officer',
+      primaryRoleKey: 'application_officer',
+    });
+
+    const accountant = await upsertUser({
+      companyId: workspace.company._id,
+      branchId: workspace.headOffice._id,
+      accessibleBranchIds: allBranchIds,
+      email: 'accountant@trusteducationdemo.com',
+      name: 'Finance Accountant',
+      role: 'accountant',
+      primaryRoleKey: 'accountant',
+    });
+
     const frontdesk = await upsertUser({
       companyId: workspace.company._id,
       branchId: workspace.headOffice._id,
@@ -781,6 +853,10 @@ const seedTenant = async (tenantConfig, options = {}) => {
         platformSuperAdmin,
         tenantAdmin,
         counsellor,
+        secondCounsellor,
+        manager,
+        applicationOfficer,
+        accountant,
         frontdesk,
       },
     });
@@ -801,6 +877,26 @@ const seedTenant = async (tenantConfig, options = {}) => {
         {
           label: 'Staff Counsellor',
           email: 'counsellor@trusteducationdemo.com',
+          password: DEMO_PASSWORD,
+        },
+        {
+          label: 'Pokhara Counsellor',
+          email: 'counsellor.pokhara@trusteducationdemo.com',
+          password: DEMO_PASSWORD,
+        },
+        {
+          label: 'Branch Manager',
+          email: 'manager@trusteducationdemo.com',
+          password: DEMO_PASSWORD,
+        },
+        {
+          label: 'Application Officer',
+          email: 'application.officer@trusteducationdemo.com',
+          password: DEMO_PASSWORD,
+        },
+        {
+          label: 'Accountant',
+          email: 'accountant@trusteducationdemo.com',
           password: DEMO_PASSWORD,
         },
         {
@@ -834,6 +930,57 @@ const seedTenant = async (tenantConfig, options = {}) => {
     primaryRoleKey: 'counsellor',
   });
 
+  const secondCounsellor = await upsertUser({
+    companyId: workspace.company._id,
+    branchId: workspace.branches.find((branch) => branch.name === 'Lalitpur Branch')?._id || workspace.headOffice._id,
+    accessibleBranchIds: allBranchIds,
+    email: 'staff.lalitpur@northstaredu-demo.com',
+    name: 'North Star Follow-up',
+    role: 'follow_up_team',
+    primaryRoleKey: 'follow_up_team',
+  });
+
+  const manager = await upsertUser({
+    companyId: workspace.company._id,
+    branchId: workspace.headOffice._id,
+    accessibleBranchIds: allBranchIds,
+    email: 'manager@northstaredu-demo.com',
+    name: 'North Star Manager',
+    role: 'manager',
+    primaryRoleKey: 'branch_manager',
+    managerEnabled: true,
+  });
+
+  const applicationOfficer = await upsertUser({
+    companyId: workspace.company._id,
+    branchId: workspace.headOffice._id,
+    accessibleBranchIds: allBranchIds,
+    email: 'application.officer@northstaredu-demo.com',
+    name: 'North Star Application Officer',
+    role: 'application_officer',
+    primaryRoleKey: 'application_officer',
+  });
+
+  const accountant = await upsertUser({
+    companyId: workspace.company._id,
+    branchId: workspace.headOffice._id,
+    accessibleBranchIds: allBranchIds,
+    email: 'accountant@northstaredu-demo.com',
+    name: 'North Star Accountant',
+    role: 'accountant',
+    primaryRoleKey: 'accountant',
+  });
+
+  const frontdesk = await upsertUser({
+    companyId: workspace.company._id,
+    branchId: workspace.headOffice._id,
+    accessibleBranchIds: [workspace.headOffice._id],
+    email: 'frontdesk@northstaredu-demo.com',
+    name: 'North Star Frontdesk',
+    role: 'frontdesk',
+    primaryRoleKey: 'frontdesk',
+  });
+
   workspace.company.owner = tenantAdmin._id;
   workspace.company.headOfficeBranchId = workspace.headOffice._id;
   await workspace.company.save();
@@ -844,6 +991,11 @@ const seedTenant = async (tenantConfig, options = {}) => {
     users: {
       tenantAdmin,
       staff,
+      secondCounsellor,
+      manager,
+      applicationOfficer,
+      accountant,
+      frontdesk,
     },
   });
 
@@ -854,6 +1006,36 @@ const seedTenant = async (tenantConfig, options = {}) => {
         {
           label: 'North Star Tenant Admin',
           email: 'tenant.admin@northstaredu-demo.com',
+          password: DEMO_PASSWORD,
+        },
+        {
+          label: 'North Star Counsellor',
+          email: 'staff@northstaredu-demo.com',
+          password: DEMO_PASSWORD,
+        },
+        {
+          label: 'North Star Follow-up',
+          email: 'staff.lalitpur@northstaredu-demo.com',
+          password: DEMO_PASSWORD,
+        },
+        {
+          label: 'North Star Manager',
+          email: 'manager@northstaredu-demo.com',
+          password: DEMO_PASSWORD,
+        },
+        {
+          label: 'North Star Application Officer',
+          email: 'application.officer@northstaredu-demo.com',
+          password: DEMO_PASSWORD,
+        },
+        {
+          label: 'North Star Accountant',
+          email: 'accountant@northstaredu-demo.com',
+          password: DEMO_PASSWORD,
+        },
+        {
+          label: 'North Star Frontdesk',
+          email: 'frontdesk@northstaredu-demo.com',
           password: DEMO_PASSWORD,
         },
       ]

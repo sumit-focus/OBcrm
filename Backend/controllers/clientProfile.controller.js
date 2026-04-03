@@ -10,6 +10,14 @@ const LeadActivityLog = require('../models/LeadActivityLog');
 const CourseRecommendation = require('../models/CourseRecommendation');
 const { refreshLeadIntelligence } = require('../services/leadIntelligence.service');
 
+const loadScopedProfileTarget = async ({ companyId, id, type }) => {
+  if (type === 'student') {
+    return Student.findOne({ _id: id, companyId }).populate('assignedTo branchId');
+  }
+
+  return Lead.findOne({ _id: id, companyId }).populate('assignedTo branchId');
+};
+
 exports.getFullProfile = async (req, res) => {
   try {
     const { id } = req.params;
@@ -18,13 +26,8 @@ exports.getFullProfile = async (req, res) => {
     let profileData = null;
     let queryObj = {};
 
-    if (type === 'student') {
-      profileData = await Student.findById(id).populate('assignedTo branchId');
-      queryObj = { studentId: id };
-    } else {
-      profileData = await Lead.findById(id).populate('assignedTo branchId');
-      queryObj = { leadId: id };
-    }
+    profileData = await loadScopedProfileTarget({ companyId: req.companyId, id, type });
+    queryObj = type === 'student' ? { studentId: id } : { leadId: id };
 
     if (!profileData) {
       return res.status(404).json({ success: false, message: 'Profile not found' });
@@ -47,7 +50,9 @@ exports.getFullProfile = async (req, res) => {
       CallLog.find(queryObj).populate('handledBy', 'firstName lastName').sort({ createdAt: -1 }),
       OfficeVisit.find(queryObj).populate('handledBy', 'firstName lastName').sort({ createdAt: -1 }),
       LeadActivityLog.find(type === 'lead' ? { leadId: id } : { metadata: { studentId: id } }).populate('createdBy', 'firstName lastName').sort({ createdAt: -1 }),
-      CourseRecommendation.find(queryObj).populate('courseId').sort({ createdAt: -1 })
+      CourseRecommendation.find({ companyId: req.companyId, ...queryObj })
+        .populate('courseId')
+        .sort({ createdAt: -1 })
     ]);
 
     return res.status(200).json({
@@ -76,6 +81,11 @@ exports.addNote = async (req, res) => {
     const { id } = req.params;
     const { type } = req.query;
     const { content, isInternal } = req.body;
+    const profileTarget = await loadScopedProfileTarget({ companyId: req.companyId, id, type });
+
+    if (!profileTarget) {
+      return res.status(404).json({ success: false, message: 'Profile not found' });
+    }
 
     const note = new Note({
       content,
@@ -99,6 +109,11 @@ exports.addCallLog = async (req, res) => {
     const { id } = req.params;
     const { type } = req.query;
     const payload = req.body;
+    const profileTarget = await loadScopedProfileTarget({ companyId: req.companyId, id, type });
+
+    if (!profileTarget) {
+      return res.status(404).json({ success: false, message: 'Profile not found' });
+    }
 
     const callLog = new CallLog({
       ...payload,
@@ -133,6 +148,11 @@ exports.addOfficeVisit = async (req, res) => {
     const { id } = req.params;
     const { type } = req.query;
     const payload = req.body;
+    const profileTarget = await loadScopedProfileTarget({ companyId: req.companyId, id, type });
+
+    if (!profileTarget) {
+      return res.status(404).json({ success: false, message: 'Profile not found' });
+    }
 
     const visit = new OfficeVisit({
       ...payload,
@@ -167,7 +187,12 @@ exports.updateProfileData = async (req, res) => {
     const { id } = req.params;
     const { type } = req.query;
     const { academicProfile, testScores, careerInterest } = req.body;
+    const profileTarget = await loadScopedProfileTarget({ companyId: req.companyId, id, type });
     const queryObj = type === 'student' ? { studentId: id } : { leadId: id };
+
+    if (!profileTarget) {
+      return res.status(404).json({ success: false, message: 'Profile not found' });
+    }
 
     if (academicProfile) {
       await StudentAcademicProfile.findOneAndUpdate(queryObj, { ...academicProfile, ...queryObj }, { upsert: true, new: true });

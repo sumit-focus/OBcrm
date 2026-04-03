@@ -1,9 +1,15 @@
 const mongoose = require('mongoose');
 
 const courseRecommendationSchema = new mongoose.Schema({
+  companyId: { type: mongoose.Schema.Types.ObjectId, ref: 'Company', index: true },
   leadId: { type: mongoose.Schema.Types.ObjectId, ref: 'Lead', required: false },
   studentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Student', required: false },
-  courseId: { type: mongoose.Schema.Types.ObjectId, ref: 'CourseCatalog', required: true },
+  courseId: { type: mongoose.Schema.Types.ObjectId, refPath: 'courseModel', required: true },
+  courseModel: {
+    type: String,
+    enum: ['Course', 'CourseCatalog'],
+    default: 'Course',
+  },
   matchScore: { type: Number, required: true }, // 0 to 100
   recommendationType: { 
     type: String, 
@@ -19,5 +25,7 @@ const courseRecommendationSchema = new mongoose.Schema({
   isShortlisted: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now }
 });
+
+courseRecommendationSchema.index({ companyId: 1, leadId: 1, studentId: 1, createdAt: -1 });
 
 module.exports = mongoose.model('CourseRecommendation', courseRecommendationSchema);

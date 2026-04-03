@@ -86,6 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const storedSession = getStoredSession();
+    const hasStoredSession = Boolean(storedSession.token || storedSession.user);
     if (storedSession.token) {
       apiClient.defaults.headers.common.Authorization = `Bearer ${storedSession.token}`;
       setToken(storedSession.token);
@@ -97,6 +98,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let isMounted = true;
 
     const hydrateSession = async () => {
+      if (!hasStoredSession) {
+        setIsLoading(false);
+        return;
+      }
+
       try {
         const response = await authAPI.getMe();
         if (!isMounted) {

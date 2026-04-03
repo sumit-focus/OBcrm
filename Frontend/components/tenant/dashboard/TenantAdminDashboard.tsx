@@ -114,6 +114,18 @@ const toNumber = (value: unknown) => {
 const toArray = <T,>(value: T[] | undefined | null): T[] =>
   Array.isArray(value) ? value : [];
 
+const dedupeRows = <T extends { id?: string }>(rows: T[]) => {
+  const seen = new Set<string>();
+  return rows.filter((row, index) => {
+    const dedupeKey = row.id || `row-${index}`;
+    if (seen.has(dedupeKey)) {
+      return false;
+    }
+    seen.add(dedupeKey);
+    return true;
+  });
+};
+
 const formatDateOnly = (value: string) => {
   if (!value) return 'Not set';
   const parsed = new Date(value);
@@ -165,11 +177,13 @@ function SurfaceCard({
   footer?: ReactNode;
 }) {
   return (
-    <section className={`rounded-[1.75rem] border border-slate-200 bg-white p-5 shadow-sm ${className}`.trim()}>
+    <section
+      className={`overflow-hidden rounded-[1.75rem] border border-white/70 bg-white/95 p-5 shadow-[0_28px_80px_rgba(15,23,42,0.08)] backdrop-blur ${className}`.trim()}
+    >
       {title || eyebrow ? (
         <div className="border-b border-slate-100 pb-4">
           {eyebrow ? (
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-sky-600">
+            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-sky-700">
               {eyebrow}
             </p>
           ) : null}
@@ -196,13 +210,18 @@ function KpiCard({
   accent: string;
 }) {
   return (
-    <div className="rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="flex items-center gap-3">
-        <div className={`flex h-12 w-12 items-center justify-center rounded-2xl text-white ${accent}`.trim()}>
+    <div className="group relative overflow-hidden rounded-[1.6rem] border border-white/70 bg-white px-4 py-4 shadow-[0_20px_70px_rgba(15,23,42,0.07)]">
+      <div className={`absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r ${accent}`.trim()} />
+      <div className="relative flex items-center gap-3">
+        <div
+          className={`flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-lg shadow-slate-200 ${accent}`.trim()}
+        >
           <Icon className="h-5 w-5" />
         </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">{title}</p>
+          <p className="text-[0.7rem] font-semibold uppercase tracking-[0.22em] text-slate-500">
+            {title}
+          </p>
           <p className="mt-1 text-2xl font-semibold text-slate-950">{value}</p>
           <p className="mt-1 text-xs text-slate-500">{helper}</p>
         </div>
@@ -236,7 +255,7 @@ function ListCard({
           items.map((item) => (
             <div
               key={`${title}-${item.name}-${item.day}`}
-              className="flex items-center gap-4 rounded-2xl border border-slate-100 bg-slate-50 px-3 py-3"
+              className="flex items-center gap-4 rounded-2xl border border-slate-100 bg-[linear-gradient(180deg,#ffffff_0%,#f8fbff_100%)] px-3 py-3"
             >
               <div className="min-w-[48px] text-center">
                 <div className={`text-2xl font-semibold ${accent}`.trim()}>{item.day}</div>
@@ -495,7 +514,7 @@ export default function TenantAdminDashboard() {
         : [];
     const normalizedQuery = search.trim().toLowerCase();
 
-    return nextRows.filter((item) => {
+    return dedupeRows(nextRows).filter((item) => {
       const matchesQuery =
         !normalizedQuery ||
         [item.name, item.meta, item.assignedTo].join(' ').toLowerCase().includes(normalizedQuery);
@@ -542,21 +561,21 @@ export default function TenantAdminDashboard() {
       value: canViewUsers ? toArray(data.users).length.toLocaleString() : '--',
       helper: canViewUsers ? 'Visible tenant users' : 'Role-restricted',
       icon: Users,
-      accent: 'bg-emerald-500',
+      accent: 'from-emerald-500 to-teal-500',
     },
     {
       title: 'Leads',
       value: toNumber(data.stats.totalLeads).toLocaleString(),
       helper: 'Live tenant lead count',
       icon: Users,
-      accent: 'bg-fuchsia-500',
+      accent: 'from-fuchsia-500 to-pink-500',
     },
     {
       title: 'Students',
       value: toNumber(data.stats.totalStudents).toLocaleString(),
       helper: 'Converted student records',
       icon: GraduationCap,
-      accent: 'bg-rose-500',
+      accent: 'from-rose-500 to-orange-500',
     },
     {
       title: 'Call Log',
@@ -567,21 +586,21 @@ export default function TenantAdminDashboard() {
       ).toLocaleString(),
       helper: 'Follow-up activity volume',
       icon: PhoneCall,
-      accent: 'bg-sky-500',
+      accent: 'from-sky-500 to-blue-600',
     },
     {
       title: 'Courses',
       value: toNumber(data.stats.courseCount).toLocaleString(),
       helper: 'Catalog programs in scope',
       icon: FileText,
-      accent: 'bg-amber-500',
+      accent: 'from-amber-500 to-orange-500',
     },
     {
       title: 'Applications',
       value: toNumber(data.stats.totalApplications).toLocaleString(),
       helper: 'Applicant pipeline records',
       icon: FileText,
-      accent: 'bg-violet-500',
+      accent: 'from-violet-500 to-indigo-600',
     },
   ];
 
@@ -594,34 +613,43 @@ export default function TenantAdminDashboard() {
     user?.company?.country || user?.company?.name || user?.branch?.name || 'Tenant Workspace';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       {error ? <ErrorState message={error} onRetry={loadDashboard} /> : null}
-          {warnings.length ? (
-            <div className="rounded-[1.5rem] border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              Some widgets are using safe fallbacks because {warnings.join(', ')} could not be loaded.
-            </div>
-          ) : null}
-          {secondaryLoading ? (
-            <div className="rounded-[1.5rem] border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
-              Loading secondary widgets like highlights, team directory, and application activity...
-            </div>
-          ) : null}
+      {warnings.length ? (
+        <div className="rounded-[1.6rem] border border-amber-200 bg-[linear-gradient(135deg,#fff7ed_0%,#fffbeb_100%)] px-4 py-3 text-sm text-amber-900 shadow-sm">
+          Some widgets are using safe fallbacks because {warnings.join(', ')} could not be loaded.
+        </div>
+      ) : null}
+      {secondaryLoading ? (
+        <div className="rounded-[1.6rem] border border-sky-200 bg-[linear-gradient(135deg,#eff6ff_0%,#f8fafc_100%)] px-4 py-3 text-sm text-slate-700 shadow-sm">
+          Loading secondary widgets like highlights, team directory, and application activity...
+        </div>
+      ) : null}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.55fr)_340px]">
         <div className="space-y-6">
-          <div>
-            <h1 className="text-3xl font-semibold tracking-tight text-slate-950">{greeting}</h1>
-            <p className="mt-2 text-sm text-slate-500">
-              {selectedBranchId
-                ? 'You are viewing a branch-filtered operational dashboard.'
-                : 'Let’s keep leads, applications, and follow-ups moving smoothly today.'}
-            </p>
+          <div className="relative overflow-hidden rounded-[2rem] border border-white/70 bg-[linear-gradient(140deg,rgba(14,165,233,0.08)_0%,rgba(255,255,255,0.96)_38%,rgba(20,184,166,0.08)_100%)] p-6 shadow-[0_32px_90px_rgba(15,23,42,0.08)]">
+            <div className="absolute right-0 top-0 h-40 w-40 rounded-full bg-sky-100/70 blur-3xl" />
+            <div className="absolute bottom-0 left-0 h-28 w-28 rounded-full bg-emerald-100/70 blur-3xl" />
+            <div className="relative">
+              <p className="text-xs font-semibold uppercase tracking-[0.28em] text-sky-700">
+                Tenant Operations
+              </p>
+              <h1 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
+                {greeting}
+              </h1>
+              <p className="mt-2 max-w-3xl text-sm text-slate-600">
+                {selectedBranchId
+                  ? 'You are viewing a branch-filtered operational dashboard.'
+                  : "Let's keep leads, applications, and follow-ups moving smoothly today."}
+              </p>
+            </div>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
-            <SurfaceCard>
+            <SurfaceCard className="bg-[linear-gradient(180deg,#ffffff_0%,#f6fbff_100%)]">
               <div className="flex h-full flex-col items-center justify-center text-center">
-                <div className="flex h-24 w-24 items-center justify-center rounded-full bg-slate-100 text-3xl font-semibold text-slate-600">
+                <div className="flex h-24 w-24 items-center justify-center rounded-full border-4 border-white bg-[linear-gradient(135deg,#0ea5e9_0%,#2563eb_55%,#7c3aed_100%)] text-3xl font-semibold text-white shadow-[0_20px_45px_rgba(37,99,235,0.25)]">
                   {getInitials(user?.name || '')}
                 </div>
                 <p className="mt-4 text-xl font-semibold text-slate-950">{user?.name}</p>
@@ -646,6 +674,7 @@ export default function TenantAdminDashboard() {
           <SurfaceCard
             title="Stay Updated"
             eyebrow="Follow-up / Admissions"
+            className="bg-[linear-gradient(180deg,#ffffff_0%,#f9fbff_100%)]"
             footer={
               <div className="flex items-center justify-between gap-3">
                 <p className="text-xs text-slate-500">
@@ -669,7 +698,7 @@ export default function TenantAdminDashboard() {
                     onClick={() => setTab(item.key)}
                     className={`w-full rounded-2xl border px-4 py-3 text-left text-sm font-medium transition ${
                       tab === item.key
-                        ? 'border-sky-600 bg-sky-600 text-white'
+                        ? 'border-sky-600 bg-[linear-gradient(135deg,#2563eb_0%,#4f46e5_100%)] text-white shadow-lg shadow-blue-200'
                         : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                     }`}
                   >
@@ -722,9 +751,9 @@ export default function TenantAdminDashboard() {
                 </div>
 
                 {queueRows.length ? (
-                  <div className="overflow-x-auto rounded-[1.5rem] border border-slate-200">
+                  <div className="overflow-x-auto rounded-[1.5rem] border border-slate-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
                     <table className="min-w-full text-sm">
-                      <thead className="bg-indigo-700 text-white">
+                      <thead className="bg-[linear-gradient(90deg,#4338ca_0%,#6d28d9_55%,#7c3aed_100%)] text-white">
                         <tr>
                           <th className="px-4 py-3 text-left">#</th>
                           <th className="px-4 py-3 text-left">Followable</th>
@@ -793,7 +822,7 @@ export default function TenantAdminDashboard() {
         </div>
 
         <div className="space-y-6">
-          <SurfaceCard>
+          <SurfaceCard className="bg-[linear-gradient(135deg,#ffffff_0%,#effdf8_100%)]">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <div className="flex items-center gap-1.5 text-sm text-slate-500">
@@ -813,17 +842,17 @@ export default function TenantAdminDashboard() {
               </div>
               <Link
                 href="/tenant/attendance"
-                className="inline-flex items-center rounded-full bg-emerald-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-600"
+                className="inline-flex items-center rounded-full bg-[linear-gradient(135deg,#22c55e_0%,#10b981_100%)] px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-200 transition hover:brightness-105"
               >
                 Clock In
               </Link>
             </div>
           </SurfaceCard>
 
-          <SurfaceCard title="Key Highlights" eyebrow="Insights">
+          <SurfaceCard title="Key Highlights" eyebrow="Insights" className="border-t-4 border-t-sky-500">
             <div className="space-y-3">
               {highlights.map((item) => (
-                <div key={item.id} className="rounded-2xl border border-slate-100 bg-slate-50 p-3">
+                <div key={item.id} className="rounded-2xl border border-slate-100 bg-[linear-gradient(180deg,#ffffff_0%,#f8fbff_100%)] p-3">
                   <div className="flex items-start gap-3">
                     <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-100 text-sm font-semibold text-rose-600">
                       H
@@ -838,8 +867,8 @@ export default function TenantAdminDashboard() {
             </div>
           </SurfaceCard>
 
-          <SurfaceCard title="Reminder" eyebrow="Follow-up Queue">
-            <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
+          <SurfaceCard title="Reminder" eyebrow="Follow-up Queue" className="border-t-4 border-t-amber-400">
+            <div className="rounded-2xl border border-slate-100 bg-[linear-gradient(180deg,#fffbeb_0%,#fff7ed_100%)] p-4">
               <p className="text-sm font-semibold text-slate-900">{reminderText}</p>
               <p className="mt-2 text-xs text-slate-500">
                 Pending: {toNumber(data.counts.pending)} | Overdue: {toNumber(data.counts.overdue)} | Due today: {toNumber(data.counts.dueToday)}
@@ -856,7 +885,7 @@ export default function TenantAdminDashboard() {
             </div>
           </SurfaceCard>
 
-          <SurfaceCard title="Tasks" eyebrow="Operational Queue">
+          <SurfaceCard title="Tasks" eyebrow="Operational Queue" className="border-t-4 border-t-violet-500">
             <div className="space-y-3">
               {dashboardTasks.map((task) => (
                 <div key={task.id} className="flex items-start gap-3">
@@ -881,7 +910,7 @@ export default function TenantAdminDashboard() {
             </div>
           </SurfaceCard>
 
-          <SurfaceCard>
+          <SurfaceCard className="bg-[linear-gradient(135deg,#ffffff_0%,#f8fafc_100%)]">
             <div className="flex items-center gap-2 text-sm text-slate-600">
               <CalendarDays className="h-4 w-4 text-sky-600" />
               Calendar, highlights, and reminders are ready for live module wiring without changing this layout.
