@@ -1,24 +1,56 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, ArrowRight, Briefcase } from 'lucide-react';
 import PortalShell from '@/components/portal/PortalShell';
-import { portalAPI } from '@/services/api';
+import { portalAPI, publicAPI } from '@/services/api';
 import { getApiErrorMessage } from '@/services/apiUtils';
 import { getPortalToken, setPortalToken } from '@/services/portalSession';
+import { normalizeBranding } from '@/services/branding';
 
 export default function AgentPortalLoginPage() {
   const router = useRouter();
   const [form, setForm] = useState({ email: '', password: '', companyId: '' });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [branding, setBranding] = useState<any>(null);
+
+  const normalizedCompanyId = useMemo(() => form.companyId.trim(), [form.companyId]);
 
   useEffect(() => {
     if (getPortalToken('agent')) {
       router.replace('/portal/agent');
     }
   }, [router]);
+
+  useEffect(() => {
+    if (!/^[a-f\d]{24}$/i.test(normalizedCompanyId)) {
+      setBranding(null);
+      return;
+    }
+
+    let active = true;
+
+    publicAPI
+      .getBranding({ companyId: normalizedCompanyId })
+      .then((response) => {
+        if (!active) {
+          return;
+        }
+
+        setBranding(normalizeBranding(response.data?.data?.branding || {}));
+      })
+      .catch(() => {
+        if (active) {
+          setBranding(null);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [normalizedCompanyId]);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -46,6 +78,7 @@ export default function AgentPortalLoginPage() {
 
   return (
     <PortalShell
+      branding={branding}
       eyebrow="Agent Portal"
       title="Manage referred students and commissions"
       description="Agents can track referred students, commission activity, and submit fresh referrals through the tenant-safe portal."

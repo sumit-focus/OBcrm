@@ -155,10 +155,15 @@ export default function BrandingPage() {
             await api.put('/branding/tenant', tenantForm);
 
             setTheme({
-                ...theme,
                 companyName: tenantForm.companyName || theme.companyName,
                 logoUrl: tenantForm.logo || theme.logoUrl,
                 primaryColor: tenantForm.primaryColor || theme.primaryColor,
+                secondaryColor: tenantForm.secondaryColor || theme.secondaryColor,
+                accentColor: tenantForm.accentColor || theme.accentColor,
+                fontFamily: tenantForm.fontFamily || theme.fontFamily,
+                loginHeading: tenantForm.loginHeading || theme.loginHeading,
+                loginSubheading: tenantForm.loginSubheading || theme.loginSubheading,
+                supportEmail: tenantForm.supportEmail || theme.supportEmail,
             });
 
             await loadPage(selectedBranchId);

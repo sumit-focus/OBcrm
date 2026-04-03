@@ -209,8 +209,9 @@ export default function AppShell({
 
   const brandName = branding?.brandName || user?.company?.name || 'Trust Education CRM';
   const brandPrimary = branding?.primaryColor || '#0f766e';
-  const brandSecondary = user?.company?.settings?.secondaryColor || '#0f172a';
-  const brandAccent = user?.company?.settings?.accentColor || '#7dd3fc';
+  const brandSecondary = branding?.secondaryColor || user?.company?.settings?.secondaryColor || '#0f172a';
+  const brandAccent = branding?.accentColor || user?.company?.settings?.accentColor || '#7dd3fc';
+  const brandLogo = branding?.logoUrl || '';
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
@@ -340,8 +341,17 @@ export default function AppShell({
       <div className="flex h-full flex-col gap-6 overflow-y-auto px-4 py-5 sm:px-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-[1.1rem] border border-white/10 bg-white/10 text-white">
-              <Gauge className="h-5 w-5" />
+            <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-[1.1rem] border border-white/10 bg-white/10 text-white">
+              {brandLogo ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  alt={`${brandName} logo`}
+                  className="h-full w-full object-cover"
+                  src={brandLogo}
+                />
+              ) : (
+                <Gauge className="h-5 w-5" />
+              )}
             </div>
             <div className="min-w-0">
               <p className="truncate text-[0.68rem] font-semibold uppercase tracking-[0.25em]" style={{ color: withAlpha(brandAccent, 'f0') }}>
@@ -357,8 +367,17 @@ export default function AppShell({
 
         <div className="rounded-[1.7rem] border border-white/10 bg-white/8 p-4 backdrop-blur">
           <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-[1rem] bg-white/12 text-sm font-semibold text-white">
-              {getInitials(user?.name)}
+            <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-[1rem] bg-white/12 text-sm font-semibold text-white">
+              {brandLogo ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  alt={`${brandName} logo`}
+                  className="h-full w-full object-cover"
+                  src={brandLogo}
+                />
+              ) : (
+                getInitials(user?.name)
+              )}
             </div>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-white">{user?.name}</p>
@@ -518,6 +537,22 @@ export default function AppShell({
                       Premium workspace
                     </span>
                   </div>
+                  {brandLogo ? (
+                    <div className="mt-4 inline-flex items-center gap-3 rounded-full border border-white/70 bg-white/90 px-4 py-2 shadow-sm">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        alt={`${brandName} logo`}
+                        className="h-10 w-10 rounded-full border border-slate-200 object-cover"
+                        src={brandLogo}
+                      />
+                      <div className="min-w-0 text-left">
+                        <p className="truncate text-sm font-semibold text-slate-950">{brandName}</p>
+                        <p className="truncate text-xs uppercase tracking-[0.18em] text-slate-500">
+                          Tenant branding live
+                        </p>
+                      </div>
+                    </div>
+                  ) : null}
                   <h1 className="mt-4 text-[clamp(1.85rem,1.35rem+1vw,2.7rem)] font-semibold tracking-[-0.05em] text-slate-950">{title}</h1>
                   {description ? <p className="mt-3 max-w-4xl text-sm leading-6 text-slate-600">{description}</p> : null}
                   <div className="mt-4 flex flex-wrap gap-2">

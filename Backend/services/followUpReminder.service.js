@@ -1,8 +1,8 @@
 const Lead = require('../models/Lead');
-const Notification = require('../models/Notification');
 const User = require('../models/User');
 const EmailService = require('../utils/EmailService');
 const { runAutomationEvent } = require('./automation.service');
+const { createNotification } = require('./notification.service');
 
 const intervalHandles = new Set();
 let isSweepRunning = false;
@@ -41,23 +41,16 @@ const pushActivity = (lead, type, description, metadata = {}) => {
   });
 };
 
-const createNotification = async ({ companyId, userId, title, message, leadId, metadata }) => {
-  try {
-    await Notification.create({
-      companyId,
-      user: userId,
-      type: 'reminder',
-      title,
-      message,
-      entityType: 'lead',
-      entityId: leadId,
-      link: getLeadUrl(leadId),
-      metadata,
-    });
-  } catch (error) {
-    console.error('Failed to create reminder notification:', error.message);
-  }
-};
+const buildFollowUpReminderEventKey = ({ companyId, userId, leadId, followUpId }) =>
+  [
+    'followup-reminder',
+    String(companyId || ''),
+    String(userId || ''),
+    String(leadId || ''),
+    String(followUpId || ''),
+  ]
+    .filter(Boolean)
+    .join(':');
 
 const markFollowUpOverdue = (lead, followUp, now) => {
   if (followUp.status !== 'pending' && followUp.status !== 'overdue') {
@@ -233,21 +226,32 @@ async function runReminderSweep() {
             reminderCount: followUp.reminderMeta.reminderCount,
           });
 
-          await createNotification({
+          const notificationRecord = await createNotification({
             companyId: lead.companyId,
             userId: lead.assignedCounsellor._id,
+            type: 'reminder',
             title: 'Overdue follow-up reminder',
             message: `${formatLeadName(lead)} has an overdue follow-up scheduled for ${new Date(
               followUp.scheduledAt
             ).toLocaleString()}.`,
-            leadId: lead._id,
+            entityType: 'lead',
+            entityId: lead._id,
+            link: getLeadUrl(lead._id),
             metadata: {
               followUpId: followUp._id,
               scheduledAt: followUp.scheduledAt,
+              eventKey: buildFollowUpReminderEventKey({
+                companyId: lead.companyId,
+                userId: lead.assignedCounsellor._id,
+                leadId: lead._id,
+                followUpId: followUp._id,
+              }),
             },
           });
 
-          stats.notificationsCreated += 1;
+          if (notificationRecord?._id) {
+            stats.notificationsCreated += 1;
+          }
           stats.remindersSent += 1;
           leadChanged = true;
         } catch (error) {

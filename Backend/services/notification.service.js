@@ -1,5 +1,17 @@
 const Notification = require('../models/Notification');
 
+const toLogString = (value) => {
+  if (!value) {
+    return '';
+  }
+
+  try {
+    return String(value);
+  } catch (error) {
+    return '';
+  }
+};
+
 const createNotification = async ({
   companyId,
   branchId = null,
@@ -33,6 +45,14 @@ const createNotification = async ({
         .lean();
 
       if (existingNotification?._id) {
+        console.info('[notification_dedupe] Reused existing notification', {
+          eventKey,
+          companyId: toLogString(companyId),
+          userId: toLogString(userId),
+          entityType,
+          entityId: toLogString(entityId),
+          notificationId: toLogString(existingNotification._id),
+        });
         return existingNotification;
       }
     }

@@ -101,6 +101,7 @@ export const publicAPI = {
   submitForm: (slug: string, data: Data) => apiClient.post(`/public/forms/${slug}/submit`, data),
   getQRCode: (id: string) => apiClient.get(`/public/qr/${id}`),
   getQRCodeLanding: (id: string) => apiClient.get(`/public/qr/${id}`),
+  getBranding: (params: Params) => apiClient.get('/public/branding', { params, skipAuthHandling: true }),
 };
 
 export const platformAPI = {
