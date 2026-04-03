@@ -189,9 +189,10 @@ const nextConfig = {
             // ✅ SECURITY FIX: Lock down image sources to the backend domain.
             `img-src 'self' data: ${new URL(backendApiUrl).hostname}`,
             // ✅ SECURITY FIX: Remove unsafe directives in production.
+            // Next.js injects critical inline runtime scripts; allow inline while keeping host locked to self.
             process.env.NODE_ENV === 'production'
-              ? "script-src 'self'"
-              : "script-src 'self' 'unsafe-eval'", // 'unsafe-eval' is needed for dev hot-reloading.
+              ? "script-src 'self' 'unsafe-inline'"
+              : "script-src 'self' 'unsafe-eval' 'unsafe-inline'", // 'unsafe-eval' and inline needed for dev hot-reloading.
             process.env.NODE_ENV === 'production'
               ? "style-src 'self' https://fonts.googleapis.com"
               : "style-src 'self' https://fonts.googleapis.com 'unsafe-inline'", // 'unsafe-inline' for dev.

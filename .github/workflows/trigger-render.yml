@@ -8,6 +8,8 @@ on:
 jobs:
   trigger-render:
     runs-on: ubuntu-latest
+    env:
+      RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
     steps:
       - name: Fail if deploy hook is not configured
         if: ${{ env.RENDER_DEPLOY_HOOK == '' }}
@@ -15,8 +17,6 @@ jobs:
           echo "RENDER_DEPLOY_HOOK is not configured. Set it in repository secrets."
           exit 1
       - name: Trigger Render deploy hook
-        env:
-          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
         run: |
           echo "Triggering Render deploy via deploy hook..."
           curl --fail --silent --show-error -X POST "$RENDER_DEPLOY_HOOK"

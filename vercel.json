@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "framework": "nextjs",
+  "installCommand": "cd Frontend && npm ci --include=dev",
+  "buildCommand": "cd Frontend && npm run build",
+  "outputDirectory": "Frontend/.next"
+}

@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { authAPI } from '@/services/api';
+import apiClient from '@/services/apiClient';
 import {
   AUTH_EXPIRED_EVENT,
   clearStoredSession,
@@ -54,6 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const clearLocalAuthState = () => {
     clearStoredSession();
     clearStoredWorkspaceSelection();
+    delete apiClient.defaults.headers.common.Authorization;
     setToken(null);
     setUser(null);
   };
@@ -134,6 +136,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsLoading(true);
 
     try {
+      const bearerToken = payload.token || payload.accessToken || null;
+      if (bearerToken) {
+        apiClient.defaults.headers.common.Authorization = `Bearer ${bearerToken}`;
+      }
       const profileResponse = await authAPI.getMe();
       const nextUser = profileResponse?.data?.data || fallbackUser;
 
@@ -141,8 +147,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw new Error('Authentication session could not be restored.');
       }
 
-      applyAuthenticatedUser(nextUser, payload.token || payload.accessToken || 'session');
+      applyAuthenticatedUser(nextUser, bearerToken || 'session');
     } catch (error) {
+      delete apiClient.defaults.headers.common.Authorization;
       clearLocalAuthState();
       throw error;
     } finally {
@@ -156,6 +163,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       // Clear local state even if the network request fails.
     } finally {
+      delete apiClient.defaults.headers.common.Authorization;
       clearLocalAuthState();
       router.push('/login');
     }
