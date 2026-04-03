@@ -49,6 +49,11 @@ const MODULE_ACTION_ALIASES = {
   qr: 'qrcodes',
   websiteintegration: 'websiteintegration',
   website_integrations: 'websiteintegration',
+  tasks: 'tasks',
+  task: 'tasks',
+  attendance: 'attendance',
+  leave: 'leave',
+  leaves: 'leave',
 };
 
 const toObjectIdString = (value) => {

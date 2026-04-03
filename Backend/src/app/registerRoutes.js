@@ -32,6 +32,12 @@ const registerRoutes = (app) => {
   const clientProfileRoutes = require('../../routes/clientProfile.routes');
   const courseAiRoutes = require('../../routes/courseAi.routes');
   const leadIntelligenceRoutes = require('../../routes/leadIntelligence.routes');
+  const taskRoutes = require('../../routes/task.routes');
+  const attendanceRoutes = require('../../routes/attendance.routes');
+  const leaveRoutes = require('../../routes/leave.routes');
+  const portalRoutes = require('../../routes/portal.routes');
+  const chatbotRoutes = require('../../routes/chatbot.routes');
+  const workflowImportRoutes = require('../../routes/workflowImport.routes');
 
   app.use('/api/auth', authRoutes);
   app.use('/api/students', studentRoutes);
@@ -66,6 +72,12 @@ const registerRoutes = (app) => {
   app.use('/api/client-profile', clientProfileRoutes);
   app.use('/api/course-ai', courseAiRoutes);
   app.use('/api/lead-intelligence', leadIntelligenceRoutes);
+  app.use('/api/tasks', taskRoutes);
+  app.use('/api/attendance', attendanceRoutes);
+  app.use('/api/leaves', leaveRoutes);
+  app.use('/api/portal', portalRoutes);
+  app.use('/api/public/chatbot', chatbotRoutes);
+  app.use('/api/workflow/import', workflowImportRoutes);
 };
 
 module.exports = {

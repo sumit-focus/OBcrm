@@ -235,3 +235,69 @@ export const notificationAPI = {
   markRead: (id: string) => apiClient.post(`/notifications/${id}/read`),
   markAllRead: () => apiClient.post('/notifications/read-all'),
 };
+
+export const taskAPI = {
+  getTasks: (params?: Params) => apiClient.get('/tasks', { params }),
+  createTask: (data: Data) => apiClient.post('/tasks', data),
+  updateTask: (id: string, data: Data) => apiClient.patch(`/tasks/${id}`, data),
+};
+
+export const attendanceAPI = {
+  getAttendance: (params?: Params) => apiClient.get('/attendance', { params }),
+  checkIn: (data?: Data) => apiClient.post('/attendance/check-in', data || {}),
+  checkOut: (data?: Data) => apiClient.post('/attendance/check-out', data || {}),
+  markAttendance: (data: Data) => apiClient.post('/attendance/mark', data),
+};
+
+export const leaveAPI = {
+  getLeaves: (params?: Params) => apiClient.get('/leaves', { params }),
+  applyLeave: (data: Data) => apiClient.post('/leaves', data),
+  reviewLeave: (id: string, data: Data) => apiClient.patch(`/leaves/${id}/review`, data),
+};
+
+export const portalAPI = {
+  studentLogin: (data: Data) =>
+    apiClient.post('/portal/student/login', data, {
+      skipAuthHandling: true,
+      skipGlobalErrorEvent: true,
+    }),
+  agentLogin: (data: Data) =>
+    apiClient.post('/portal/agent/login', data, {
+      skipAuthHandling: true,
+      skipGlobalErrorEvent: true,
+    }),
+  getStudentProfile: (token: string) =>
+    apiClient.get('/portal/student/me', {
+      headers: { Authorization: `Bearer ${token}` },
+      skipAuthHandling: true,
+      skipGlobalErrorEvent: true,
+    }),
+  getAgentProfile: (token: string) =>
+    apiClient.get('/portal/agent/me', {
+      headers: { Authorization: `Bearer ${token}` },
+      skipAuthHandling: true,
+      skipGlobalErrorEvent: true,
+    }),
+  createAgentLead: (token: string, data: Data) =>
+    apiClient.post('/portal/agent/leads', data, {
+      headers: { Authorization: `Bearer ${token}` },
+      skipAuthHandling: true,
+      skipGlobalErrorEvent: true,
+    }),
+  createStudentAccess: (id: string, data: Data) => apiClient.post(`/portal/students/${id}/access`, data),
+  createAgentAccess: (id: string, data: Data) => apiClient.post(`/portal/agents/${id}/access`, data),
+};
+
+export const chatbotAPI = {
+  query: (data: Data) =>
+    apiClient.post('/public/chatbot/query', data, {
+      skipAuthHandling: true,
+    }),
+};
+
+export const workflowImportAPI = {
+  importWorkbook: (data: FormData) =>
+    apiClient.post('/workflow/import', data, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+};

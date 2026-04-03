@@ -37,6 +37,7 @@ import {
   dashboardAPI,
   leadAPI,
   notificationAPI,
+  taskAPI,
 } from '@/services/api';
 import { getApiErrorMessage } from '@/services/apiUtils';
 import { hasPermission } from '@/services/access';
@@ -66,6 +67,7 @@ const EMPTY_DATA = {
   applications: [],
   users: [],
   notifications: [],
+  tasks: [],
 };
 
 const STAY_TABS = [
@@ -298,6 +300,7 @@ export default function TenantAdminDashboard() {
   const canViewApplications = hasPermission(user, 'applications', 'view');
   const canViewUsers = hasPermission(user, 'users', 'view');
   const canViewNotifications = hasPermission(user, 'notifications', 'view');
+  const canViewTasks = hasPermission(user, 'tasks', 'view');
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60000);
@@ -346,6 +349,10 @@ export default function TenantAdminDashboard() {
         label: 'highlights',
         request: canViewNotifications ? notificationAPI.getNotifications({ limit: 4 }) : Promise.resolve(null),
       },
+      {
+        label: 'tasks',
+        request: canViewTasks ? taskAPI.getTasks({ ...branchParams, limit: 5 }) : Promise.resolve(null),
+      },
     ];
 
     try {
@@ -382,6 +389,7 @@ export default function TenantAdminDashboard() {
         applications: [],
         users: [],
         notifications: [],
+        tasks: [],
       };
 
       const hasCriticalData =
@@ -433,6 +441,10 @@ export default function TenantAdminDashboard() {
             secondarySettled[2].status === 'fulfilled'
               ? secondarySettled[2].value?.data?.data?.notifications || []
               : [],
+          tasks:
+            secondarySettled[3].status === 'fulfilled'
+              ? secondarySettled[3].value?.data?.data?.tasks || []
+              : [],
         }));
         setWarnings(Array.from(new Set([...criticalWarnings, ...secondaryWarnings])));
       });
@@ -453,6 +465,7 @@ export default function TenantAdminDashboard() {
     canViewApplications,
     canViewFollowUps,
     canViewNotifications,
+    canViewTasks,
     canViewUsers,
     hasTenantWorkspace,
     selectedBranchId,
@@ -551,6 +564,29 @@ export default function TenantAdminDashboard() {
     return liveItems.length ? liveItems : dashboardHighlights;
   }, [data.notifications]);
 
+  const taskItems = useMemo(() => {
+    const liveTasks = toArray(data.tasks)
+      .slice(0, 4)
+      .map((task: any) => ({
+        id: String(task._id || task.id),
+        ownerInitial:
+          String(task.assignedTo?.name || task.assignedTo?.email || 'T')
+            .trim()
+            .charAt(0)
+            .toUpperCase() || 'T',
+        ownerTone:
+          task.derivedStatus === 'overdue'
+            ? 'bg-gradient-to-br from-rose-500 to-orange-500'
+            : task.status === 'completed'
+              ? 'bg-gradient-to-br from-emerald-500 to-teal-500'
+              : 'bg-gradient-to-br from-violet-500 to-indigo-600',
+        window: task.dueDate ? formatDateOnly(task.dueDate) : 'No due date',
+        title: task.title || 'Task',
+      }));
+
+    return liveTasks.length ? liveTasks : dashboardTasks;
+  }, [data.tasks]);
+
   if (workspaceAccessLoading) return <LoadingState label="Preparing dashboard..." />;
   if (!hasTenantWorkspace) return <TenantWorkspaceFallback />;
   if (loading) return <LoadingState label="Loading tenant dashboard..." />;
@@ -622,7 +658,7 @@ export default function TenantAdminDashboard() {
       ) : null}
       {secondaryLoading ? (
         <div className="rounded-[1.6rem] border border-sky-200 bg-[linear-gradient(135deg,#eff6ff_0%,#f8fafc_100%)] px-4 py-3 text-sm text-slate-700 shadow-sm">
-          Loading secondary widgets like highlights, team directory, and application activity...
+          Loading secondary widgets like highlights, team directory, tasks, and application activity...
         </div>
       ) : null}
 
@@ -887,7 +923,7 @@ export default function TenantAdminDashboard() {
 
           <SurfaceCard title="Tasks" eyebrow="Operational Queue" className="border-t-4 border-t-violet-500">
             <div className="space-y-3">
-              {dashboardTasks.map((task) => (
+              {taskItems.map((task) => (
                 <div key={task.id} className="flex items-start gap-3">
                   <div className={`flex h-10 w-10 items-center justify-center rounded-full text-sm font-semibold text-white ${task.ownerTone}`.trim()}>
                     {task.ownerInitial}

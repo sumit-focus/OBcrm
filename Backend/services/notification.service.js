@@ -11,12 +11,32 @@ const createNotification = async ({
   entityId = null,
   link = '',
   metadata = {},
+  dedupeWindowMs = 5 * 60 * 1000,
 }) => {
   if (!companyId || !title || !message) {
     return null;
   }
 
   try {
+    const eventKey = metadata?.eventKey ? String(metadata.eventKey) : '';
+    if (eventKey) {
+      const existingNotification = await Notification.findOne({
+        companyId,
+        user: userId,
+        entityType,
+        entityId,
+        title,
+        'metadata.eventKey': eventKey,
+        createdAt: { $gte: new Date(Date.now() - dedupeWindowMs) },
+      })
+        .select('_id')
+        .lean();
+
+      if (existingNotification?._id) {
+        return existingNotification;
+      }
+    }
+
     return await Notification.create({
       companyId,
       branchId,

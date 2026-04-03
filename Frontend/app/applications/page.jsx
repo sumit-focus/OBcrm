@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import AppShell from '@/components/app/app-shell';
 import {
   DataTableSurface,
+  FilterToolbar,
   InlineStats,
   SectionCard,
   SectionHeader,
@@ -14,7 +15,7 @@ import {
   LoadingState,
   StatusPill,
 } from '@/components/app/shared';
-import { applicationAPI } from '@/services/api';
+import { applicationAPI, workflowImportAPI } from '@/services/api';
 
 const DEFAULT_APPLICATION_STAGES = [
   'draft',
@@ -59,6 +60,10 @@ export default function ApplicationsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [applications, setApplications] = useState([]);
+  const [filters, setFilters] = useState({ search: '', status: 'all' });
+  const [workflowFile, setWorkflowFile] = useState(null);
+  const [workflowPreview, setWorkflowPreview] = useState(null);
+  const [workflowSubmitting, setWorkflowSubmitting] = useState(false);
 
   const loadApplications = useCallback(async () => {
     setLoading(true);
@@ -133,6 +138,57 @@ export default function ApplicationsPage() {
     ];
   }, [applications]);
 
+  const filteredApplications = useMemo(() => {
+    const normalizedSearch = filters.search.trim().toLowerCase();
+    return applications.filter((application) => {
+      const matchesSearch =
+        !normalizedSearch ||
+        [
+          application.studentId?.fullName,
+          application.studentId?.name,
+          application.universityName,
+          application.courseName,
+          application.country,
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(normalizedSearch);
+
+      const matchesStatus =
+        filters.status === 'all' || String(application.status || '') === filters.status;
+
+      return matchesSearch && matchesStatus;
+    });
+  }, [applications, filters.search, filters.status]);
+
+  const handleWorkflowImport = async (apply = false) => {
+    if (!workflowFile) return;
+
+    setWorkflowSubmitting(true);
+    setError('');
+
+    try {
+      const formData = new FormData();
+      formData.append('file', workflowFile);
+      formData.append('apply', apply ? 'true' : 'false');
+
+      const response = await workflowImportAPI.importWorkbook(formData);
+      setWorkflowPreview(response.data?.data || null);
+
+      if (apply) {
+        await loadApplications();
+      }
+    } catch (requestError) {
+      setError(
+        requestError?.response?.data?.message ||
+          requestError?.message ||
+          'Failed to process workflow import.'
+      );
+    } finally {
+      setWorkflowSubmitting(false);
+    }
+  };
+
   return (
     <AppShell
       title="Applications"
@@ -166,11 +222,100 @@ export default function ApplicationsPage() {
           <DataTableSurface>
             <SectionHeader
               eyebrow="Application Queue"
-              title={`${applications.length} applications loaded`}
-              description="All application records shown here are coming directly from the deployed backend workflow."
+              title={`${filteredApplications.length} applications in the spreadsheet board`}
+              description="Search, filter, and bulk-update application records from the deployed backend workflow."
             />
 
-            {applications.length === 0 ? (
+            <FilterToolbar className="mt-6">
+              <label className="space-y-2">
+                <span className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+                  Search
+                </span>
+                <input
+                  className="ds-field"
+                  onChange={(event) =>
+                    setFilters((current) => ({ ...current, search: event.target.value }))
+                  }
+                  placeholder="Student, university, course, country"
+                  value={filters.search}
+                />
+              </label>
+
+              <label className="space-y-2">
+                <span className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+                  Status
+                </span>
+                <select
+                  className="ds-field"
+                  onChange={(event) =>
+                    setFilters((current) => ({ ...current, status: event.target.value }))
+                  }
+                  value={filters.status}
+                >
+                  <option value="all">All</option>
+                  {DEFAULT_APPLICATION_STAGES.map((stage) => (
+                    <option key={stage} value={stage}>
+                      {stage.replace(/_/g, ' ')}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </FilterToolbar>
+
+            <div className="mt-6 rounded-[1.5rem] border border-slate-200 bg-slate-50/80 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+                    Workflow Import
+                  </p>
+                  <p className="mt-2 text-sm text-slate-600">
+                    Upload CSV, XLSX, or ODS data to preview tenant-scoped workflow changes before applying them.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <input
+                    accept=".csv,.xlsx,.xls,.ods"
+                    className="text-sm text-slate-600"
+                    onChange={(event) => setWorkflowFile(event.target.files?.[0] || null)}
+                    type="file"
+                  />
+                  <button
+                    className="ds-button-secondary"
+                    disabled={workflowSubmitting || !workflowFile}
+                    onClick={() => handleWorkflowImport(false)}
+                    type="button"
+                  >
+                    {workflowSubmitting ? 'Processing...' : 'Preview import'}
+                  </button>
+                  <button
+                    className="ds-button-primary"
+                    disabled={workflowSubmitting || !workflowFile}
+                    onClick={() => handleWorkflowImport(true)}
+                    type="button"
+                  >
+                    Apply import
+                  </button>
+                </div>
+              </div>
+
+              {workflowPreview ? (
+                <div className="mt-5 grid gap-4 lg:grid-cols-4">
+                  {[
+                    ['Rows', workflowPreview.totalRows || 0],
+                    ['Applied', workflowPreview.appliedCount || 0],
+                    ['Warnings', workflowPreview.warningCount || 0],
+                    ['Errors', workflowPreview.errorCount || 0],
+                  ].map(([label, value]) => (
+                    <div key={label} className="rounded-[1.25rem] border border-slate-200 bg-white px-4 py-4">
+                      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">{label}</p>
+                      <p className="mt-2 text-2xl font-semibold text-slate-950">{value}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+
+            {filteredApplications.length === 0 ? (
               <div className="mt-6">
                 <EmptyState
                   description="Applications created from the backend workflow will appear here."
@@ -185,13 +330,14 @@ export default function ApplicationsPage() {
                       <th>Student</th>
                       <th>University</th>
                       <th>Course</th>
+                      <th>Country</th>
                       <th>Account</th>
                       <th>Status</th>
                       <th>Update</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {applications.map((application) => (
+                    {filteredApplications.map((application) => (
                       <tr key={application._id}>
                         <td>
                           <div className="font-semibold text-slate-900">
@@ -208,6 +354,9 @@ export default function ApplicationsPage() {
                         </td>
                         <td className="text-sm text-slate-600">
                           {application.courseName || 'Not set'}
+                        </td>
+                        <td className="text-sm text-slate-600">
+                          {application.country || 'Not set'}
                         </td>
                         <td>
                           <div className="space-y-1">
@@ -252,6 +401,45 @@ export default function ApplicationsPage() {
                 </table>
               </div>
             )}
+
+            {workflowPreview?.results?.length ? (
+              <div className="mt-6 rounded-[1.5rem] border border-slate-200 bg-white p-5">
+                <SectionHeader
+                  eyebrow="Import Preview"
+                  title="Row-level validation"
+                  description="Each preview row shows the matched applicant and whether the import is safe to apply."
+                />
+
+                <div className="ds-table-wrap mt-5">
+                  <table className="ds-table min-w-[880px]">
+                    <thead>
+                      <tr>
+                        <th>Row</th>
+                        <th>Applicant</th>
+                        <th>Next status</th>
+                        <th>Warnings</th>
+                        <th>Errors</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {workflowPreview.results.slice(0, 10).map((row) => (
+                        <tr key={`${row.rowNumber}-${row.applicantId || 'preview'}`}>
+                          <td>{row.rowNumber}</td>
+                          <td className="text-sm text-slate-600">{row.applicantId || 'No match'}</td>
+                          <td className="text-sm text-slate-600">{row.preview?.nextStatus || 'No change'}</td>
+                          <td className="text-sm text-amber-700">
+                            {row.warnings?.length ? row.warnings.join(', ') : 'None'}
+                          </td>
+                          <td className="text-sm text-rose-700">
+                            {row.errors?.length ? row.errors.join(', ') : 'None'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
           </DataTableSurface>
         </div>
       ) : null}

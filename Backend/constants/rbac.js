@@ -40,6 +40,9 @@ const MODULES = [
   'chat',
   'reports',
   'platformcontrol',
+  'tasks',
+  'attendance',
+  'leave',
 ];
 
 const ACTIONS = [
@@ -141,6 +144,9 @@ const DEFAULT_ROLE_TEMPLATES = [
       { module: 'notifications', actions: ['view', 'manage'], scopes: [ACCESS_SCOPES.TENANT] },
       { module: 'reports', actions: ['view', 'export'], scopes: [ACCESS_SCOPES.TENANT] },
       { module: 'chat', actions: ['view', 'create'], scopes: [ACCESS_SCOPES.TENANT] },
+      { module: 'tasks', actions: ['view', 'create', 'edit', 'manage'], scopes: [ACCESS_SCOPES.TENANT] },
+      { module: 'attendance', actions: ['view', 'create', 'edit', 'manage'], scopes: [ACCESS_SCOPES.TENANT] },
+      { module: 'leave', actions: ['view', 'create', 'approve', 'reject', 'manage'], scopes: [ACCESS_SCOPES.TENANT] },
     ],
     fieldAccess: {
       'commissions.commissionAmount': 'read-write',
@@ -183,6 +189,9 @@ const DEFAULT_ROLE_TEMPLATES = [
       { module: 'notifications', actions: ['view'], scopes: [ACCESS_SCOPES.OWN_BRANCH, ACCESS_SCOPES.TEAM] },
       { module: 'reports', actions: ['view'], scopes: [ACCESS_SCOPES.OWN_BRANCH, ACCESS_SCOPES.TEAM] },
       { module: 'chat', actions: ['view', 'create'], scopes: [ACCESS_SCOPES.OWN_BRANCH] },
+      { module: 'tasks', actions: ['view', 'create', 'edit', 'manage'], scopes: [ACCESS_SCOPES.OWN_BRANCH, ACCESS_SCOPES.TEAM] },
+      { module: 'attendance', actions: ['view', 'create', 'edit', 'manage'], scopes: [ACCESS_SCOPES.OWN_BRANCH, ACCESS_SCOPES.TEAM] },
+      { module: 'leave', actions: ['view', 'create', 'approve', 'reject'], scopes: [ACCESS_SCOPES.OWN_BRANCH, ACCESS_SCOPES.TEAM] },
     ],
     fieldAccess: {
       'commissions.commissionAmount': 'read-only',
@@ -205,6 +214,9 @@ const DEFAULT_ROLE_TEMPLATES = [
       { module: 'publicforms', actions: ['view'], scopes: [ACCESS_SCOPES.OWN_BRANCH] },
       { module: 'notifications', actions: ['view'], scopes: [ACCESS_SCOPES.OWN_BRANCH, ACCESS_SCOPES.CREATED_BY_ME] },
       { module: 'chat', actions: ['view', 'create'], scopes: [ACCESS_SCOPES.OWN_BRANCH] },
+      { module: 'tasks', actions: ['view', 'create', 'edit'], scopes: [ACCESS_SCOPES.CREATED_BY_ME, ACCESS_SCOPES.ASSIGNED_TO_ME, ACCESS_SCOPES.OWN_BRANCH] },
+      { module: 'attendance', actions: ['view', 'create'], scopes: [ACCESS_SCOPES.OWN] },
+      { module: 'leave', actions: ['view', 'create'], scopes: [ACCESS_SCOPES.OWN] },
     ],
     fieldAccess: {
       'commissions.commissionAmount': 'hidden',
@@ -228,6 +240,9 @@ const DEFAULT_ROLE_TEMPLATES = [
       { module: 'publicforms', actions: ['view'], scopes: [ACCESS_SCOPES.OWN_BRANCH] },
       { module: 'notifications', actions: ['view'], scopes: [ACCESS_SCOPES.ASSIGNED_TO_ME, ACCESS_SCOPES.OWN_BRANCH, ACCESS_SCOPES.TEAM] },
       { module: 'chat', actions: ['view', 'create'], scopes: [ACCESS_SCOPES.OWN_BRANCH] },
+      { module: 'tasks', actions: ['view', 'create', 'edit'], scopes: [ACCESS_SCOPES.ASSIGNED_TO_ME, ACCESS_SCOPES.OWN_BRANCH, ACCESS_SCOPES.TEAM] },
+      { module: 'attendance', actions: ['view', 'create'], scopes: [ACCESS_SCOPES.OWN] },
+      { module: 'leave', actions: ['view', 'create'], scopes: [ACCESS_SCOPES.OWN] },
     ],
     fieldAccess: {
       'leads.internalNotes': 'read-write',
@@ -249,6 +264,9 @@ const DEFAULT_ROLE_TEMPLATES = [
       { module: 'notifications', actions: ['view'], scopes: [ACCESS_SCOPES.OWN_BRANCH, ACCESS_SCOPES.TENANT] },
       { module: 'reports', actions: ['view'], scopes: [ACCESS_SCOPES.OWN_BRANCH, ACCESS_SCOPES.TENANT] },
       { module: 'chat', actions: ['view', 'create'], scopes: [ACCESS_SCOPES.OWN_BRANCH] },
+      { module: 'tasks', actions: ['view', 'create', 'edit'], scopes: [ACCESS_SCOPES.OWN_BRANCH, ACCESS_SCOPES.ASSIGNED_TO_ME] },
+      { module: 'attendance', actions: ['view', 'create'], scopes: [ACCESS_SCOPES.OWN] },
+      { module: 'leave', actions: ['view', 'create'], scopes: [ACCESS_SCOPES.OWN] },
     ],
     fieldAccess: {
       'commissions.commissionAmount': 'read-write',
@@ -272,6 +290,9 @@ const DEFAULT_ROLE_TEMPLATES = [
       { module: 'publicforms', actions: ['view'], scopes: [ACCESS_SCOPES.OWN_BRANCH] },
       { module: 'notifications', actions: ['view'], scopes: [ACCESS_SCOPES.OWN_BRANCH, ACCESS_SCOPES.TEAM] },
       { module: 'chat', actions: ['view', 'create'], scopes: [ACCESS_SCOPES.OWN_BRANCH] },
+      { module: 'tasks', actions: ['view', 'create', 'edit'], scopes: [ACCESS_SCOPES.OWN_BRANCH, ACCESS_SCOPES.TEAM, ACCESS_SCOPES.ASSIGNED_TO_ME] },
+      { module: 'attendance', actions: ['view', 'create'], scopes: [ACCESS_SCOPES.OWN] },
+      { module: 'leave', actions: ['view', 'create'], scopes: [ACCESS_SCOPES.OWN] },
     ],
   },
   {
@@ -286,6 +307,8 @@ const DEFAULT_ROLE_TEMPLATES = [
       { module: 'dashboards', actions: ['view'], scopes: [ACCESS_SCOPES.OWN] },
       { module: 'publicforms', actions: ['submit', 'view'], scopes: [ACCESS_SCOPES.OWN] },
       { module: 'notifications', actions: ['view'], scopes: [ACCESS_SCOPES.OWN] },
+      { module: 'tasks', actions: ['view'], scopes: [ACCESS_SCOPES.OWN] },
+      { module: 'leave', actions: ['view'], scopes: [ACCESS_SCOPES.OWN] },
     ],
     fieldAccess: {
       'leads.internalNotes': 'hidden',
