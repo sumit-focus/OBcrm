@@ -22,6 +22,8 @@
                 "./*"
             ]
         },
+        // TypeScript in the current toolchain does not accept "6.0"; use the supported value to silence baseUrl warnings.
+        "ignoreDeprecations": "5.0",
         "incremental": true,
         "plugins": [
             {
