@@ -3,6 +3,7 @@ services:
     name: trust-education-backend
     env: node
     rootDir: Backend
+    branch: release/production-launch
     buildCommand: npm install --legacy-peer-deps
     startCommand: npm start
     healthCheckPath: /health
