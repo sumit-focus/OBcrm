@@ -17,6 +17,25 @@ const canUseDocumentCookie = () =>
   typeof document !== 'undefined' && typeof document.cookie === 'string';
 const isJwtValue = (value) => typeof value === 'string' && value.split('.').length === 3;
 
+const getFrontendSessionCookie = () => {
+  if (!canUseDocumentCookie()) {
+    return null;
+  }
+
+  const cookieEntry = document.cookie
+    .split(';')
+    .map((item) => item.trim())
+    .find((item) => item.startsWith(`${FRONTEND_SESSION_COOKIE}=`));
+
+  if (!cookieEntry) {
+    return null;
+  }
+
+  const rawValue = cookieEntry.slice(FRONTEND_SESSION_COOKIE.length + 1);
+  const decodedValue = decodeURIComponent(rawValue || '');
+  return isJwtValue(decodedValue) ? decodedValue : null;
+};
+
 const setFrontendSessionCookie = (token) => {
   if (!canUseDocumentCookie() || !isJwtValue(token)) {
     return;
@@ -50,7 +69,7 @@ export const getStoredToken = () => {
     return null;
   }
 
-  return null;
+  return getFrontendSessionCookie();
 };
 
 export const getStoredRefreshToken = () => {
@@ -89,7 +108,7 @@ export const getStoredTenantId = () => {
 };
 
 export const getStoredSession = () => ({
-  token: null,
+  token: getStoredToken(),
   refreshToken: null,
   user: getStoredUser(),
   tenantId: getStoredTenantId(),

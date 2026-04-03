@@ -86,6 +86,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const storedSession = getStoredSession();
+    if (storedSession.token) {
+      apiClient.defaults.headers.common.Authorization = `Bearer ${storedSession.token}`;
+      setToken(storedSession.token);
+    }
     if (storedSession.user) {
       setUser(storedSession.user as User | null);
     }
