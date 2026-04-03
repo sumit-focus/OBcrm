@@ -39,11 +39,10 @@ export const getApiBaseUrl = () => {
   }
 
   const trimmedBaseUrl = trimTrailingSlash(baseUrlToProcess);
-  // The baseURL should be the full API path provided in the environment variable.
-  // Frontend calls will be relative to this base (e.g., apiClient.post('/auth/login')).
-  // The request path seems to include /api, so we strip it from the base URL
-  // to avoid duplication (e.g., /api/api/auth).
-  return trimmedBaseUrl.replace(/\/api\/?$/, '');
+  // The baseURL should remain the full API base (including /api when provided)
+  // because individual requests are defined without the /api prefix
+  // (e.g., apiClient.post('/auth/login') -> hits <BASE>/api/auth/login).
+  return trimmedBaseUrl;
 };
 
 export const hasConfiguredApiUrl = () => {
