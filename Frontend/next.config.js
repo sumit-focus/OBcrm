@@ -176,48 +176,75 @@ const nextConfig = {
       },
     ];
   },
-  headers: async () => [
-    {
-      source: '/:path*',
-      headers: [
-        {
-          key: 'Content-Security-Policy',
-          // ✅ CSP HARDENING: Stricter, environment-aware CSP for production.
-          value: [
-            "default-src 'self'",
-            "font-src 'self' https://fonts.gstatic.com",
-            // ✅ SECURITY FIX: Lock down image sources to the backend domain.
-            `img-src 'self' data: ${new URL(backendApiUrl).hostname}`,
-            // ✅ SECURITY FIX: Remove unsafe directives in production.
-            // Next.js injects critical inline runtime scripts; allow inline while keeping host locked to self.
-            process.env.NODE_ENV === 'production'
-              ? "script-src 'self' 'unsafe-inline'"
-              : "script-src 'self' 'unsafe-eval' 'unsafe-inline'", // 'unsafe-eval' and inline needed for dev hot-reloading.
-            process.env.NODE_ENV === 'production'
-              ? "style-src 'self' https://fonts.googleapis.com"
-              : "style-src 'self' https://fonts.googleapis.com 'unsafe-inline'", // 'unsafe-inline' for dev.
-            "frame-src 'none'", // Disallow embedding in iframes to prevent clickjacking.
-          ].join('; '),
-        },
-        {
-          key: 'Strict-Transport-Security',
-          value: 'max-age=63072000; includeSubDomains; preload',
-        },
-        {
-          key: 'X-Content-Type-Options',
-          value: 'nosniff',
-        },
-        {
-          key: 'X-Frame-Options',
-          value: 'DENY',
-        },
-        {
-          key: 'X-XSS-Protection',
-          value: '1; mode=block',
-        },
-      ],
-    },
-  ],
+  headers: async () => {
+    const backendOrigin = backendApiUrl ? new URL(backendApiUrl).origin : '';
+    const backendHost = backendApiUrl ? new URL(backendApiUrl).hostname : '';
+
+    const scriptSrc =
+      process.env.NODE_ENV === 'production'
+        ? "script-src 'self' 'unsafe-inline'"
+        : "script-src 'self' 'unsafe-eval' 'unsafe-inline'";
+
+    const styleSrc =
+      process.env.NODE_ENV === 'production'
+        ? "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com"
+        : "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com";
+
+    const connectSrc = [
+      "connect-src 'self'",
+      backendOrigin,
+      'https://*.onrender.com',
+      'https://*.vercel.app',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const imgSrc = [
+      "img-src 'self' data:",
+      backendOrigin,
+      backendHost ? `https://${backendHost}` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const fontSrc = "font-src 'self' https://fonts.gstatic.com";
+
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value: [
+              "default-src 'self'",
+              fontSrc,
+              imgSrc,
+              scriptSrc,
+              styleSrc,
+              connectSrc,
+              "frame-src 'none'",
+            ].join('; '),
+          },
+          {
+            key: 'Strict-Transport-Security',
+            value: 'max-age=63072000; includeSubDomains; preload',
+          },
+          {
+            key: 'X-Content-Type-Options',
+            value: 'nosniff',
+          },
+          {
+            key: 'X-Frame-Options',
+            value: 'DENY',
+          },
+          {
+            key: 'X-XSS-Protection',
+            value: '1; mode=block',
+          },
+        ],
+      },
+    ];
+  },
 };
 
 module.exports = nextConfig;
