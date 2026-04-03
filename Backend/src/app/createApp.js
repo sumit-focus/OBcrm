@@ -92,6 +92,22 @@ function createApp({ nodeEnv = process.env.NODE_ENV || 'development' } = {}) {
     });
   });
 
+  // Mirror health check under /api/health for platform probes that expect it
+  app.get('/api/health', (req, res) => {
+    const mongoose = require('mongoose');
+    const isMongoConnected = mongoose.connection.readyState === 1;
+    const isMongoConfigured = Boolean(process.env.MONGO_URI);
+
+    const statusCode = !isMongoConfigured ? 200 : isMongoConnected ? 200 : 503;
+
+    res.status(statusCode).json({
+      status: !isMongoConfigured ? 'warning' : isMongoConnected ? 'healthy' : 'degraded',
+      uptime: process.uptime(),
+      timestamp: new Date().toISOString(),
+      mongo: !isMongoConfigured ? 'not_configured' : isMongoConnected ? 'connected' : 'disconnected',
+    });
+  });
+
   const { setupSwagger } = require('../config/swagger');
   setupSwagger(app);
 
