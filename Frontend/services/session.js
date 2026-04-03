@@ -9,24 +9,56 @@ export const STORAGE_KEYS = {
 
 export const AUTH_EXPIRED_EVENT = 'trust-education:auth-expired';
 
+const FRONTEND_SESSION_COOKIE = 'token';
+const FRONTEND_SESSION_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
+
 const canUseBrowserStorage = () => typeof window !== 'undefined';
+const canUseDocumentCookie = () =>
+  typeof document !== 'undefined' && typeof document.cookie === 'string';
+const isJwtValue = (value) => typeof value === 'string' && value.split('.').length === 3;
+
+const setFrontendSessionCookie = (token) => {
+  if (!canUseDocumentCookie() || !isJwtValue(token)) {
+    return;
+  }
+
+  document.cookie = [
+    `${FRONTEND_SESSION_COOKIE}=${encodeURIComponent(token)}`,
+    'Path=/',
+    `Max-Age=${FRONTEND_SESSION_COOKIE_MAX_AGE_SECONDS}`,
+    'SameSite=Lax',
+    'Secure',
+  ].join('; ');
+};
+
+const clearFrontendSessionCookie = () => {
+  if (!canUseDocumentCookie()) {
+    return;
+  }
+
+  document.cookie = [
+    `${FRONTEND_SESSION_COOKIE}=`,
+    'Path=/',
+    'Expires=Thu, 01 Jan 1970 00:00:00 GMT',
+    'SameSite=Lax',
+    'Secure',
+  ].join('; ');
+};
 
 export const getStoredToken = () => {
   if (!canUseBrowserStorage()) {
     return null;
   }
-  // ✅ JWT SECURITY UPGRADE: Token is now in an HttpOnly cookie,
-  // not accessible via JavaScript. Browser sends it automatically.
-  return null; // Always return null for JS access to the token
+
+  return null;
 };
 
 export const getStoredRefreshToken = () => {
   if (!canUseBrowserStorage()) {
     return null;
   }
-  // ✅ JWT SECURITY UPGRADE: Refresh token (if also HttpOnly) is not
-  // accessible via JavaScript.
-  return null; // Always return null for JS access to the refresh token
+
+  return null;
 };
 
 export const getStoredUser = () => {
@@ -56,7 +88,6 @@ export const getStoredTenantId = () => {
   return localStorage.getItem(STORAGE_KEYS.tenantId);
 };
 
-// ✅ REFACTOR: This function now correctly reflects that tokens are not stored client-side.
 export const getStoredSession = () => ({
   token: null,
   refreshToken: null,
@@ -69,8 +100,9 @@ export const setStoredSession = ({ token, refreshToken, user, tenantId }) => {
     return;
   }
 
-  // ✅ JWT SECURITY UPGRADE: No longer store/remove token/refreshToken from localStorage
-  // as they are managed by HttpOnly cookies.
+  if (isJwtValue(token)) {
+    setFrontendSessionCookie(token);
+  }
 
   if (user) {
     localStorage.setItem(STORAGE_KEYS.user, JSON.stringify(user));
@@ -91,8 +123,7 @@ export const clearStoredSession = () => {
     return;
   }
 
-  // ✅ JWT SECURITY UPGRADE: No longer remove token/refreshToken from localStorage.
-  // Backend is responsible for clearing HttpOnly cookies on logout.
+  clearFrontendSessionCookie();
   localStorage.removeItem(STORAGE_KEYS.user);
   localStorage.removeItem(STORAGE_KEYS.tenantId);
 };

@@ -60,6 +60,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   };
 
+  const resolvePersistedToken = (value: string | null = null) => {
+    if (!value) {
+      return null;
+    }
+
+    return String(value).split('.').length === 3 ? value : null;
+  };
+
   const applyAuthenticatedUser = (nextUser: User | null, nextToken: string | null = 'session') => {
     if (!nextUser) {
       clearLocalAuthState();
@@ -67,7 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     setStoredSession({
-      token: null,
+      token: resolvePersistedToken(nextToken),
       refreshToken: null,
       user: nextUser,
       tenantId: nextUser?.tenantId || nextUser?.companyId,
