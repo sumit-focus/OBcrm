@@ -47,7 +47,7 @@ export default function SuperAdminOverviewPage() {
 
   useEffect(() => {
     loadDashboard();
-  }, []);
+  }, [loadDashboard]);
 
   const statCards = [
     {
