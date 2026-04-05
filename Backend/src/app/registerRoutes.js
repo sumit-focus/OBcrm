@@ -40,6 +40,8 @@ const registerRoutes = (app) => {
   const workflowImportRoutes = require('../../routes/workflowImport.routes');
   const followUpRoutes = require('../../routes/followUp.routes');
   const monitoringRoutes = require('../../routes/monitoring.routes');
+  const automationRoutes = require('../../routes/automation.routes');
+  const workflowRoutes = require('../../routes/workflow.routes');
 
   app.use('/api/auth', authRoutes);
   app.use('/api/students', studentRoutes);
@@ -82,6 +84,8 @@ const registerRoutes = (app) => {
   app.use('/api/workflow/import', workflowImportRoutes);
   app.use('/api/follow-ups', followUpRoutes);
   app.use('/api/monitoring', monitoringRoutes);
+  app.use('/api/automations', automationRoutes);
+  app.use('/api/workflow-stages', workflowRoutes);
 };
 
 module.exports = {

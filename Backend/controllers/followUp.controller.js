@@ -76,7 +76,7 @@ exports.createFollowUp = async (req, res) => {
       notes: notes || '',
       priority,
       status: 'pending',
-      scheduledBy: req.user._id,
+      scheduledBy: req.userId,
       createdAt: new Date()
     };
 
@@ -177,7 +177,7 @@ exports.completeFollowUp = async (req, res) => {
 
     followUp.status = 'completed';
     followUp.completedAt = new Date();
-    followUp.completedBy = req.user._id;
+    followUp.completedBy = req.userId;
     if (completionNotes) followUp.completionNotes = completionNotes;
     if (outcomeType) followUp.outcomeType = outcomeType;
     if (nextFollowUpDate) followUp.nextFollowUpDate = new Date(nextFollowUpDate);

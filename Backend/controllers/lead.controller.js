@@ -1060,7 +1060,7 @@ exports.completeFollowUp = async (req, res) => {
 
     followUp.status = 'completed';
     followUp.completedAt = new Date();
-    followUp.completedBy = req.user?._id || null;
+    followUp.completedBy = req.userId || null;
     followUp.outcomeType = outcomeType;
     followUp.completionNotes = completionNotes;
     followUp.completionMethod = completionMethod;
@@ -1070,7 +1070,7 @@ exports.completeFollowUp = async (req, res) => {
     if (nextFollowUpDate && outcomeType === 'next_followup_needed') {
       lead.followUps.push({
         scheduledAt: nextFollowUpDate,
-        scheduledBy: req.user?._id || null,
+        scheduledBy: req.userId || null,
         type: completionMethod,
         notes: completionNotes || 'Auto-created from completed follow-up',
         status: 'pending',
