@@ -2,12 +2,10 @@ const express = require('express');
 const router = express.Router();
 const leadController = require('../controllers/lead.controller');
 
-
-
 // Assuming your multi-tenant middleware is exported from this path
 // based on MULTITENANT_COMPLETE_SUMMARY.md
 const { extractTenant } = require('../middleware/tenant');
-const followUpController = require('../controllers/followUp.controller');
+const followUpController = require('../controllers/followup.controller');
 
 router.use(extractTenant);
 

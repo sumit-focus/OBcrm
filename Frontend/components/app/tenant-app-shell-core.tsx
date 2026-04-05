@@ -342,7 +342,7 @@ export default function AppShell({
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-[1.1rem] border border-white/10 bg-white/10 text-white">
-              {brandLogo ? (
+{brandLogo ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   alt={`${brandName} logo`}
@@ -350,12 +350,15 @@ export default function AppShell({
                   src={brandLogo}
                 />
               ) : (
-                <Gauge className="h-5 w-5" />
+                <div className="flex h-full w-full items-center justify-center text-white">
+                  <LayoutDashboard className="h-5 w-5" />
+                </div>
               )}
+              <p className="text-xs font-semibold text-white/80 mt-1">Powered by Trust</p>
             </div>
             <div className="min-w-0">
-              <p className="truncate text-[0.68rem] font-semibold uppercase tracking-[0.25em]" style={{ color: withAlpha(brandAccent, 'f0') }}>
-                Tenant Console
+ <p className="truncate text-[0.68rem] font-semibold uppercase tracking-[0.25em]" style={{ color: withAlpha(brandAccent, 'f0') }}>
+                Trust Tenant Console
               </p>
               <h1 className="truncate text-lg font-semibold text-white">{brandName}</h1>
             </div>

@@ -1,0 +1,36 @@
+{
+  "screenshots": {
+    "trustDashboard": "C:\\Users\\ACER\\OneDrive\\Documents\\Projects\\trust-education-crm-erp\\.codex-run\\trust-dashboard-polish.png",
+    "applicationBoardDesktop": "C:\\Users\\ACER\\OneDrive\\Documents\\Projects\\trust-education-crm-erp\\.codex-run\\application-board-polish.png",
+    "applicationBoardMobile": "C:\\Users\\ACER\\OneDrive\\Documents\\Projects\\trust-education-crm-erp\\.codex-run\\application-board-mobile-polish.png",
+    "northDashboard": "C:\\Users\\ACER\\OneDrive\\Documents\\Projects\\trust-education-crm-erp\\.codex-run\\north-dashboard-polish.png",
+    "trustStudentPortal": "C:\\Users\\ACER\\OneDrive\\Documents\\Projects\\trust-education-crm-erp\\.codex-run\\portal-student-trust-branding.png",
+    "northAgentPortal": "C:\\Users\\ACER\\OneDrive\\Documents\\Projects\\trust-education-crm-erp\\.codex-run\\portal-agent-north-branding.png"
+  },
+  "checks": {
+    "trustDashboardBranding": {
+      "bodyText": true,
+      "logoCount": 5
+    },
+    "applicationBoard": {
+      "heading": true,
+      "financeText": true
+    },
+    "northDashboardBranding": {
+      "bodyText": true,
+      "logoCount": 5
+    },
+    "trustStudentPortal": {
+      "bodyText": true,
+      "heading": true,
+      "logoCount": 1
+    },
+    "northAgentPortal": {
+      "bodyText": true,
+      "heading": true,
+      "logoCount": 1
+    }
+  },
+  "consoleErrors": [],
+  "pageErrors": []
+}

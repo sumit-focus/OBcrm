@@ -572,22 +572,20 @@ exports.createLead = async (req, res) => {
   try {
     const companyId = new mongoose.Types.ObjectId(req.companyId);
     const payload = pickLeadPayload(req.body, { allowNotes: true });
+
     const name = String(payload.name || '').trim();
-    const normalizedName =
-      !payload.firstName && name
-        ? splitFullName(name)
-        : {
-          firstName: String(payload.firstName || '').trim(),
-          lastName: String(payload.lastName || '').trim(),
-        };
+    const firstName = String(payload.firstName || '').trim();
+    const normalizedName = firstName ? { firstName, lastName: String(payload.lastName || '').trim() } : splitFullName(name);
     const mobile = String(payload.mobile || payload.phone || '').trim();
     const interestedFor = String(payload.interestedFor || '').trim();
     const courseLevel = String(payload.courseLevel || payload.preferredStudyLevel || '').trim();
     const stream = String(payload.stream || '').trim();
 
+    // Check if we have either a full name OR firstName+lastName
+    const hasValidName = name || (firstName && normalizedName.firstName);
+
     if (
-      !name ||
-      !normalizedName.firstName ||
+      !hasValidName ||
       !mobile ||
       !interestedFor ||
       !courseLevel ||
@@ -729,8 +727,8 @@ exports.updateLead = async (req, res) => {
         branchName: payload.branchName,
       }),
       typeof payload.assignedCounsellor !== 'undefined' ||
-      typeof payload.assignedTo !== 'undefined' ||
-      typeof payload.primaryAssigneeId !== 'undefined'
+        typeof payload.assignedTo !== 'undefined' ||
+        typeof payload.primaryAssigneeId !== 'undefined'
         ? ensureAssignee({
           companyId: lead.companyId,
           assigneeId: payload.assignedCounsellor || payload.assignedTo || payload.primaryAssigneeId,

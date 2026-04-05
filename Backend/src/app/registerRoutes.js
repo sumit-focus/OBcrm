@@ -38,6 +38,8 @@ const registerRoutes = (app) => {
   const portalRoutes = require('../../routes/portal.routes');
   const chatbotRoutes = require('../../routes/chatbot.routes');
   const workflowImportRoutes = require('../../routes/workflowImport.routes');
+  const followUpRoutes = require('../../routes/followUp.routes');
+  const monitoringRoutes = require('../../routes/monitoring.routes');
 
   app.use('/api/auth', authRoutes);
   app.use('/api/students', studentRoutes);
@@ -78,6 +80,8 @@ const registerRoutes = (app) => {
   app.use('/api/portal', portalRoutes);
   app.use('/api/public/chatbot', chatbotRoutes);
   app.use('/api/workflow/import', workflowImportRoutes);
+  app.use('/api/follow-ups', followUpRoutes);
+  app.use('/api/monitoring', monitoringRoutes);
 };
 
 module.exports = {

@@ -27,6 +27,7 @@ const funnelStageSchema = new mongoose.Schema(
       trim: true,
       lowercase: true,
       index: true,
+      match: /^[a-z0-9_]+$/,
     },
     name: {
       type: String,
@@ -110,4 +111,25 @@ funnelStageSchema.virtual('tenantId').get(function tenantIdGetter() {
   return this.companyId;
 });
 
-module.exports = mongoose.model('FunnelStage', funnelStageSchema);
+funnelStageSchema.pre('save', function normalizeFunnelStage(next) {
+  if (this.key) {
+    this.key = String(this.key)
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, '_')
+      .replace(/-/g, '_');
+  }
+
+  if (this.name && !this.key) {
+    this.key = String(this.name)
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, '_')
+      .replace(/-/g, '_');
+  }
+
+  next();
+});
+
+module.exports =
+  mongoose.models.Lead || mongoose.model('Lead', leadSchema);

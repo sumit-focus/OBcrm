@@ -1,0 +1,96 @@
+{
+  "trustBrandingUpdateStatus": 200,
+  "northBrandingUpdateStatus": 200,
+  "trustBranding": {
+    "companyName": "Trust Education Demo",
+    "logo": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAiIGhlaWdodD0iMTIwIiB2aWV3Qm94PSIwIDAgMTIwIDEyMCI+CiAgICAgIDxkZWZzPgogICAgICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPgogICAgICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzBmNzY2ZSIgLz4KICAgICAgICAgIDxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzJkZDRiZiIgLz4KICAgICAgICA8L2xpbmVhckdyYWRpZW50PgogICAgICA8L2RlZnM+CiAgICAgIDxyZWN0IHdpZHRoPSIxMjAiIGhlaWdodD0iMTIwIiByeD0iMzIiIGZpbGw9InVybCgjZykiIC8+CiAgICAgIDxjaXJjbGUgY3g9IjYwIiBjeT0iNjAiIHI9IjQyIiBmaWxsPSJyZ2JhKDI1NSwyNTUsMjU1LDAuMTYpIiAvPgogICAgICA8dGV4dCB4PSI2MCIgeT0iNjkiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJBcmlhbCIgZm9udC1zaXplPSI0MiIgZm9udC13ZWlnaHQ9IjcwMCIgZmlsbD0iI2ZmZmZmZiI+VDwvdGV4dD4KICAgIDwvc3ZnPg==",
+    "favicon": "",
+    "primaryColor": "#0f766e",
+    "secondaryColor": "#0f172a",
+    "accentColor": "#2dd4bf",
+    "fontFamily": "Inter",
+    "loginHeading": "Trust Education Student Portal",
+    "loginSubheading": "Track counselling, admissions, and documents in a polished tenant-branded workspace.",
+    "theme": "light",
+    "supportEmail": "support@trust-demo.local",
+    "inheritFromTenant": true
+  },
+  "northBranding": {
+    "companyName": "North Star Education Demo",
+    "logo": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAiIGhlaWdodD0iMTIwIiB2aWV3Qm94PSIwIDAgMTIwIDEyMCI+CiAgICAgIDxkZWZzPgogICAgICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPgogICAgICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzFkNGVkOCIgLz4KICAgICAgICAgIDxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iI2Y1OWUwYiIgLz4KICAgICAgICA8L2xpbmVhckdyYWRpZW50PgogICAgICA8L2RlZnM+CiAgICAgIDxyZWN0IHdpZHRoPSIxMjAiIGhlaWdodD0iMTIwIiByeD0iMzIiIGZpbGw9InVybCgjZykiIC8+CiAgICAgIDxjaXJjbGUgY3g9IjYwIiBjeT0iNjAiIHI9IjQyIiBmaWxsPSJyZ2JhKDI1NSwyNTUsMjU1LDAuMTYpIiAvPgogICAgICA8dGV4dCB4PSI2MCIgeT0iNjkiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJBcmlhbCIgZm9udC1zaXplPSI0MiIgZm9udC13ZWlnaHQ9IjcwMCIgZmlsbD0iI2ZmZmZmZiI+TjwvdGV4dD4KICAgIDwvc3ZnPg==",
+    "favicon": "",
+    "primaryColor": "#1d4ed8",
+    "secondaryColor": "#0b1120",
+    "accentColor": "#f59e0b",
+    "fontFamily": "Inter",
+    "loginHeading": "North Star Agent & Student Portal",
+    "loginSubheading": "A distinct white-label workspace with its own color system and live data context.",
+    "theme": "light",
+    "supportEmail": "support@northstar-demo.local",
+    "inheritFromTenant": true
+  },
+  "studentAccessStatus": 200,
+  "agentAccessStatus": 200,
+  "studentPortalBranding": {
+    "companyName": "Trust Education Demo",
+    "logo": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAiIGhlaWdodD0iMTIwIiB2aWV3Qm94PSIwIDAgMTIwIDEyMCI+CiAgICAgIDxkZWZzPgogICAgICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPgogICAgICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzBmNzY2ZSIgLz4KICAgICAgICAgIDxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzJkZDRiZiIgLz4KICAgICAgICA8L2xpbmVhckdyYWRpZW50PgogICAgICA8L2RlZnM+CiAgICAgIDxyZWN0IHdpZHRoPSIxMjAiIGhlaWdodD0iMTIwIiByeD0iMzIiIGZpbGw9InVybCgjZykiIC8+CiAgICAgIDxjaXJjbGUgY3g9IjYwIiBjeT0iNjAiIHI9IjQyIiBmaWxsPSJyZ2JhKDI1NSwyNTUsMjU1LDAuMTYpIiAvPgogICAgICA8dGV4dCB4PSI2MCIgeT0iNjkiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJBcmlhbCIgZm9udC1zaXplPSI0MiIgZm9udC13ZWlnaHQ9IjcwMCIgZmlsbD0iI2ZmZmZmZiI+VDwvdGV4dD4KICAgIDwvc3ZnPg==",
+    "favicon": "",
+    "primaryColor": "#0f766e",
+    "secondaryColor": "#0f172a",
+    "accentColor": "#2dd4bf",
+    "fontFamily": "Inter",
+    "loginHeading": "Trust Education Student Portal",
+    "loginSubheading": "Track counselling, admissions, and documents in a polished tenant-branded workspace.",
+    "theme": "light",
+    "supportEmail": "support@trust-demo.local",
+    "inheritFromTenant": true
+  },
+  "agentPortalBranding": {
+    "companyName": "Trust Education Demo",
+    "logo": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAiIGhlaWdodD0iMTIwIiB2aWV3Qm94PSIwIDAgMTIwIDEyMCI+CiAgICAgIDxkZWZzPgogICAgICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPgogICAgICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzBmNzY2ZSIgLz4KICAgICAgICAgIDxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzJkZDRiZiIgLz4KICAgICAgICA8L2xpbmVhckdyYWRpZW50PgogICAgICA8L2RlZnM+CiAgICAgIDxyZWN0IHdpZHRoPSIxMjAiIGhlaWdodD0iMTIwIiByeD0iMzIiIGZpbGw9InVybCgjZykiIC8+CiAgICAgIDxjaXJjbGUgY3g9IjYwIiBjeT0iNjAiIHI9IjQyIiBmaWxsPSJyZ2JhKDI1NSwyNTUsMjU1LDAuMTYpIiAvPgogICAgICA8dGV4dCB4PSI2MCIgeT0iNjkiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJBcmlhbCIgZm9udC1zaXplPSI0MiIgZm9udC13ZWlnaHQ9IjcwMCIgZmlsbD0iI2ZmZmZmZiI+VDwvdGV4dD4KICAgIDwvc3ZnPg==",
+    "favicon": "",
+    "primaryColor": "#0f766e",
+    "secondaryColor": "#0f172a",
+    "accentColor": "#2dd4bf",
+    "fontFamily": "Inter",
+    "loginHeading": "Trust Education Student Portal",
+    "loginSubheading": "Track counselling, admissions, and documents in a polished tenant-branded workspace.",
+    "theme": "light",
+    "supportEmail": "support@trust-demo.local",
+    "inheritFromTenant": true
+  },
+  "smokeFlow": {
+    "leadCreateStatus": 201,
+    "followUpCreateStatus": 200,
+    "followUpCompleteStatus": 200,
+    "followUpCompleteMessage": "Follow-up completed successfully",
+    "convertLeadStatus": 201,
+    "applicantCreateStatus": 201,
+    "blockedStageStatus": 400,
+    "blockedStageMessage": "Account clearance is required before progressing this application stage",
+    "invoiceCreateStatus": 201,
+    "invoicePaidStatus": 200,
+    "finalApplicationStatus": 200,
+    "finalApplicationStage": "offer"
+  },
+  "companyIds": {
+    "trust": "69cfd5062d0dfb654299885a",
+    "north": "69cfd5092d0dfb654299895e"
+  },
+  "portalCredentials": {
+    "trustStudent": {
+      "email": "portal.student.final@trusteducationdemo.com",
+      "password": "PortalPass123!",
+      "companyId": "69cfd5062d0dfb654299885a"
+    },
+    "northAgent": {
+      "email": "north.portal.agent@example.com",
+      "password": "PortalPass123!",
+      "companyId": "69cfd5092d0dfb654299895e"
+    }
+  },
+  "portalAccessStatus": {
+    "northStudent": 200,
+    "northAgent": 200
+  }
+}

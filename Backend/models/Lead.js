@@ -35,26 +35,26 @@ const FOLLOW_UP_OUTCOMES = [
 
 const mapPipelineStatusToStage = (status) => {
   switch (status) {
-  case 'new':
-    return 1;
-  case 'contacted':
-  case 'qualified':
-    return 2;
-  case 'counselling_scheduled':
-  case 'counselling_done':
-    return 3;
-  case 'application_started':
-  case 'documents_pending':
-  case 'application_submitted':
-  case 'offer_received':
-    return 4;
-  case 'visa_applied':
-    return 5;
-  case 'enrolled':
-  case 'lost':
-    return 6;
-  default:
-    return 1;
+    case 'new':
+      return 1;
+    case 'contacted':
+    case 'qualified':
+      return 2;
+    case 'counselling_scheduled':
+    case 'counselling_done':
+      return 3;
+    case 'application_started':
+    case 'documents_pending':
+    case 'application_submitted':
+    case 'offer_received':
+      return 4;
+    case 'visa_applied':
+      return 5;
+    case 'enrolled':
+    case 'lost':
+      return 6;
+    default:
+      return 1;
   }
 };
 
@@ -298,6 +298,7 @@ const leadSchema = new mongoose.Schema(
 
     status: {
       type: String,
+      enum: PIPELINE_STATUSES,
       default: 'new',
       index: true,
     },
@@ -308,10 +309,17 @@ const leadSchema = new mongoose.Schema(
     },
     pipelineStage: {
       type: String,
+      enum: PIPELINE_STATUSES,
       default: 'new',
       index: true,
     },
-    stage: { type: Number, min: 1, max: 6, default: 1 },
+    stage: {
+      type: Number,
+      min: 1,
+      max: 6,
+      default: 1,
+      index: true,
+    },
     recordType: {
       type: String,
       enum: ['lead', 'student', 'applicant'],
@@ -433,6 +441,16 @@ leadSchema.virtual('tenantId').get(function tenantIdGetter() {
   return this.companyId;
 });
 
+leadSchema.virtual('stageKey').get(function stageKeyGetter() {
+  return this.pipelineStage || this.status || 'new';
+});
+
+leadSchema.virtual('stageLabel').get(function stageLabelGetter() {
+  return (this.pipelineStage || this.status || 'new')
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+});
+
 leadSchema.pre('save', function syncLegacyFields(next) {
   if (this.name && (!this.firstName || !this.lastName)) {
     const parts = String(this.name).trim().split(/\s+/);
@@ -506,9 +524,21 @@ leadSchema.pre('save', function syncLegacyFields(next) {
     this.interestedCountry = this.preferredCountries[0];
   }
 
-  this.pipelineStage = this.status || this.pipelineStage || 'new';
-  this.status = this.pipelineStage;
-  this.stage = mapPipelineStatusToStage(this.status);
+  const normalizedPipelineStage = String(
+    this.pipelineStage || this.status || 'new'
+  )
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '_')
+    .replace(/-/g, '_');
+
+  const safePipelineStage = PIPELINE_STATUSES.includes(normalizedPipelineStage)
+    ? normalizedPipelineStage
+    : 'new';
+
+  this.pipelineStage = safePipelineStage;
+  this.status = safePipelineStage;
+  this.stage = mapPipelineStatusToStage(safePipelineStage);
   this.entityType = this.serviceType === 'test_prep' ? 'student' : 'client';
 
   const nextPendingFollowUp = (this.followUps || [])
@@ -520,9 +550,11 @@ leadSchema.pre('save', function syncLegacyFields(next) {
   const firstScheduledFollowUp = (this.followUps || [])
     .slice()
     .sort((left, right) => new Date(left.scheduledAt) - new Date(right.scheduledAt))[0];
+
   const firstCompletedFollowUp = (this.followUps || [])
     .filter((item) => item.completedAt)
     .sort((left, right) => new Date(left.completedAt) - new Date(right.completedAt))[0];
+
   const overdueFollowUpCount = (this.followUps || []).filter((item) => item.status === 'overdue').length;
 
   this.slaMetrics = {
@@ -530,25 +562,25 @@ leadSchema.pre('save', function syncLegacyFields(next) {
     firstResponseMinutes:
       this.createdAt && firstCompletedFollowUp?.completedAt
         ? Math.round(
-          (new Date(firstCompletedFollowUp.completedAt).getTime() -
+            (new Date(firstCompletedFollowUp.completedAt).getTime() -
               new Date(this.createdAt).getTime()) /
               60000
-        )
+          )
         : this.slaMetrics?.firstResponseMinutes ?? null,
     firstFollowUpMinutes:
       this.createdAt && firstScheduledFollowUp?.scheduledAt
         ? Math.round(
-          (new Date(firstScheduledFollowUp.scheduledAt).getTime() -
+            (new Date(firstScheduledFollowUp.scheduledAt).getTime() -
               new Date(this.createdAt).getTime()) /
               60000
-        )
+          )
         : this.slaMetrics?.firstFollowUpMinutes ?? null,
     overdueFollowUpCount,
     agingDays: this.createdAt
       ? Math.max(
-        0,
-        Math.floor((Date.now() - new Date(this.createdAt).getTime()) / (24 * 60 * 60 * 1000))
-      )
+          0,
+          Math.floor((Date.now() - new Date(this.createdAt).getTime()) / (24 * 60 * 60 * 1000))
+        )
       : 0,
     lastCalculatedAt: new Date(),
   };
@@ -589,4 +621,5 @@ leadSchema.index({
   branchName: 'text',
 });
 
-module.exports = mongoose.model('Lead', leadSchema);
+module.exports =
+  mongoose.models.Lead || mongoose.model('Lead', leadSchema);
