@@ -120,20 +120,20 @@ export const mapLeadToForm = (lead) => ({
   initialNote: '',
   qualifications: lead?.qualifications?.length
     ? lead.qualifications.map((qualification) => ({
-        country: qualification.country || '',
-        institution: qualification.institution || '',
-        degree: qualification.degree || '',
-        course: qualification.course || '',
-        gradeType: qualification.gradeType || '',
-        point: qualification.point || '',
-        percentageValue: qualification.percentageValue || '',
-        universityTitle: qualification.universityTitle || '',
-        level: qualification.level || '',
-        passedYear: qualification.passedYear || '',
-        startedAt: qualification.startedAt ? String(qualification.startedAt).slice(0, 10) : '',
-        completedAt: qualification.completedAt ? String(qualification.completedAt).slice(0, 10) : '',
-        resultDate: qualification.resultDate ? String(qualification.resultDate).slice(0, 10) : '',
-      }))
+      country: qualification.country || '',
+      institution: qualification.institution || '',
+      degree: qualification.degree || '',
+      course: qualification.course || '',
+      gradeType: qualification.gradeType || '',
+      point: qualification.point || '',
+      percentageValue: qualification.percentageValue || '',
+      universityTitle: qualification.universityTitle || '',
+      level: qualification.level || '',
+      passedYear: qualification.passedYear || '',
+      startedAt: qualification.startedAt ? String(qualification.startedAt).slice(0, 10) : '',
+      completedAt: qualification.completedAt ? String(qualification.completedAt).slice(0, 10) : '',
+      resultDate: qualification.resultDate ? String(qualification.resultDate).slice(0, 10) : '',
+    }))
     : [createQualificationRow()],
 });
 
@@ -147,9 +147,17 @@ export const buildLeadPayload = (form) => {
     }))
     .filter((qualification) => Object.values(qualification).some(Boolean));
 
+  // Split name into firstName and lastName for backend validation
+  const name = form.name.trim();
+  const nameParts = name.split(/\s+/);
+  const firstName = nameParts[0] || '';
+  const lastName = nameParts.slice(1).join(' ') || '';
+
   return {
     serviceType: form.serviceType || 'consultancy',
-    name: form.name.trim(),
+    name: name,
+    firstName: firstName,
+    lastName: lastName,
     email: form.email.trim() || undefined,
     fullAddress: form.fullAddress.trim() || undefined,
     phone: form.phone.trim() || undefined,
@@ -178,8 +186,8 @@ export const buildLeadPayload = (form) => {
     qualifications,
     ...(form.initialNote.trim()
       ? {
-          notes: [{ content: form.initialNote.trim() }],
-        }
+        notes: [{ content: form.initialNote.trim() }],
+      }
       : {}),
   };
 };
@@ -484,11 +492,10 @@ export default function LeadForm({
                       key={country}
                       type="button"
                       onClick={() => togglePreferredCountry(country)}
-                      className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                        selected
+                      className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${selected
                           ? 'border-teal-600 bg-teal-50 text-teal-700'
                           : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
-                      }`}
+                        }`}
                     >
                       {country}
                     </button>

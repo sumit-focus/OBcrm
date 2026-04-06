@@ -190,7 +190,7 @@ export default function CounselorDashboard() {
           </Badge>
           <Button variant="outline" onClick={fetchDashboardData}>
             <Calendar className="h-4 w-4 mr-2" />
-            Today's Schedule
+            Today&apos;s Schedule
           </Button>
         </div>
       </div>

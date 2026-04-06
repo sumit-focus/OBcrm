@@ -146,17 +146,21 @@ const pickLeadPayload = (payload = {}, { allowNotes = false } = {}) =>
     return accumulator;
   }, {});
 
-const getScopedLeadFilter = async (req, extra = {}, moduleKey = 'leads') =>
-  mergeFiltersWithAnd(
-    { companyId: toObjectId(req.companyId), deletedAt: null },
-    await buildScopedClause(req.user, moduleKey, {
-      branchField: 'branchId',
-      assigneeFields: ['assignedCounsellor', 'assignedTo', 'primaryAssigneeId'],
-      creatorFields: ['createdByUser'],
-      ownerFields: ['ownerUserId'],
-    }),
+const getScopedLeadFilter = async (req, extra = {}, moduleKey = 'leads') => {
+  const companyId = toObjectId(req.companyId);
+  const scopedClause = await buildScopedClause(req.user, moduleKey, {
+    branchField: 'branchId',
+    assigneeFields: ['assignedCounsellor', 'assignedTo', 'primaryAssigneeId'],
+    creatorFields: ['createdByUser'],
+    ownerFields: ['ownerUserId'],
+  });
+
+  return mergeFiltersWithAnd(
+    { companyId, deletedAt: null },
+    scopedClause,
     extra
   );
+};
 
 const buildSearchClause = (search = '') => {
   const normalized = String(search || '').trim();
@@ -570,6 +574,10 @@ exports.getLeads = async (req, res) => {
 
 exports.createLead = async (req, res) => {
   try {
+    console.log('=== CREATE LEAD REQUEST ===');
+    console.log('req.user:', req.user?.email);
+    console.log('req.companyId:', req.companyId);
+
     const companyId = new mongoose.Types.ObjectId(req.companyId);
     const payload = pickLeadPayload(req.body, { allowNotes: true });
 
@@ -649,16 +657,18 @@ exports.createLead = async (req, res) => {
     lead._currentActorId = req.user?._id || null;
     scoreLead(lead);
     appendLeadActivity(lead, 'lead_created', `Lead created for ${name}`);
-    await lead.save();
 
-    const assignments = await savePrimaryAssignment({
-      companyId,
-      lead,
-      assignee,
-      actorId: req.user?._id || null,
-    });
+    // Set the correct createdByUser
+    lead.createdByUser = req.user?._id || null;
 
     await lead.save();
+    console.log('Lead saved after first save');
+
+    // Skip assignment for now to test
+    const assignments = [];
+    console.log('Assignments skipped');
+
+    console.log('Lead saved after assignments (skipped)');
 
     const hydratedLead = await Lead.findById(lead._id)
       .populate('assignedCounsellor', 'name email role primaryRoleKey')
@@ -669,6 +679,7 @@ exports.createLead = async (req, res) => {
       assignments,
     });
   } catch (error) {
+    console.error('Lead creation error:', error);
     return sendError(res, error?.code === 11000 ? 409 : 400, 'Failed to create lead', error.message);
   }
 };

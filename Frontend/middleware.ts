@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
-const protectedRoutes = ['/tenant', '/admin', '/platform', '/counselor'];
+const protectedRoutes = ['/tenant', '/admin', '/platform', '/counselor', '/superadmin'];
 const publicRoutes = ['/login', '/register'];
 
 const decodeTokenPayload = (token?: string | null) => {
@@ -34,6 +34,7 @@ export function middleware(request: NextRequest) {
   const isProtectedRoute = protectedRoutes.some((route) => pathname.startsWith(route));
   const isPublicRoute = publicRoutes.some((route) => pathname.startsWith(route));
   const isPlatformRoute = pathname.startsWith('/platform');
+  const isSuperAdminRoute = pathname.startsWith('/superadmin');
   const isTenantRoute = pathname.startsWith('/tenant');
   const workspaceDestination = getWorkspaceDestination(payload);
 
@@ -68,6 +69,12 @@ export function middleware(request: NextRequest) {
     if (isTenantRoute && isPlatformRole(payload?.primaryRoleKey || payload?.role)) {
       const url = request.nextUrl.clone();
       url.pathname = '/platform/dashboard';
+      return NextResponse.redirect(url);
+    }
+
+    if (isSuperAdminRoute && !isPlatformRole(payload?.primaryRoleKey || payload?.role)) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/tenant/dashboard';
       return NextResponse.redirect(url);
     }
   }
