@@ -74,7 +74,7 @@ export default function PlatformDashboardPage() {
             <p className="text-gray-600">Monitor and manage all tenants across the platform</p>
           </div>
           <div className="flex items-center gap-2">
-            <StatusPill status={stats.systemHealth} />
+            <StatusPill tone={stats.systemHealth}>{stats.systemHealth}</StatusPill>
             <span className="text-sm text-gray-600">System Status</span>
           </div>
         </div>
