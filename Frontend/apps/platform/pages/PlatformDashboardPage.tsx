@@ -52,7 +52,7 @@ export default function PlatformDashboardPage() {
   if (loading) {
     return (
       <PlatformShell>
-        <LoadingState message="Loading platform dashboard..." />
+        <LoadingState label="Loading platform dashboard..." />
       </PlatformShell>
     );
   }
