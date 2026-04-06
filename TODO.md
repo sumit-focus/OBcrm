@@ -1,68 +1,42 @@
-# Restore Trust Branding to Tenant Dashboard - blackboxai/restore-trust-branding-tenant-dashboard
+# Task Completion Plan & Progress Tracking
 
-## Confirmed Active Route & Shell (PHASE 0 Complete)
+## Approved Plan Summary
 
-- **Post-login redirect**: `getDefaultWorkspacePath(user)` in `app/login/page.tsx` → `/tenant/dashboard`
-- **Active route**: `app/tenant/dashboard/page.tsx` → `AppShell` → `TenantAdminDashboard`
-- **Active shell**: `app/tenant/layout.tsx` → `TenantAdminLayout` (`components/layouts/TenantAdminLayout.tsx`)
-- **Branding source**: `ThemeContext.tsx` (from `user.company`) → `BrandingContext` hook
+**Information Gathered:**
 
-## Files to Edit (PHASE 2)
+- Frontend/app/admin/overview/page.tsx: Infinite re-render risk due to useEffect deps [loadDashboard] where loadDashboard not memoized, closes over setStats/stats creating stale closure. Bad catch typing. Stale fallback setStats(response.data?.data || stats).
+- Frontend/app/counselor/dashboard/page.tsx: Hardcoded setOverdueItems(3); needs dynamic calculation from followUps + tasks overdue count.
+- VALIDATE_BACKEND.ps1: Hardcoded demo creds, duplicate FAILURE ACTIONS section.
+- Superadmin routes exist locally (app/superadmin/page.tsx redirects to dashboard, dashboard/page.tsx has UI). Recent git commits fix production routing/superadmin. Next.js 14 App Router. Likely prod 404 due to deployment branch/Vercel project mismatch or build issue.
+- Current branch: release/production-launch (latest commit 3c5339d fixes platform dashboard).
+- superAdminAPI defined in Frontend/services/api.ts.
+- Vercel config in Frontend/vercel.json (Next.js framework).
 
-1. `Frontend/components/layouts/TenantAdminLayout.tsx`
-   - Add `useBranding()` hook
-   - Dynamic tenant name/logo/colors in sidebar/topbar
-   - Trust logo fallback + tenant branding
-2. `Frontend/components/app/app-shell.tsx` (if exists, inspect first)
-3. `Frontend/components/tenant/dashboard/TenantAdminDashboard.tsx`
-   - Header: \"Trust [Tenant Name] Command Center\"
+**Plan:**
 
-## Preserved
+1. Create feature branch `blackboxai/fix-issues-overview-counselor-validation-superadmin`.
+2. Fix admin/overview: useCallback on loadDashboard([]), useEffect deps [], initialStats const, proper catch(error: unknown) with type guard, safe setStats.
+3. Fix counselor/dashboard: compute overdueItems = overdueFollowUps.length + overdueTasks.length after set data.
+4. Fix VALIDATE_BACKEND.ps1: param([string]$Email, [string]$Password), use params or env vars, remove dupe FAILURE block.
+5. Verify local build includes superadmin routes, lint/build clean.
+6. Commit/push to feature branch, setup Vercel preview deployment if needed.
+7. Test live preview routes, fix any build/deploy errors.
+8. Confirm no regressions, merge to main if safe per workflow.
 
-- Login/auth flow unchanged
-- Role-based routing intact
-- Responsive layout preserved
-- Tenant isolation via providers
+**Dependent Files:**
 
-## Test Checklist (PHASE 5)
+- None additional; fixes isolated to listed files. superAdminAPI endpoints assumed backend-ready.
 
-- [ ] Login as tenant user
-- [ ] Lands on `/tenant/dashboard`
-- [ ] Trust logo visible in sidebar
-- [ ] Tenant name visible
-- [ ] Colors applied
-- [ ] Navigation responsive
-- [ ] Data loads correctly
-- [ ] No console errors
+**Follow-up Steps:**
 
-## Updated Analysis (Shell Confirmed)
+1. cd Frontend && npm run lint && npm run build (verify clean).
+2. Deploy preview branch to Vercel.
+3. Test routes: /login, /platform/dashboard, /tenant/dashboard, /superadmin, /superadmin/dashboard.
+4. Run updated VALIDATE_BACKEND.ps1 with params.
+5. Update TODO.md after each step.
 
-- **AppShell**: `components/app/tenant-app-shell-core.tsx` - ACTIVE shell with dynamic `useBranding()`, `brandName`, `brandLogo`, colors
-- **Already branded**: Shows tenant logo/name/colors + fallback logic
-- **Trust visible**: DEFAULT_BRANDING.companyName = 'Trust Education CRM'
+**Progress:** 0/7 complete
 
-## Minimal Updates Needed
+## Next Step
 
-1. Ensure Trust logo always visible (add static Trust logo fallback)
-2. Prefix header with \"Trust\" if brandName not starting with it
-3. Update TenantAdminDashboard header: \"Trust Tenant Command Center\"
-
-## Files to Edit
-
-1. `Frontend/components/app/tenant-app-shell-core.tsx` - Add Trust logo
-2. `Frontend/components/tenant/dashboard/TenantAdminDashboard.tsx` - Header text
-
-✅ Shell confirmed & already branded. Implementing enhancements...
-
-**Implemented**:
-
-- ✅ tenant-app-shell-core.tsx: Trust logo + \"Powered by Trust\" + \"Trust Tenant Console\"
-- ✅ TenantAdminDashboard.tsx: \"Trust Tenant Command Center\" header
-
-**Test Ready**:
-
-- Trust logo fallback: /icon.svg (verify exists)
-- Texts: \"Trust Tenant Console\", \"Powered by Trust\", \"Trust Tenant Command Center\"
-- Colors/dynamic: Via ThemeContext → user.company
-
-**Next**: Confirm icon.svg exists, test locally, complete if branding visible.
+Create feature branch and fix admin/overview/page.tsx.

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Building2, Users, CreditCard, TrendingUp, Activity, Settings2 } from 'lucide-react';
 import PlatformShell from '@/components/admin/platform-shell-core';
 import {
@@ -14,36 +14,49 @@ import { superAdminAPI } from '@/services/api';
 export default function SuperAdminOverviewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [stats, setStats] = useState({
+  const initialStats = {
     totalTenants: 0,
     activeTenants: 0,
     totalUsers: 0,
     totalRevenue: 0,
-    systemHealth: 'healthy',
+    systemHealth: 'healthy' as const,
     recentActivity: [] as Array<{
       title: string;
       description: string;
       tenant: string;
       timestamp: string;
     }>
-  });
+  };
 
-  const loadDashboard = async () => {
+  const [stats, setStats] = useState(initialStats);
+
+  const loadDashboard = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
       const response = await superAdminAPI.getOverview();
-      setStats(response.data?.data || stats);
-    } catch (requestError: any) {
-      setError(
-        requestError?.response?.data?.message ||
-        requestError?.message ||
-        'Failed to load platform statistics.'
-      );
+      if (response.data?.data) {
+        setStats(response.data.data);
+      }
+    } catch (requestError: unknown) {
+      let errorMessage = 'Failed to load platform statistics.';
+      if (requestError instanceof Error) {
+        errorMessage = requestError.message;
+      } else if (
+        requestError &&
+        typeof requestError === 'object' &&
+        'response' in (requestError as any) &&
+        (requestError as any).response &&
+        typeof (requestError as any).response === 'object'
+      ) {
+        const resp = (requestError as any).response;
+        errorMessage = resp.data?.message || resp.message || errorMessage;
+      }
+      setError(errorMessage);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadDashboard();

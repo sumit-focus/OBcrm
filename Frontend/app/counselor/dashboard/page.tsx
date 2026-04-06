@@ -123,7 +123,15 @@ export default function CounselorDashboard() {
         }
       ]);
 
-      setOverdueItems(3); // 1 overdue follow-up + 2 overdue tasks
+      // Dynamically compute overdue items
+      const now = new Date();
+      const overdueFollowUps = todayFollowUps.filter(fu => 
+        fu.status === 'overdue' || (new Date(fu.scheduledAt) < now && fu.status !== 'completed')
+      ).length;
+      const overdueTasks = myTasks.filter(task => 
+        new Date(task.dueDate) < now && task.status !== 'completed'
+      ).length;
+      setOverdueItems(overdueFollowUps + overdueTasks);
 
     } catch (error) {
       console.error('Failed to fetch dashboard data:', error);
