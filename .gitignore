@@ -150,3 +150,5 @@ Backend/final-test-report.json
 integration-test-results.json
 
 .vercel
+.codex-run/
+BROWSER_VALIDATION.js
