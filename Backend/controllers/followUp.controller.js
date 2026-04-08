@@ -167,12 +167,12 @@ exports.completeFollowUp = async (req, res) => {
 
     const lead = await Lead.findOne({ _id: leadId, companyId });
     if (!lead) {
-      return res.status(404).json({ message: 'Lead not found' });
+      return sendError(res, 404, 'Lead not found');
     }
 
     const followUp = lead.followUps.id(followUpId);
     if (!followUp || followUp.status === 'completed') {
-      return res.status(400).json({ message: 'Follow-up not found or already completed' });
+      return sendError(res, 400, 'Follow-up not found or already completed');
     }
 
     followUp.status = 'completed';
@@ -184,9 +184,9 @@ exports.completeFollowUp = async (req, res) => {
 
     await lead.save();
 
-    res.json({ message: 'Follow-up completed', lead });
+    sendSuccess(res, 200, 'Follow-up completed', { lead });
   } catch (error) {
-    res.status(400).json({ message: error.message || 'Failed to complete follow-up' });
+    sendError(res, 400, error.message || 'Failed to complete follow-up');
   }
 };
 

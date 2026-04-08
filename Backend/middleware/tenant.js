@@ -68,9 +68,6 @@ const extractTenant = async (req, res, next) => {
     req.userId = decoded.userId;
     req.company = company;
 
-    // Log tenant assignment for debugging
-    console.log(`[Tenant] User ${decoded.userId} accessing company ${decoded.companyId}`);
-
     next();
   } catch (error) {
     // Handle different JWT errors

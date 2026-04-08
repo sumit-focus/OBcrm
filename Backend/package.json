@@ -9,6 +9,7 @@
     "build": "node -e \"console.log('Backend build: nothing to compile')\"",
     "seed": "node seeds/seed.js",
     "bootstrap:super-admin": "node scripts/bootstrap-super-admin.js",
+    "bootstrap:validation-users": "node scripts/bootstrap-validation-users.js",
     "intelligence:smoke": "node scripts/validate-intelligence-workspace.js",
     "seed:chat": "node seeds/chatSeed.js",
     "test": "jest",

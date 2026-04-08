@@ -170,7 +170,7 @@ async function run() {
         email,
         password,
         role: 'super_admin',
-        primaryRoleKey: 'head_office_admin',
+        primaryRoleKey: 'super_admin',
         isHeadOffice: true,
         managerEnabled: true,
         isActive: true,
@@ -196,7 +196,7 @@ async function run() {
       user.companyId = company._id;
       user.branchId = headOfficeBranch._id;
       user.role = 'super_admin';
-      user.primaryRoleKey = 'head_office_admin';
+      user.primaryRoleKey = 'super_admin';
       user.isHeadOffice = true;
       user.managerEnabled = true;
       user.isActive = true;

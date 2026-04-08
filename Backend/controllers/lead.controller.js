@@ -574,10 +574,6 @@ exports.getLeads = async (req, res) => {
 
 exports.createLead = async (req, res) => {
   try {
-    console.log('=== CREATE LEAD REQUEST ===');
-    console.log('req.user:', req.user?.email);
-    console.log('req.companyId:', req.companyId);
-
     const companyId = new mongoose.Types.ObjectId(req.companyId);
     const payload = pickLeadPayload(req.body, { allowNotes: true });
 
@@ -659,17 +655,15 @@ exports.createLead = async (req, res) => {
     appendLeadActivity(lead, 'lead_created', `Lead created for ${name}`);
 
     // Set the correct createdByUser
-    lead.createdByUser = req.user?._id || null;
+    // This is already set in the constructor
 
     await lead.save();
-    console.log('Lead saved after first save');
-
-    // Skip assignment for now to test
-    const assignments = [];
-    console.log('Assignments skipped');
-
-    console.log('Lead saved after assignments (skipped)');
-
+    const assignments = await savePrimaryAssignment({
+      companyId,
+      lead,
+      assignee,
+      actorId: req.user?._id || null,
+    });
     const hydratedLead = await Lead.findById(lead._id)
       .populate('assignedCounsellor', 'name email role primaryRoleKey')
       .populate('branchId', 'name');
@@ -679,7 +673,6 @@ exports.createLead = async (req, res) => {
       assignments,
     });
   } catch (error) {
-    console.error('Lead creation error:', error);
     return sendError(res, error?.code === 11000 ? 409 : 400, 'Failed to create lead', error.message);
   }
 };

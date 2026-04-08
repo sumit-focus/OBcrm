@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -40,16 +40,12 @@ export default function CounselorDashboard() {
   const [overdueItems, setOverdueItems] = useState(0);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchDashboardData();
-  }, []);
-
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = useCallback(async () => {
     try {
       setLoading(true);
 
       // Mock data - in real implementation, this would fetch from APIs
-      setMyLeads([
+      const leads: Lead[] = [
         {
           _id: '1',
           name: 'John Smith',
@@ -77,9 +73,9 @@ export default function CounselorDashboard() {
           lastContacted: '2024-01-08T16:45:00.000Z',
           priority: 'low'
         }
-      ]);
+      ];
 
-      setTodayFollowUps([
+      const followUps: FollowUp[] = [
         {
           _id: '1',
           leadName: 'John Smith',
@@ -104,9 +100,9 @@ export default function CounselorDashboard() {
           status: 'completed',
           priority: 'low'
         }
-      ]);
+      ];
 
-      setMyTasks([
+      const tasks: Task[] = [
         {
           _id: '1',
           title: 'Prepare visa documents for John Smith',
@@ -121,14 +117,18 @@ export default function CounselorDashboard() {
           priority: 'medium',
           status: 'in_progress'
         }
-      ]);
+      ];
+
+      setMyLeads(leads);
+      setTodayFollowUps(followUps);
+      setMyTasks(tasks);
 
       // Dynamically compute overdue items
       const now = new Date();
-      const overdueFollowUps = todayFollowUps.filter(fu => 
+      const overdueFollowUps = followUps.filter(fu => 
         fu.status === 'overdue' || (new Date(fu.scheduledAt) < now && fu.status !== 'completed')
       ).length;
-      const overdueTasks = myTasks.filter(task => 
+      const overdueTasks = tasks.filter(task => 
         new Date(task.dueDate) < now && task.status !== 'completed'
       ).length;
       setOverdueItems(overdueFollowUps + overdueTasks);
@@ -138,7 +138,11 @@ export default function CounselorDashboard() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    void fetchDashboardData();
+  }, [fetchDashboardData]);
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {

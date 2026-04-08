@@ -190,7 +190,6 @@ exports.register = async (req, res) => {
 
 // ==================== LOGIN ====================
 exports.login = async (req, res) => {
-  console.log("LOGIN HIT", { email: req.body?.email });
   try {
     const { email, password } = req.body;
     if (!email || !password) {

@@ -132,4 +132,4 @@ funnelStageSchema.pre('save', function normalizeFunnelStage(next) {
 });
 
 module.exports =
-  mongoose.models.Lead || mongoose.model('Lead', leadSchema);
+  mongoose.models.FunnelStage || mongoose.model('FunnelStage', funnelStageSchema);

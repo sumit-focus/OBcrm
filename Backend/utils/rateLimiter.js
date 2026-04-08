@@ -8,7 +8,7 @@ const rateLimit = require('express-rate-limit');
 const createRateLimiter = (options = {}) => {
   const {
     windowMs = 60 * 1000, // 1 minute
-    max: 100, // Max 100 requests per minute
+    max = 100, // Max 100 requests per minute
     message = 'Too many requests. Please try again later.',
     skipSuccessfulRequests = false,
     keyGenerator = (req) => req.ip || req.user?.id || 'anonymous'
@@ -96,10 +96,10 @@ const rateLimiters = {
 const anomalyDetector = {
   requestCounts: new Map(),
   
-  track: (req) => {
+  track(req) {
     const key = req.ip || 'unknown';
-    const count = this.requestCounts.get(key) || 0;
-    this.requestCounts.set(key, count + 1);
+    const existingEntry = this.requestCounts.get(key);
+    const count = existingEntry?.count || 0;
     
     // Clean old entries (older than 1 hour)
     const oneHourAgo = Date.now() - (60 * 60 * 1000);
@@ -118,7 +118,7 @@ const anomalyDetector = {
     return this.requestCounts.get(key);
   },
   
-  isAnomalous: (req) => {
+  isAnomalous(req) {
     const key = req.ip || 'unknown';
     const data = this.requestCounts.get(key);
     
@@ -137,7 +137,7 @@ const anomalyDetector = {
     return false;
   },
   
-  getStats: () => {
+  getStats() {
     const stats = {
       totalIPs: this.requestCounts.size,
       totalRequests: 0,

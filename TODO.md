@@ -35,8 +35,17 @@
 4. Run updated VALIDATE_BACKEND.ps1 with params.
 5. Update TODO.md after each step.
 
-**Progress:** 0/7 complete
+**Progress:** 4/8 complete
+
+- [x] 1. Feature branch created `blackboxai/fix-issues-overview-counselor-validation-superadmin`
+- [x] 2. Fixed admin/overview/page.tsx (memoized loadDashboard, proper typing, no stale closure)
+- [x] 3. Fixed counselor/dashboard/page.tsx (dynamic overdueItems calculation)
+- [x] 4. Fixed VALIDATE_BACKEND.ps1 (parameterized creds, removed duplicate block)
+- [ ] 5. Local build verified (Next.js build ongoing)
+- [ ] 6. Pushed to GitHub, preview deployed
+- [ ] 7. Live route tests (need prod/preview URLs and user verification)
+- [ ] 8. Merge to main after tests pass
 
 ## Next Step
 
-Create feature branch and fix admin/overview/page.tsx.
+Wait for local `next build` result, test routes on preview deployment, verify superadmin not 404.

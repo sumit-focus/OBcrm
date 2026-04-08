@@ -33,7 +33,7 @@ const onboardingImportRowSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.Mixed,
       default: {},
     },
-    errors: {
+    validationErrors: {
       type: [String],
       default: [],
     },

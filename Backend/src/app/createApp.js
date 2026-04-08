@@ -109,11 +109,11 @@ function createApp({ nodeEnv = process.env.NODE_ENV || 'development' } = {}) {
     });
   });
 
-  // Test endpoint
-  app.get('/test', (req, res) => {
-    console.log('TEST ENDPOINT HIT');
-    res.json({ message: 'Test endpoint working', timestamp: new Date().toISOString() });
-  });
+  if (!isProduction) {
+    app.get('/test', (req, res) => {
+      res.json({ message: 'Test endpoint working', timestamp: new Date().toISOString() });
+    });
+  }
 
   const { setupSwagger } = require('../config/swagger');
   setupSwagger(app);
