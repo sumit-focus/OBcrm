@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: trust-education-backend
+    name: obcrms-backend
     env: node
     rootDir: Backend
     branch: main

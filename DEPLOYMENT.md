@@ -45,6 +45,7 @@ Service type:
 
 Connect this repo to Render and make sure these settings are used:
 
+- Service Name: `obcrms-backend`
 - Branch: `main`
 - Root Directory: `Backend`
 - Build Command: `npm install --legacy-peer-deps`
@@ -72,7 +73,9 @@ Environment variables to set manually in the Render dashboard:
 
 Important note:
 
-- `render.yaml` in this repo already defines the backend blueprint and now pins deployment to `main`
+- `render.yaml` in this repo defines the production backend as `obcrms-backend` on `main`
+- Render Git integration is the only authoritative backend deploy path
+- Legacy GitHub deploy-hook workflows were removed because they were not controlling the live service
 
 ## Super Admin Recovery
 
@@ -116,7 +119,8 @@ Important note:
 - The backend already exposes `/health`
 - CORS already supports configured frontend URLs and `*.vercel.app`
 - The frontend already uses env-based API routing
-- GitHub Actions in `.github/workflows/` already validate backend and frontend changes on `main`
+- GitHub Actions continue to validate code quality on `main`
+- Backend production deployment itself must come from Render's Git-connected service settings
 
 ## How To Test Auto Deployment
 

@@ -52,7 +52,7 @@ Fill in the following:
 
 | Field | Value |
 |-------|-------|
-| **Name** | `trust-education-backend` |
+| **Name** | `obcrms-backend` |
 | **Environment** | `Node` |
 | **Region** | Choose closest to users |
 | **Branch** | `main` |
@@ -80,7 +80,7 @@ EMAIL_PASS=your_app_password
 
 ### 2.4 Deploy
 1. Click "Create Web Service"
-2. Render will build and deploy automatically
+2. Render will build and deploy automatically from `main`
 3. Wait 2-5 minutes for deployment
 4. Check the URL in "Service URL" section
 
@@ -163,7 +163,7 @@ NEXT_PUBLIC_API_URL=https://your-backend-name.onrender.com/api
 
 ⚠️ **Enable MongoDB IP Whitelist** - Allow Render's IP range.
 
-✅ **Auto-deploy on push** - Render automatically redeploys when you push to main.
+✅ **Auto-deploy on push** - Render automatically redeploys when the `obcrms-backend` service is connected to this repo on `main`.
 
 ---
 
@@ -211,7 +211,6 @@ NEXT_PUBLIC_API_URL=https://your-backend-name.onrender.com/api
 
 **Created**: March 18, 2026
 **Status**: Ready for Deployment ✅
-
 
 
 
