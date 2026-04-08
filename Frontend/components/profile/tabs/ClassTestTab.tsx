@@ -1,4 +1,5 @@
 import React from 'react';
+import Link from 'next/link';
 
 interface ClassTestTabProps {
   tests?: any[];
@@ -9,7 +10,9 @@ const ClassTestTab: React.FC<ClassTestTabProps> = ({ tests = [] }) => {
     <div className="bg-white rounded-xl border border-gray-100 p-6 shadow-sm">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-lg font-bold text-gray-900">Class / Test Scores</h3>
-        <button className="px-3 py-2 rounded-lg text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700">Add Test</button>
+        <Link href="/tenant/students" className="px-3 py-2 rounded-lg text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700">
+          Student Workspace
+        </Link>
       </div>
       {tests.length === 0 ? (
         <p className="text-sm text-gray-500">No test records yet.</p>

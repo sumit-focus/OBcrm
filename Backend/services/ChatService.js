@@ -34,6 +34,60 @@ const validateObjectId = (value, fieldName) => {
   }
 };
 
+const uniqIds = (values = []) =>
+  Array.from(
+    new Set(
+      values
+        .map((value) => (value?._id ? String(value._id) : String(value || '')).trim())
+        .filter(Boolean)
+    )
+  );
+
+const hasParticipantStamp = (entries = [], userId) =>
+  entries.some((entry) => String(entry.user?._id || entry.user) === String(userId));
+
+const buildUnreadCountMap = (participantIds = [], existingUnreadCounts = null) => {
+  const unreadCounts =
+    existingUnreadCounts && typeof existingUnreadCounts.set === 'function'
+      ? existingUnreadCounts
+      : new Map(
+        Object.entries(existingUnreadCounts || {}).map(([key, value]) => [String(key), Number(value) || 0])
+      );
+
+  participantIds.forEach((participantId) => {
+    if (!unreadCounts.has(String(participantId))) {
+      unreadCounts.set(String(participantId), 0);
+    }
+  });
+
+  return unreadCounts;
+};
+
+const validateGroupParticipants = async ({ companyId, currentUserId, participantIds = [] }) => {
+  const requestedParticipantIds = uniqIds([currentUserId, ...participantIds]);
+
+  if (requestedParticipantIds.length < 2) {
+    throw buildError(400, 'A group requires at least one teammate');
+  }
+
+  requestedParticipantIds.forEach((participantId) =>
+    validateObjectId(participantId, 'group participant id')
+  );
+
+  const users = await User.find({
+    _id: { $in: requestedParticipantIds },
+    companyId,
+    isActive: true,
+  }).select(CHAT_USER_SELECT);
+
+  if (users.length !== requestedParticipantIds.length) {
+    throw buildError(404, 'One or more group members could not be found in this workspace');
+  }
+
+  const usersById = new Map(users.map((user) => [String(user._id), user]));
+  return requestedParticipantIds.map((participantId) => usersById.get(String(participantId)));
+};
+
 const getConversationOrThrow = async ({ conversationId, companyId, userId }) => {
   validateObjectId(conversationId, 'conversation id');
 
@@ -123,6 +177,89 @@ const createOrFindDirectConversation = async ({ companyId, currentUserId, partic
   return {
     conversation,
     participantIds: getParticipantIds(conversation),
+  };
+};
+
+const createGroupConversation = async ({ companyId, currentUserId, title, participantIds = [] }) => {
+  const sanitizedTitle = sanitizeChatText(title || '');
+  if (!sanitizedTitle) {
+    throw buildError(400, 'A group title is required');
+  }
+
+  const participants = await validateGroupParticipants({
+    companyId,
+    currentUserId,
+    participantIds,
+  });
+
+  const participantIdValues = participants.map((participant) => participant._id);
+  const unreadCounts = participantIdValues.reduce((accumulator, participantId) => {
+    accumulator[String(participantId)] = 0;
+    return accumulator;
+  }, {});
+
+  let conversation = await Conversation.create({
+    companyId,
+    participants: participantIdValues,
+    isGroup: true,
+    title: sanitizedTitle.slice(0, 120),
+    createdBy: currentUserId,
+    unreadCounts,
+    lastMessageAt: new Date(),
+  });
+
+  conversation = await hydrateConversation(conversation._id);
+
+  return {
+    conversation,
+    participantIds: getParticipantIds(conversation),
+  };
+};
+
+const updateGroupConversation = async ({
+  companyId,
+  conversationId,
+  currentUserId,
+  title,
+  participantIds = [],
+}) => {
+  validateObjectId(conversationId, 'conversation id');
+
+  const conversation = await hydrateConversation(conversationId);
+  if (!conversation || String(conversation.companyId) !== String(companyId) || !conversation.isGroup) {
+    throw buildError(404, 'Group conversation not found');
+  }
+
+  const participants = await validateGroupParticipants({
+    companyId,
+    currentUserId,
+    participantIds,
+  });
+
+  const nextTitle = sanitizeChatText(title || conversation.title || '').slice(0, 120);
+  if (!nextTitle) {
+    throw buildError(400, 'A group title is required');
+  }
+
+  const participantIdValues = participants.map((participant) => participant._id);
+  const participantIdStrings = participantIdValues.map(String);
+  const unreadCounts = buildUnreadCountMap(participantIdStrings, conversation.unreadCounts);
+
+  Array.from(unreadCounts.keys()).forEach((participantId) => {
+    if (!participantIdStrings.includes(String(participantId))) {
+      unreadCounts.delete(participantId);
+    }
+  });
+
+  conversation.title = nextTitle;
+  conversation.participants = participantIdValues;
+  conversation.unreadCounts = unreadCounts;
+  await conversation.save();
+
+  const hydratedConversation = await hydrateConversation(conversation._id);
+  return {
+    conversation: hydratedConversation,
+    participantIds: getParticipantIds(hydratedConversation),
   };
 };
 
@@ -223,12 +360,17 @@ const sendMessage = async ({
     conversation = directConversation.conversation;
   }
 
-  const recipient = conversation.participants.find(
+  const recipientParticipants = conversation.participants.filter(
     (participant) => String(participant._id) !== String(senderId)
   );
 
-  if (!recipient) {
-    throw buildError(400, 'A recipient is required for direct chat');
+  if (!recipientParticipants.length) {
+    throw buildError(
+      400,
+      conversation.isGroup
+        ? 'A group must include at least one other member'
+        : 'A recipient is required for direct chat'
+    );
   }
 
   const sanitizedText = sanitizeChatText(text);
@@ -246,19 +388,36 @@ const sendMessage = async ({
       ? 'emoji'
       : 'text';
 
-  const deliveredAt =
-    typeof resolveDeliveredAt === 'function' ? resolveDeliveredAt(String(recipient._id)) : null;
+  const deliveredTo = recipientParticipants
+    .map((participant) => {
+      const deliveredAt =
+        typeof resolveDeliveredAt === 'function'
+          ? resolveDeliveredAt(String(participant._id))
+          : null;
+
+      if (!deliveredAt) {
+        return null;
+      }
+
+      return {
+        user: participant._id,
+        at: deliveredAt,
+      };
+    })
+    .filter(Boolean);
+
+  const deliveredAt = deliveredTo[0]?.at || null;
 
   const message = await Message.create({
     companyId,
     conversation: conversation._id,
     sender: senderId,
-    receiver: recipient._id,
+    receiver: conversation.isGroup ? undefined : recipientParticipants[0]._id,
     text: sanitizedText,
     messageType: normalizedType,
     attachment: sanitizedAttachment,
     deliveredAt: deliveredAt || undefined,
-    deliveredTo: deliveredAt ? [{ user: recipient._id, at: deliveredAt }] : [],
+    deliveredTo,
   });
 
   const previewText =
@@ -266,8 +425,8 @@ const sendMessage = async ({
     sanitizedAttachment?.fileName ||
     (normalizedType === 'image' ? 'Image attachment' : 'File attachment');
 
-  const unreadCounts = conversation.unreadCounts || new Map();
   const participantIds = getParticipantIds(conversation);
+  const unreadCounts = buildUnreadCountMap(participantIds, conversation.unreadCounts);
 
   participantIds.forEach((participant) => {
     if (participant === String(senderId)) {
@@ -294,7 +453,7 @@ const sendMessage = async ({
     message: toMessageDTO(messageDocument),
     conversation: conversationDocument,
     participantIds,
-    receiverId: String(recipient._id),
+    receiverId: conversation.isGroup ? null : String(recipientParticipants[0]._id),
   };
 };
 
@@ -305,12 +464,19 @@ const markConversationDelivered = async ({ companyId, currentUserId, conversatio
     userId: currentUserId,
   });
 
-  const pendingMessages = await Message.find({
+  const candidateMessages = await Message.find({
     companyId,
     conversation: conversation._id,
-    receiver: currentUserId,
-    deliveredAt: { $exists: false },
-  }).select('_id');
+    sender: { $ne: currentUserId },
+  }).select('_id receiver deliveredTo');
+
+  const pendingMessages = candidateMessages.filter((message) => {
+    if (!conversation.isGroup && String(message.receiver || '') !== String(currentUserId)) {
+      return false;
+    }
+
+    return !hasParticipantStamp(message.deliveredTo, currentUserId);
+  });
 
   if (!pendingMessages.length) {
     return null;
@@ -348,14 +514,21 @@ const markConversationSeen = async ({ companyId, currentUserId, conversationId, 
     userId: currentUserId,
   });
 
-  const pendingMessages = await Message.find({
-    companyId,
-    conversation: conversation._id,
-    receiver: currentUserId,
-    isSeen: false,
-  }).select('_id');
+  const pendingMessages = (
+    await Message.find({
+      companyId,
+      conversation: conversation._id,
+      sender: { $ne: currentUserId },
+    }).select('_id receiver seenBy')
+  ).filter((message) => {
+    if (!conversation.isGroup && String(message.receiver || '') !== String(currentUserId)) {
+      return false;
+    }
 
-  const unreadCounts = conversation.unreadCounts || new Map();
+    return !hasParticipantStamp(message.seenBy, currentUserId);
+  });
+
+  const unreadCounts = buildUnreadCountMap(getParticipantIds(conversation), conversation.unreadCounts);
   unreadCounts.set(String(currentUserId), 0);
   conversation.unreadCounts = unreadCounts;
   await conversation.save();
@@ -422,6 +595,7 @@ const searchChat = async ({ companyId, currentUserId, query }) => {
 module.exports = {
   CHAT_USER_SELECT,
   createOrFindDirectConversation,
+  createGroupConversation,
   getConversationMessages,
   getConversationOrThrow,
   listChatUsers,
@@ -430,4 +604,5 @@ module.exports = {
   markConversationSeen,
   searchChat,
   sendMessage,
+  updateGroupConversation,
 };

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import { generateCourseRecommendations, getCourseRecommendations, toggleCourseShortlist } from '@/lib/api/profile';
 import { useAuth } from '@/context/AuthContext';
 
@@ -27,6 +28,20 @@ const CourseAiTab: React.FC<CourseAiTabProps> = ({ clientId, clientType, profile
     'counsellor',
     'counselor',
   ]);
+
+  const getCourseName = (recommendation: any) =>
+    recommendation?.courseId?.name || recommendation?.courseId?.courseName || 'Unknown Course';
+
+  const getUniversityName = (recommendation: any) =>
+    recommendation?.courseId?.universityId?.name ||
+    recommendation?.courseId?.institutionName ||
+    'University not set';
+
+  const getCourseField = (recommendation: any) =>
+    recommendation?.courseId?.discipline || recommendation?.courseId?.field || '';
+
+  const getCourseIntakes = (recommendation: any) =>
+    recommendation?.courseId?.intakeMonths || recommendation?.courseId?.intake || [];
 
   const handleGenerate = async () => {
     try {
@@ -83,8 +98,8 @@ const CourseAiTab: React.FC<CourseAiTabProps> = ({ clientId, clientType, profile
         if (eligibleOnly && r.eligibilityStatus !== 'Eligible') return false;
         if (countryFilter !== 'All' && r.courseId?.country !== countryFilter) return false;
         if (levelFilter !== 'All' && r.courseId?.level !== levelFilter) return false;
-        if (fieldFilter !== 'All' && r.courseId?.field !== fieldFilter) return false;
-        if (intakeFilter !== 'All' && !(r.courseId?.intake || []).includes(intakeFilter)) return false;
+        if (fieldFilter !== 'All' && getCourseField(r) !== fieldFilter) return false;
+        if (intakeFilter !== 'All' && !getCourseIntakes(r).includes(intakeFilter)) return false;
         return true;
       }),
     [recommendations, activeFilter, eligibleOnly, countryFilter, levelFilter, fieldFilter, intakeFilter]
@@ -92,11 +107,11 @@ const CourseAiTab: React.FC<CourseAiTabProps> = ({ clientId, clientType, profile
 
   const countries = Array.from(new Set(recommendations.map((r) => r.courseId?.country).filter(Boolean)));
   const levels = Array.from(new Set(recommendations.map((r) => r.courseId?.level).filter(Boolean)));
-  const fields = Array.from(new Set(recommendations.map((r) => r.courseId?.field).filter(Boolean)));
+  const fields = Array.from(new Set(recommendations.map((r) => getCourseField(r)).filter(Boolean)));
   const intakes = Array.from(
     new Set(
       recommendations
-        .flatMap((r) => r.courseId?.intake || [])
+        .flatMap((r) => getCourseIntakes(r))
         .filter(Boolean)
     )
   );
@@ -214,8 +229,8 @@ const CourseAiTab: React.FC<CourseAiTabProps> = ({ clientId, clientType, profile
               <div className="flex-1">
                  <div className="flex items-start justify-between">
                     <div>
-                      <h3 className="text-lg font-bold text-gray-900">{rec.courseId?.courseName || 'Unknown Course'}</h3>
-                      <p className="text-gray-500 text-sm">{rec.courseId?.institutionName} / {rec.courseId?.country}</p>
+                      <h3 className="text-lg font-bold text-gray-900">{getCourseName(rec)}</h3>
+                      <p className="text-gray-500 text-sm">{getUniversityName(rec)} / {rec.courseId?.country}</p>
                     </div>
                     <span className={`px-3 py-1 text-xs font-bold rounded-full border ${getBadgeColor(rec.recommendationType)}`}>
                       {rec.recommendationType}
@@ -233,7 +248,7 @@ const CourseAiTab: React.FC<CourseAiTabProps> = ({ clientId, clientType, profile
                     </span>
                     <span className="flex items-center gap-1.5">
                       <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                      {rec.courseId?.tuition && `${rec.courseId.tuitionCurrency} ${rec.courseId.tuition.toLocaleString()}/yr`}
+                      {rec.courseId?.feeAmount && `${rec.courseId.currency || 'USD'} ${Number(rec.courseId.feeAmount || 0).toLocaleString()}/yr`}
                     </span>
                  </div>
 
@@ -264,9 +279,9 @@ const CourseAiTab: React.FC<CourseAiTabProps> = ({ clientId, clientType, profile
                       {rec.isShortlisted ? 'Shortlisted' : 'Shortlist'}
                     </button>
                     {rec.isShortlisted && (
-                       <button className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 px-3 rounded-lg text-sm font-medium transition-colors shadow-sm">
-                         Start Application
-                       </button>
+                       <Link href="/applications" className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 px-3 rounded-lg text-sm font-medium transition-colors shadow-sm text-center">
+                         Open Applications
+                       </Link>
                     )}
                  </div>
               </div>

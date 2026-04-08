@@ -13,5 +13,10 @@ router.patch(
   requirePermission('applications', 'edit'),
   applicantController.updateApplicationStatus
 );
+router.patch(
+  '/:id/final-choice',
+  requirePermission('applications', 'edit'),
+  applicantController.setFinalChoice
+);
 
 module.exports = router;

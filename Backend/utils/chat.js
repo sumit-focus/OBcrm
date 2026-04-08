@@ -83,6 +83,7 @@ const toConversationSummary = (conversation, currentUserId) => {
     isGroup: Boolean(conversation.isGroup),
     title: getConversationTitle(conversation, counterpart, participants),
     participants,
+    participantCount: participants.length,
     counterpart,
     lastMessageText: conversation.lastMessageText || '',
     lastMessageType: conversation.lastMessageType || 'text',
@@ -91,6 +92,7 @@ const toConversationSummary = (conversation, currentUserId) => {
       ? String(conversation.lastMessageSender._id || conversation.lastMessageSender)
       : null,
     unreadCount: getUnreadCount(conversation, currentUserId),
+    createdById: conversation.createdBy ? String(conversation.createdBy._id || conversation.createdBy) : null,
     createdAt: conversation.createdAt,
     updatedAt: conversation.updatedAt,
   };
@@ -107,6 +109,18 @@ const toMessageDTO = (message) => ({
   isSeen: Boolean(message.isSeen),
   deliveredAt: message.deliveredAt || null,
   seenAt: message.seenAt || null,
+  deliveredTo: Array.isArray(message.deliveredTo)
+    ? message.deliveredTo.map((entry) => ({
+      userId: String(entry.user?._id || entry.user),
+      at: entry.at || null,
+    }))
+    : [],
+  seenBy: Array.isArray(message.seenBy)
+    ? message.seenBy.map((entry) => ({
+      userId: String(entry.user?._id || entry.user),
+      at: entry.at || null,
+    }))
+    : [],
   createdAt: message.createdAt,
   updatedAt: message.updatedAt,
 });

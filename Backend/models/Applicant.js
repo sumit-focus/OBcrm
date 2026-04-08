@@ -152,6 +152,16 @@ const applicantSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    isFinalChoice: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    finalChoiceSelectedAt: Date,
+    finalChoiceSelectedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+    },
     notes: [
       {
         content: String,

@@ -1,5 +1,47 @@
 const mongoose = require('mongoose');
 
+const paymentEntrySchema = new mongoose.Schema(
+  {
+    amount: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+    paymentMethod: {
+      type: String,
+      trim: true,
+      maxlength: 80,
+    },
+    paidAt: {
+      type: Date,
+      default: Date.now,
+    },
+    reference: {
+      type: String,
+      trim: true,
+      maxlength: 120,
+    },
+    notes: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+    },
+    installmentLabel: {
+      type: String,
+      trim: true,
+      maxlength: 120,
+    },
+    recordedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+    },
+  },
+  {
+    timestamps: true,
+    _id: true,
+  }
+);
+
 const invoiceSchema = new mongoose.Schema(
   {
     companyId: {
@@ -58,7 +100,20 @@ const invoiceSchema = new mongoose.Schema(
     },
     dueDate: Date,
     paidAt: Date,
+    lastPaymentAt: Date,
     paymentMethod: String,
+    payments: {
+      type: [paymentEntrySchema],
+      default: [],
+    },
+    paidAmount: {
+      type: Number,
+      default: 0,
+    },
+    balanceAmount: {
+      type: Number,
+      default: 0,
+    },
     notes: String,
     pdfUrl: String,
     metadata: mongoose.Schema.Types.Mixed,

@@ -550,7 +550,11 @@ exports.getLeads = async (req, res) => {
     const query = await getScopedLeadFilter(req, extraFilters);
     const [leads, total] = await Promise.all([
       Lead.find(query)
+        .populate('createdByUser', 'name email role primaryRoleKey')
         .populate('assignedCounsellor', 'name email role primaryRoleKey')
+        .populate('primaryAssigneeId', 'name email role primaryRoleKey')
+        .populate('ownerUserId', 'name email role primaryRoleKey')
+        .populate('assigneeIds', 'name email role primaryRoleKey')
         .populate('branchId', 'name')
         .sort({ createdAt: -1 })
         .skip(skip)

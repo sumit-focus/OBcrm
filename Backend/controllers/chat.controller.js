@@ -69,6 +69,45 @@ const createOrFindConversation = async (req, res) => {
   }
 };
 
+const createGroupConversation = async (req, res) => {
+  try {
+    const result = await chatService.createGroupConversation({
+      companyId: req.companyId,
+      currentUserId: req.user._id,
+      title: req.body.title,
+      participantIds: req.body.participantIds || [],
+    });
+
+    emitConversationUpdated(result.conversation, result.participantIds);
+
+    sendSuccess(res, 201, 'Group conversation created', {
+      conversation: toConversationSummary(result.conversation, req.user._id),
+    });
+  } catch (error) {
+    handleChatError(res, error, 'Failed to create group conversation');
+  }
+};
+
+const updateGroupConversation = async (req, res) => {
+  try {
+    const result = await chatService.updateGroupConversation({
+      companyId: req.companyId,
+      conversationId: req.params.conversationId,
+      currentUserId: req.user._id,
+      title: req.body.title,
+      participantIds: req.body.participantIds || [],
+    });
+
+    emitConversationUpdated(result.conversation, result.participantIds);
+
+    sendSuccess(res, 200, 'Group conversation updated', {
+      conversation: toConversationSummary(result.conversation, req.user._id),
+    });
+  } catch (error) {
+    handleChatError(res, error, 'Failed to update group conversation');
+  }
+};
+
 const getMessages = async (req, res) => {
   try {
     const payload = await chatService.getConversationMessages({
@@ -168,6 +207,7 @@ const markDelivered = async (req, res) => {
 module.exports = {
   chatWriteLimiter,
   createOrFindConversation,
+  createGroupConversation,
   getConversations,
   getMessages,
   getUsers,
@@ -175,4 +215,5 @@ module.exports = {
   markSeen,
   search,
   sendMessage,
+  updateGroupConversation,
 };

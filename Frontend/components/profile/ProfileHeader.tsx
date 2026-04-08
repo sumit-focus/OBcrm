@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { addProfileNote } from '@/lib/api/profile';
 
 interface ProfileHeaderProps {
@@ -10,6 +11,21 @@ interface ProfileHeaderProps {
 const ProfileHeader: React.FC<ProfileHeaderProps> = ({ profile, type, clientId }) => {
   const [quickNote, setQuickNote] = useState('');
   const [saving, setSaving] = useState(false);
+
+  const resolvedLocation =
+    profile?.address?.country ||
+    profile?.preferredLocation ||
+    profile?.branchId?.name ||
+    profile?.branchName ||
+    'Location unknown';
+  const resolvedOwner =
+    profile?.assignedCounselor?.name ||
+    profile?.assignedCounsellor?.name ||
+    profile?.primaryAssigneeId?.name ||
+    profile?.assignedTo?.name ||
+    'Unassigned';
+  const resolvedStatus = profile?.status || (type === 'student' ? 'prospect' : 'new');
+  const resolvedSource = profile?.source || (type === 'student' ? 'lead conversion' : 'manual');
 
   const getInitials = (name: string) => {
     if (!name) return 'UN';
@@ -51,6 +67,9 @@ const ProfileHeader: React.FC<ProfileHeaderProps> = ({ profile, type, clientId }
             }`}>
               {type}
             </span>
+            <span className="px-3 py-1 text-xs font-semibold rounded-full uppercase tracking-wider bg-white/10 text-white border border-white/15">
+              {resolvedStatus.replace(/_/g, ' ')}
+            </span>
           </div>
 
           <div className="flex flex-wrap gap-4 text-indigo-200 text-sm mt-1">
@@ -64,8 +83,17 @@ const ProfileHeader: React.FC<ProfileHeaderProps> = ({ profile, type, clientId }
             </div>
             <div className="flex items-center gap-1.5">
               <svg className="w-4 h-4 opacity-70" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-              {profile.country || 'Location unknown'}
+              {resolvedLocation}
             </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap gap-2 text-xs text-indigo-100">
+            <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1">
+              Owner: {resolvedOwner}
+            </span>
+            <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1">
+              Source: {resolvedSource}
+            </span>
           </div>
         </div>
 
@@ -88,13 +116,19 @@ const ProfileHeader: React.FC<ProfileHeaderProps> = ({ profile, type, clientId }
             </button>
           </div>
           <div className="flex gap-2 justify-end w-full">
-            <button className="bg-white/10 hover:bg-white/20 text-white border border-white/20 rounded-lg px-4 py-2 text-sm font-medium transition-all flex items-center gap-2 backdrop-blur">
-              Print
-            </button>
-            <button className="bg-green-500 hover:bg-green-400 text-white rounded-lg px-4 py-2 text-sm font-medium transition-all shadow-md flex items-center gap-2">
+            <Link
+              href={type === 'student' ? '/applications' : `/tenant/leads/${clientId}`}
+              className="bg-white/10 hover:bg-white/20 text-white border border-white/20 rounded-lg px-4 py-2 text-sm font-medium transition-all flex items-center gap-2 backdrop-blur"
+            >
+              {type === 'student' ? 'Applications' : 'Lead Workspace'}
+            </Link>
+            <Link
+              href="/follow-ups"
+              className="bg-green-500 hover:bg-green-400 text-white rounded-lg px-4 py-2 text-sm font-medium transition-all shadow-md flex items-center gap-2"
+            >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" /></svg>
               Follow Up
-            </button>
+            </Link>
           </div>
         </div>
       </div>
