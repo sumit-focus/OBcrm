@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
-const protectedRoutes = ['/tenant', '/admin', '/platform', '/counselor'];
+const protectedRoutes = ['/tenant', '/admin', '/platform', '/counselor', '/superadmin'];
 const publicRoutes = ['/login', '/register'];
 
 const decodeTokenPayload = (token?: string | null) => {
@@ -21,17 +21,8 @@ const decodeTokenPayload = (token?: string | null) => {
 const isPlatformRole = (role: string) =>
   ['super_admin', 'super_admin_manager'].includes(String(role || '').toLowerCase());
 
-const getRoleKey = (payload: any) => {
-  const directRole = String(payload?.role || '').toLowerCase();
-  if (isPlatformRole(directRole)) {
-    return directRole;
-  }
-
-  return String(payload?.primaryRoleKey || payload?.role || '').toLowerCase();
-};
-
 const getWorkspaceDestination = (payload: any) =>
-  isPlatformRole(getRoleKey(payload))
+  isPlatformRole(payload?.primaryRoleKey || payload?.role)
     ? '/platform/dashboard'
     : '/tenant/dashboard';
 
@@ -43,6 +34,7 @@ export function middleware(request: NextRequest) {
   const isProtectedRoute = protectedRoutes.some((route) => pathname.startsWith(route));
   const isPublicRoute = publicRoutes.some((route) => pathname.startsWith(route));
   const isPlatformRoute = pathname.startsWith('/platform');
+  const isSuperAdminRoute = pathname.startsWith('/superadmin');
   const isTenantRoute = pathname.startsWith('/tenant');
   const workspaceDestination = getWorkspaceDestination(payload);
 
@@ -68,15 +60,21 @@ export function middleware(request: NextRequest) {
   }
 
   if (token && payload) {
-    if (isPlatformRoute && !isPlatformRole(getRoleKey(payload))) {
+    if (isPlatformRoute && !isPlatformRole(payload?.primaryRoleKey || payload?.role)) {
       const url = request.nextUrl.clone();
       url.pathname = '/tenant/dashboard';
       return NextResponse.redirect(url);
     }
 
-    if (isTenantRoute && isPlatformRole(getRoleKey(payload))) {
+    if (isTenantRoute && isPlatformRole(payload?.primaryRoleKey || payload?.role)) {
       const url = request.nextUrl.clone();
       url.pathname = '/platform/dashboard';
+      return NextResponse.redirect(url);
+    }
+
+    if (isSuperAdminRoute && !isPlatformRole(payload?.primaryRoleKey || payload?.role)) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/tenant/dashboard';
       return NextResponse.redirect(url);
     }
   }

@@ -11,5 +11,6 @@ router.use(extractTenant);
 router.post('/', leadController.createLead);
 router.get('/ai-insights', leadController.getAiInsights);
 router.put('/:id', leadController.updateLead);
+router.patch('/:leadId/followups/:followUpId/complete', leadController.completeFollowUp);
 
 module.exports = router;

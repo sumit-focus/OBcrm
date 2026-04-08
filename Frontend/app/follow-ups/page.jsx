@@ -17,7 +17,10 @@ import {
   formatDateTime,
 } from '@/components/app/shared.js';
 import { CompleteFollowUpModal } from '@/components/leads/follow-up-modals';
-import { useAuth } from '@/context/AuthContext';
+import {
+  TenantWorkspaceFallback,
+  useTenantWorkspaceAccess,
+} from '@/components/tenant/TenantWorkspaceGate';
 import { leadAPI } from '@/services/api';
 import { hasPermission } from '@/services/access';
 import { useLeadStore } from '@/src/stores/AppDataStore';
@@ -45,7 +48,11 @@ const getUrgencyState = (item) => {
 };
 
 export default function FollowUpsPage() {
-  const { user } = useAuth();
+  const {
+    user,
+    hasTenantWorkspace,
+    isLoading: workspaceAccessLoading,
+  } = useTenantWorkspaceAccess();
   const [actionError, setActionError] = useState('');
   const [filters, setFilters] = useState({
     search: '',
@@ -84,10 +91,10 @@ export default function FollowUpsPage() {
   const error = actionError || storeError;
 
   useEffect(() => {
-    if (user?.role) {
+    if (!workspaceAccessLoading && hasTenantWorkspace && user?.role) {
       loadPage();
     }
-  }, [loadPage, user?.role]);
+  }, [hasTenantWorkspace, loadPage, user?.role, workspaceAccessLoading]);
 
   const summaryCards = useMemo(
     () => [
@@ -115,6 +122,8 @@ export default function FollowUpsPage() {
     ],
     [summary]
   );
+  const showTenantWorkspaceFallback =
+    !workspaceAccessLoading && !hasTenantWorkspace;
 
   const handleCompleteFollowUp = async (form) => {
     if (!selectedItem) {
@@ -156,6 +165,14 @@ export default function FollowUpsPage() {
       setRunningReminderSweep(false);
     }
   };
+
+  if (workspaceAccessLoading) {
+    return <LoadingState label="Preparing workspace access..." />;
+  }
+
+  if (showTenantWorkspaceFallback) {
+    return <TenantWorkspaceFallback />;
+  }
 
   return (
     <AppShell

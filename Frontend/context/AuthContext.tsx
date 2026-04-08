@@ -1,8 +1,9 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { authAPI } from '@/services/api';
+import apiClient from '@/services/apiClient';
 import {
   AUTH_EXPIRED_EVENT,
   clearStoredSession,
@@ -50,13 +51,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const router = useRouter();
-  const pathname = usePathname();
 
   const clearLocalAuthState = () => {
     clearStoredSession();
     clearStoredWorkspaceSelection();
+    delete apiClient.defaults.headers.common.Authorization;
     setToken(null);
     setUser(null);
+  };
+
+  const resolvePersistedToken = (value: string | null = null) => {
+    if (!value) {
+      return null;
+    }
+
+    return String(value).split('.').length === 3 ? value : null;
   };
 
   const applyAuthenticatedUser = (nextUser: User | null, nextToken: string | null = 'session') => {
@@ -66,7 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     setStoredSession({
-      token: nextToken && nextToken !== 'session' ? nextToken : null,
+      token: resolvePersistedToken(nextToken),
       refreshToken: null,
       user: nextUser,
       tenantId: nextUser?.tenantId || nextUser?.companyId,
@@ -77,26 +86,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const storedSession = getStoredSession();
+    const hasStoredSession = Boolean(storedSession.token || storedSession.user);
+    if (storedSession.token) {
+      apiClient.defaults.headers.common.Authorization = `Bearer ${storedSession.token}`;
+      setToken(storedSession.token);
+    }
     if (storedSession.user) {
       setUser(storedSession.user as User | null);
     }
-    if (storedSession.token) {
-      setToken(storedSession.token);
-    }
 
     let isMounted = true;
-    const isAuthRoute = pathname === '/login';
-    const shouldSkipSessionHydration =
-      isAuthRoute && !storedSession.user && !storedSession.token;
-
-    if (shouldSkipSessionHydration) {
-      setIsLoading(false);
-      return () => {
-        isMounted = false;
-      };
-    }
 
     const hydrateSession = async () => {
+      if (!hasStoredSession) {
+        setIsLoading(false);
+        return;
+      }
+
       try {
         const response = await authAPI.getMe();
         if (!isMounted) {
@@ -130,7 +136,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isMounted = false;
       window.removeEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
     };
-  }, [pathname]);
+  }, []);
 
   const login = async (
     tokenOrPayload: string | LoginPayload,
@@ -139,15 +145,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const payload =
       typeof tokenOrPayload === 'string'
         ? {
-            token: tokenOrPayload,
-            user: userData,
-          }
+          token: tokenOrPayload,
+          user: userData,
+        }
         : tokenOrPayload || {};
 
     const fallbackUser = payload.user || userData || null;
     setIsLoading(true);
 
     try {
+      const bearerToken = payload.token || payload.accessToken || null;
+      if (bearerToken) {
+        apiClient.defaults.headers.common.Authorization = `Bearer ${bearerToken}`;
+      }
       const profileResponse = await authAPI.getMe();
       const nextUser = profileResponse?.data?.data || fallbackUser;
 
@@ -155,8 +165,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw new Error('Authentication session could not be restored.');
       }
 
-      applyAuthenticatedUser(nextUser, payload.token || payload.accessToken || 'session');
+      applyAuthenticatedUser(nextUser, bearerToken || 'session');
     } catch (error) {
+      delete apiClient.defaults.headers.common.Authorization;
       clearLocalAuthState();
       throw error;
     } finally {
@@ -170,6 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       // Clear local state even if the network request fails.
     } finally {
+      delete apiClient.defaults.headers.common.Authorization;
       clearLocalAuthState();
       router.push('/login');
     }
@@ -180,7 +192,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const roleArray = (Array.isArray(roles) ? roles : [roles]).map((role) =>
       String(role || '').trim().toLowerCase()
     );
-    const resolvedRoles = [user.role, user.primaryRoleKey, user.canonicalRole]
+    const resolvedRoles = [
+      user.role,
+      user.primaryRoleKey,
+      user.canonicalRole,
+    ]
       .map((role) => String(role || '').trim().toLowerCase())
       .filter(Boolean);
 

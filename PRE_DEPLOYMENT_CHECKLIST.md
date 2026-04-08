@@ -3,6 +3,7 @@
 ## 🔒 Security Checklist
 
 ### Environment Variables & Secrets
+
 - [ ] All sensitive keys (JWT_SECRET, DB passwords) are in .env and NOT in code
 - [ ] .env file is in .gitignore
 - [ ] .env.example contains only safe template values
@@ -12,6 +13,7 @@
 - [ ] API keys rotated before deployment
 
 ### Database Security
+
 - [ ] MongoDB has authentication enabled (username/password)
 - [ ] Database connection uses SSL/TLS in production
 - [ ] Database backups are encrypted
@@ -20,6 +22,7 @@
 - [ ] Production database is NOT accessible from internet (firewall rules)
 
 ### API Security
+
 - [ ] JWT tokens have expiration set (default: 24 hours)
 - [ ] CORS is configured for specific origins only (not \*)
 - [ ] Rate limiting is enabled on login endpoint
@@ -30,6 +33,7 @@
 - [ ] API versioning strategy in place (/api/v1/)
 
 ### Frontend Security
+
 - [ ] No API keys or secrets in frontend code
 - [ ] HTTPS enforced (redirect HTTP to HTTPS)
 - [ ] CSP headers configured properly
@@ -40,6 +44,7 @@
 - [ ] No prototype pollution vulnerabilities
 
 ### Infrastructure Security
+
 - [ ] Firewall rules configured to block unauthorized access
 - [ ] SSH keys secured and rotated
 - [ ] No default credentials used
@@ -49,6 +54,7 @@
 - [ ] Monitoring and alerting configured for suspicious activity
 
 ### Deployment Security
+
 - [ ] SSL/TLS certificate configured (not self-signed in production)
 - [ ] HTTPS only (no HTTP in production)
 - [ ] Secure headers implemented (see Helmet.js config)
@@ -80,32 +86,32 @@ curl -X POST http://localhost:5000/api/auth/login \
 
 # 3. Student Operations
 # List students
-curl http://localhost:5000/api/students \
-  -H "Authorization: Bearer YOUR_TOKEN"
+# NOTE: This example uses curl with cookies. In a real app, the browser handles this.
+curl http://localhost:5000/api/students -b "token=YOUR_COOKIE_TOKEN"
 
 # Create student
 curl -X POST http://localhost:5000/api/students \
-  -H "Authorization: Bearer YOUR_TOKEN" \
+  -b "token=YOUR_COOKIE_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"name":"John Doe","email":"john@example.com","phone":"1234567890"}'
 
 # Update student
 curl -X PUT http://localhost:5000/api/students/STUDENT_ID \
-  -H "Authorization: Bearer YOUR_TOKEN" \
+  -b "token=YOUR_COOKIE_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"name":"Jane Doe"}'
 
 # Delete student
 curl -X DELETE http://localhost:5000/api/students/STUDENT_ID \
-  -H "Authorization: Bearer YOUR_TOKEN"
+  -b "token=YOUR_COOKIE_TOKEN"
 
 # 4. Search & Pagination
 curl "http://localhost:5000/api/students?search=john&limit=10&skip=0" \
-  -H "Authorization: Bearer YOUR_TOKEN"
+  -b "token=YOUR_COOKIE_TOKEN"
 
 # 5. Dashboard
 curl http://localhost:5000/api/dashboard \
-  -H "Authorization: Bearer YOUR_TOKEN"
+  -b "token=YOUR_COOKIE_TOKEN"
 ```
 
 ### Frontend Testing
@@ -140,18 +146,21 @@ curl http://localhost:5000/api/dashboard \
 ## 📊 Performance Testing
 
 ### Load Testing
+
 - [ ] Backend handles 100 concurrent users
 - [ ] Response time under 500ms for normal load
 - [ ] Database queries optimized (check MongoDB indexes)
 - [ ] Frontend builds in under 2 minutes
 
 ### Lighthouse Audit
+
 - [ ] Performance score > 80
 - [ ] Accessibility score > 85
 - [ ] Best Practices score > 85
 - [ ] SEO score > 90
 
 ### Bundle Size
+
 - [ ] Frontend bundle size < 500KB (gzipped)
 - [ ] No unused dependencies
 - [ ] Code splitting implemented
@@ -186,12 +195,14 @@ curl http://localhost:5000/api/dashboard \
 ## 🔍 Pre-Deployment Final Checks
 
 ### Code Review
+
 - [ ] All changes reviewed by team member
 - [ ] No breaking changes without migration plan
 - [ ] Backward compatibility maintained
 - [ ] Dependencies updated (npm audit)
 
 ### Configuration Review
+
 - [ ] All environment variables set correctly
 - [ ] Database connection string verified
 - [ ] API endpoints configured properly
@@ -199,11 +210,13 @@ curl http://localhost:5000/api/dashboard \
 - [ ] Rate limiting configured
 
 ### Backup & Recovery
+
 - [ ] Database backup created before deployment
 - [ ] Rollback plan documented
 - [ ] Previous version can be restored within 5 minutes
 
 ### Monitoring Setup
+
 - [ ] All logs centralized (check logs.json exists)
 - [ ] Uptime monitoring configured
 - [ ] Error tracking configured (Sentry, etc.)
@@ -215,6 +228,7 @@ curl http://localhost:5000/api/dashboard \
 ## 🚀 Deployment Day Checklist
 
 ### Pre-Deployment (1 hour before)
+
 - [ ] Team members notified of deployment time
 - [ ] Database backup completed
 - [ ] Code frozen (no new commits)
@@ -222,12 +236,14 @@ curl http://localhost:5000/api/dashboard \
 - [ ] Monitoring dashboards open and ready
 
 ### During Deployment
+
 - [ ] Follow deployment script step-by-step
 - [ ] Monitor console output for errors
 - [ ] Keep communication channel open
 - [ ] Have rollback command ready
 
 ### Post-Deployment (1 hour after)
+
 - [ ] All health checks passing: `curl /health`
 - [ ] Test critical features manually
 - [ ] Monitor logs for errors
@@ -235,6 +251,7 @@ curl http://localhost:5000/api/dashboard \
 - [ ] Verify user feedback (Slack, email)
 
 ### Post-Deployment (24 hours after)
+
 - [ ] No error spikes in monitoring
 - [ ] Database performance normal
 - [ ] User reports reviewed
@@ -282,6 +299,6 @@ curl http://localhost:3000
 - [ ] Business owner approval received
 - [ ] Ready to deploy to production
 
-**Deploying by**: _________________ **Date**: _________________
+**Deploying by**: ********\_******** **Date**: ********\_********
 
-**Reviewed by**: _________________ **Date**: _________________
+**Reviewed by**: ********\_******** **Date**: ********\_********

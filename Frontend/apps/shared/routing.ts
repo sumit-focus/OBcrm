@@ -1,32 +1,25 @@
-const PLATFORM_ROLES = new Set(['super_admin', 'super_admin_manager']);
+const getRoleKey = (user: any): string =>
+  String(user?.primaryRoleKey || user?.canonicalRole || user?.role || '')
+    .trim()
+    .toLowerCase();
 
-const resolveRoleKey = (user: any): string => {
-  const directRole = String(user?.role || '').toLowerCase();
-  if (directRole === 'super_admin') {
-    return directRole;
-  }
+export const isPlatformUser = (user: any): boolean =>
+  String(user?.workspaceZone || '').trim().toLowerCase() === 'platform' ||
+  ['super_admin', 'super_admin_manager'].includes(getRoleKey(user));
 
-  if (directRole === 'super_admin_manager') {
-    const platformSubRole = String(user?.primaryRoleKey || '').toLowerCase();
-    return platformSubRole && platformSubRole !== directRole ? platformSubRole : directRole;
-  }
-
-  return String(user?.primaryRoleKey || user?.canonicalRole || user?.role || '').toLowerCase();
-};
-
-export const isPlatformUser = (user: any): boolean => {
-  return PLATFORM_ROLES.has(String(user?.role || '').toLowerCase());
-};
-
-export const getDefaultWorkspacePath = (user: any): string => {
-  const roleKey = resolveRoleKey(user);
+export const getTenantWorkspaceId = (user: any): string => {
   if (isPlatformUser(user)) {
-    return ['sales_manager', 'sales_rep', 'onboarding_manager', 'account_manager'].includes(roleKey)
-      ? '/platform/sales/dashboard'
-      : '/platform/dashboard';
+    return '';
   }
-  return '/tenant/dashboard';
+
+  return String(user?.tenantId || user?.companyId || '').trim();
 };
+
+export const hasTenantWorkspaceContext = (user: any): boolean =>
+  Boolean(getTenantWorkspaceId(user));
+
+export const getDefaultWorkspacePath = (user: any): string =>
+  isPlatformUser(user) ? '/platform/dashboard' : '/tenant/dashboard';
 
 export const getWorkspaceLabel = (user: any): string =>
   isPlatformUser(user) ? 'Platform Workspace' : 'Tenant Workspace';

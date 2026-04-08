@@ -133,7 +133,7 @@ export default function NotificationsPage() {
                   Notification Center
                 </p>
                 <h3 className="mt-2 text-xl font-semibold text-slate-900">
-                  {meta?.unreadCount || 0} unread alerts
+{meta?.unreadCount || 0}
                 </h3>
               </div>
               <div className="flex flex-wrap gap-2">

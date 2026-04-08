@@ -516,7 +516,13 @@ const createOnboardingBatchPreview = async ({ file, actorUserId }) => {
     await OnboardingImportRow.insertMany(
       rows.map((row) => ({
         batchId: batch._id,
-        ...row,
+        section: row.section,
+        rowNumber: row.rowNumber,
+        rawData: row.rawData,
+        normalizedData: row.normalizedData,
+        validationErrors: row.errors,
+        warnings: row.warnings,
+        status: row.status,
       }))
     );
   }

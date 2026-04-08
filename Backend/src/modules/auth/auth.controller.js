@@ -12,6 +12,11 @@ exports.getMe = async (req, res) => {
     const profile = await authService.getCurrentUserProfile({
       user: req.user,
       company: req.company,
+      subscription: req.subscription || null,
+      impersonation: {
+        isOwnerImpersonation: req.isOwnerImpersonation,
+        impersonatedBy: req.impersonatedBy,
+      },
     });
 
     res.set('Cache-Control', 'private, max-age=30, stale-while-revalidate=60');

@@ -1,9 +1,11 @@
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const Company = require('../models/Company');
 const Subscription = require('../models/Subscription');
 const Branch = require('../models/Branch');
 const User = require('../models/User');
 const AuditLog = require('../models/AuditLog');
+const AutomationLog = require('../models/AutomationLog');
 const CountryWorkflow = require('../models/CountryWorkflow');
 const PublicLeadForm = require('../models/PublicLeadForm');
 const QRCode = require('../models/QRCode');
@@ -16,7 +18,6 @@ const NotificationTemplate = require('../models/NotificationTemplate');
 const DashboardConfig = require('../models/DashboardConfig');
 const AssignmentRuleConfig = require('../models/AssignmentRuleConfig');
 const TenantBillingInvoice = require('../models/TenantBillingInvoice');
-const SalesAccount = require('../models/SalesAccount');
 const { sendSuccess, sendError } = require('../utils/responseHandler');
 const { buildEffectiveAccess } = require('../services/accessControl.service');
 const {
@@ -30,6 +31,7 @@ const {
   getBillingPlanConfig,
   getEffectiveSubscription,
 } = require('../services/subscription.service');
+const { clearAuthContextCache } = require('../middleware/AuthMiddleware');
 const {
   normalizeKey,
   ensureControlPlaneSeedData,
@@ -46,41 +48,10 @@ const {
   getTenantBillingInvoices,
   updateTenantBillingInvoice,
 } = require('../services/tenantBilling.service');
+const { applyTenantOnboardingConfiguration } = require('../services/tenantOnboarding.service');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 const PLATFORM_TEAM_ROLES = ['super_admin', 'super_admin_manager'];
-const PLATFORM_TEAM_SUBROLES = [
-  'super_admin_manager',
-  'sales_manager',
-  'sales_rep',
-  'onboarding_manager',
-  'account_manager',
-];
-
-const normalizePlatformTeamRoleInput = (value) => {
-  const requested = String(value || 'super_admin_manager')
-    .trim()
-    .toLowerCase();
-
-  if (requested === 'super_admin') {
-    return {
-      role: 'super_admin',
-      primaryRoleKey: 'super_admin',
-    };
-  }
-
-  if (PLATFORM_TEAM_SUBROLES.includes(requested)) {
-    return {
-      role: 'super_admin_manager',
-      primaryRoleKey: requested,
-    };
-  }
-
-  return {
-    role: 'super_admin_manager',
-    primaryRoleKey: 'super_admin_manager',
-  };
-};
 
 const normalizeStatus = (company, subscription) => {
   if (!company?.isActive || company?.isPaused || subscription?.status === 'inactive') {
@@ -269,11 +240,16 @@ const buildTenantInvoiceKpis = (invoices = []) => {
   };
 };
 
-const serializeTenantUser = async (user, company = null) => {
+const serializeTenantUser = async (user, company = null, options = {}) => {
   const branch = user.branchId
     ? await Branch.findById(user.branchId).select('name code isHeadOffice').lean()
     : null;
   const effectiveAccess = await buildEffectiveAccess(user);
+  const subscription =
+    options.subscription?.toObject?.() ||
+    options.subscription ||
+    null;
+  const impersonation = options.impersonation || {};
 
   return {
     id: user._id,
@@ -292,12 +268,19 @@ const serializeTenantUser = async (user, company = null) => {
     effectivePermissions: effectiveAccess.permissions,
     fieldAccess: effectiveAccess.fieldAccess,
     permissionBundles: effectiveAccess.bundles,
+    isOwnerImpersonation: Boolean(impersonation.isOwnerImpersonation),
+    impersonatedBy: impersonation.impersonatedBy || null,
+    subscription,
+    featureAccess:
+      subscription?.featureAccess ||
+      company?.subscription?.featureAccess ||
+      {},
     company: company
       ? {
         id: company._id,
         name: company.name,
         settings: company.settings,
-        subscription: company.subscription,
+        subscription: subscription || company.subscription,
       }
       : undefined,
     isActive: user.isActive,
@@ -332,14 +315,17 @@ exports.listPlatformTeam = async (req, res) => {
 exports.createPlatformTeamUser = async (req, res) => {
   try {
     const { name, email, password } = req.body;
-    const requestedRole = normalizePlatformTeamRoleInput(
-      req.body.role || req.body.primaryRoleKey
-    );
+    const requestedRole =
+      String(req.body.role || req.body.primaryRoleKey || 'super_admin_manager')
+        .trim()
+        .toLowerCase() === 'super_admin'
+        ? 'super_admin'
+        : 'super_admin_manager';
 
     if (!name || !email || !password) {
       return sendError(res, 400, 'name, email, and password are required');
     }
-    if (requestedRole.role === 'super_admin' && !canManagePlatformOwnerRole(req)) {
+    if (requestedRole === 'super_admin' && !canManagePlatformOwnerRole(req)) {
       return sendError(res, 403, 'Only the platform owner can create another super admin.');
     }
 
@@ -358,8 +344,8 @@ exports.createPlatformTeamUser = async (req, res) => {
       name,
       email: String(email).trim().toLowerCase(),
       password,
-      role: requestedRole.role,
-      primaryRoleKey: requestedRole.primaryRoleKey,
+      role: requestedRole,
+      primaryRoleKey: requestedRole,
       permissionBundleIds: Array.isArray(req.body.permissionBundleIds)
         ? req.body.permissionBundleIds
         : [],
@@ -386,7 +372,6 @@ exports.createPlatformTeamUser = async (req, res) => {
         after: {
           email: user.email,
           role: user.role,
-          primaryRoleKey: user.primaryRoleKey,
         },
       },
     });
@@ -418,21 +403,18 @@ exports.updatePlatformTeamUser = async (req, res) => {
 
     const requestedRole =
       typeof req.body.role === 'string' || typeof req.body.primaryRoleKey === 'string'
-        ? normalizePlatformTeamRoleInput(req.body.role || req.body.primaryRoleKey)
+        ? String(req.body.role || req.body.primaryRoleKey).trim().toLowerCase()
         : '';
 
     if (requestedRole) {
-      if (
-        !PLATFORM_TEAM_ROLES.includes(requestedRole.role) ||
-        !['super_admin', ...PLATFORM_TEAM_SUBROLES].includes(requestedRole.primaryRoleKey)
-      ) {
+      if (!PLATFORM_TEAM_ROLES.includes(requestedRole)) {
         return sendError(res, 400, 'Invalid platform team role');
       }
-      if (requestedRole.role === 'super_admin' && !canManagePlatformOwnerRole(req)) {
+      if (requestedRole === 'super_admin' && !canManagePlatformOwnerRole(req)) {
         return sendError(res, 403, 'Only the platform owner can promote another super admin.');
       }
-      user.role = requestedRole.role;
-      user.primaryRoleKey = requestedRole.primaryRoleKey;
+      user.role = requestedRole;
+      user.primaryRoleKey = requestedRole;
     }
 
     if (typeof req.body.name === 'string') {
@@ -465,7 +447,6 @@ exports.updatePlatformTeamUser = async (req, res) => {
       changes: {
         after: {
           role: user.role,
-          primaryRoleKey: user.primaryRoleKey,
           isActive: user.isActive,
         },
       },
@@ -812,9 +793,13 @@ exports.createTenant = async (req, res) => {
       branding = {},
       branches = [],
       onboardingProfile = {},
+      organizationSetup = {},
+      workflowSetup = {},
+      roleSetup = {},
+      starterData = {},
+      activation = {},
       aiSetup = {},
       templateKey,
-      salesAccountId,
     } = req.body;
 
     if (
@@ -841,19 +826,6 @@ exports.createTenant = async (req, res) => {
       return sendError(res, 409, 'The admin user email is already in use');
     }
 
-    const salesAccount = salesAccountId
-      ? await SalesAccount.findOne({
-        _id: salesAccountId,
-        companyId: req.companyId,
-      })
-      : null;
-    if (salesAccountId && !salesAccount) {
-      return sendError(res, 404, 'Sales account not found for onboarding handoff');
-    }
-    if (salesAccount?.tenantId) {
-      return sendError(res, 409, 'This sales account is already linked to a tenant');
-    }
-
     const requestedTemplateKey =
       (aiSetup?.applyRecommendations && aiSetup?.recommendation?.template?.key) ||
       templateKey ||
@@ -868,6 +840,8 @@ exports.createTenant = async (req, res) => {
       aiSetup?.applyRecommendations && aiSetup?.recommendation?.featureAccess
         ? aiSetup.recommendation.featureAccess
         : {};
+    const workspaceIsActive =
+      typeof activation.activateWorkspace === 'boolean' ? activation.activateWorkspace : true;
     const company = await Company.create({
       companyId: await generateCompanyId(),
       name: consultancy.name,
@@ -910,8 +884,11 @@ exports.createTenant = async (req, res) => {
         maxCounselors: Math.max(3, Math.min(resolvedPlan.userLimit, 20)),
         maxStudents: 1000,
       },
-      isActive: true,
+      isActive: workspaceIsActive,
+      isPaused: !workspaceIsActive,
+      pauseReason: workspaceIsActive ? '' : 'Awaiting platform activation',
       metadata: {
+        onboardingStatus: workspaceIsActive ? 'completed' : 'draft',
         onboardingCompletedAt: null,
         createdFromSuperAdmin: true,
         onboardingProfile,
@@ -992,8 +969,9 @@ exports.createTenant = async (req, res) => {
     }
 
     const completedMetadata = {
+      onboardingStatus: workspaceIsActive ? 'completed' : 'draft',
       createdFromSuperAdmin: true,
-      onboardingCompletedAt: new Date(),
+      onboardingCompletedAt: workspaceIsActive ? new Date() : null,
       onboardingProfile,
     };
     if (aiSetup?.applyRecommendations && aiSetup?.recommendation) {
@@ -1049,6 +1027,7 @@ exports.createTenant = async (req, res) => {
         subscription.renewalDate;
       await subscription.save();
       clearSubscriptionCache(company._id);
+      clearAuthContextCache(company._id);
     }
 
     let appliedTemplateSummary = null;
@@ -1075,39 +1054,19 @@ exports.createTenant = async (req, res) => {
       });
     }
 
-    if (salesAccount) {
-      salesAccount.tenantId = company._id;
-      salesAccount.onboardingStatus = 'tenant_created';
-      salesAccount.billingStatus = salesAccount.billingStatus || 'pending_setup';
-      salesAccount.updatedBy = req.user?._id;
-
-      if (
-        salesAccount.createInitialInvoice &&
-        !salesAccount.tenantBillingInvoiceId &&
-        Number(salesAccount.contractValue || 0) > 0
-      ) {
-        const createdInvoice = await createTenantBillingInvoice({
-          companyId: company._id,
-          payload: {
-            amount: salesAccount.contractValue,
-            currency: consultancy.currency || 'USD',
-            dueDate:
-              normalizeDateValue(plan.nextBillingDate) ||
-              new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-            notes: `Initial SaaS onboarding invoice from sales deal ${salesAccount.salesLeadId}`,
-            planKey: salesAccount.plan || resolvedPlan.key,
-            planName: salesAccount.plan || resolvedPlan.name,
-            billingPeriodLabel: 'Initial onboarding invoice',
-          },
-          actorUserId: req.user?._id,
-        });
-        salesAccount.tenantBillingInvoiceId = createdInvoice.invoice._id;
-        salesAccount.billingStatus =
-          createdInvoice.invoice.status === 'paid' ? 'active' : 'invoice_pending';
-      }
-
-      await salesAccount.save();
-    }
+    const onboardingSummary = await applyTenantOnboardingConfiguration({
+      company: await Company.findById(company._id),
+      headOfficeBranch: await Branch.findById(headOfficeBranch._id),
+      adminUser: admin,
+      branchInputs: branches,
+      organizationSetup,
+      onboardingProfile,
+      workflowSetup,
+      roleSetup,
+      starterData,
+      recommendation: aiSetup?.applyRecommendations ? aiSetup?.recommendation || null : null,
+      actorUserId: req.user._id,
+    });
 
     await logOwnerAction(req, {
       companyId: company._id,
@@ -1126,8 +1085,21 @@ exports.createTenant = async (req, res) => {
           },
           templateKey: requestedTemplateKey || null,
           onboardingProfile,
+          organizationSetup,
+          workflowSetup: {
+            followUpStyle:
+              onboardingSummary?.workflowSummary?.followUpStyle ||
+              workflowSetup?.followUpStyle ||
+              onboardingProfile?.followUpProcessStyle ||
+              'balanced',
+            workflowCount: onboardingSummary?.workflowSummary?.workflowCount || 0,
+          },
+          roleSetup: onboardingSummary?.roleSummary || {},
+          starterData: onboardingSummary?.starterDataSummary || {},
+          activation: {
+            activateWorkspace: workspaceIsActive,
+          },
           aiSetupApplied: Boolean(aiDashboardConfig),
-          salesAccountId: salesAccount?._id || null,
         },
       },
     });
@@ -1143,6 +1115,7 @@ exports.createTenant = async (req, res) => {
       },
       appliedTemplateSummary,
       aiDashboardConfig,
+      onboardingSummary,
     });
   } catch (error) {
     return sendError(res, 500, 'Failed to create tenant', error.message);
@@ -1192,6 +1165,7 @@ exports.updateTenantStatus = async (req, res) => {
       }
     );
     clearSubscriptionCache(company._id);
+    clearAuthContextCache(company._id);
 
     await logOwnerAction(req, {
       companyId: company._id,
@@ -1281,6 +1255,7 @@ exports.updateTenantSubscription = async (req, res) => {
         : subscription.suspensionReason;
     await subscription.save();
     clearSubscriptionCache(company._id);
+    clearAuthContextCache(company._id);
 
     company.subscription = {
       ...(company.subscription?.toObject ? company.subscription.toObject() : company.subscription || {}),
@@ -1626,7 +1601,16 @@ exports.impersonateTenant = async (req, res) => {
     }
 
     await ensureCompanySaaSSetup(company._id);
-    const serializedUser = await serializeTenantUser(user, company);
+    const subscription = await getEffectiveSubscription(company._id, {
+      includeUsage: false,
+    });
+    const serializedUser = await serializeTenantUser(user, company, {
+      subscription,
+      impersonation: {
+        isOwnerImpersonation: true,
+        impersonatedBy: req.user._id,
+      },
+    });
     const token = jwt.sign(
       {
         userId: user._id,
@@ -1671,6 +1655,207 @@ exports.impersonateTenant = async (req, res) => {
     });
   } catch (error) {
     return sendError(res, 500, 'Failed to impersonate tenant', error.message);
+  }
+};
+
+exports.exitTenantImpersonation = async (req, res) => {
+  try {
+    if (!req.isOwnerImpersonation || !req.impersonatedBy) {
+      return sendError(res, 400, 'No active tenant impersonation session to exit');
+    }
+
+    const ownerUser = await User.findById(req.impersonatedBy).select('-password');
+    if (!ownerUser || !ownerUser.isActive) {
+      return sendError(res, 404, 'Original platform user could not be restored');
+    }
+
+    const ownerCompany = await Company.findById(ownerUser.companyId).lean();
+    if (!ownerCompany) {
+      return sendError(res, 404, 'Original platform workspace is unavailable');
+    }
+
+    const token = jwt.sign(
+      {
+        userId: ownerUser._id,
+        companyId: ownerUser.companyId,
+        role: ownerUser.role,
+        primaryRoleKey: ownerUser.primaryRoleKey || ownerUser.role,
+        email: ownerUser.email,
+      },
+      JWT_SECRET,
+      { expiresIn: '7d' }
+    );
+
+    setAuthSessionCookie(res, token);
+
+    const subscription = await getEffectiveSubscription(ownerCompany._id, {
+      includeUsage: false,
+    });
+    const serializedUser = await serializeTenantUser(ownerUser, ownerCompany, {
+      subscription,
+    });
+
+    await logOwnerAction(req, {
+      companyId: req.companyId,
+      action: 'tenant_impersonation_exited',
+      module: 'support',
+      resource: 'tenant',
+      resourceId: req.companyId,
+      resourceName: req.company?.name || 'Tenant',
+      changes: {
+        after: {
+          restoredUserId: ownerUser._id,
+          restoredUserEmail: ownerUser.email,
+        },
+      },
+    });
+
+    return sendSuccess(res, 200, 'Impersonation exited successfully', {
+      token,
+      user: serializedUser,
+      company: {
+        id: ownerCompany._id,
+        name: ownerCompany.name,
+        settings: ownerCompany.settings,
+      },
+    });
+  } catch (error) {
+    return sendError(res, 500, 'Failed to exit impersonation', error.message);
+  }
+};
+
+exports.getSystemHealth = async (req, res) => {
+  try {
+    const mongoState = mongoose.connection.readyState;
+    const mongoConnected = mongoState === 1;
+    const authChecks = [];
+    let authStatus = 'healthy';
+
+    if (!JWT_SECRET) {
+      authStatus = 'down';
+      authChecks.push('JWT secret is missing.');
+    } else {
+      try {
+        const probeToken = jwt.sign({ probe: true }, JWT_SECRET, { expiresIn: '1m' });
+        jwt.verify(probeToken, JWT_SECRET);
+        authChecks.push('JWT sign/verify probe succeeded.');
+      } catch (error) {
+        authStatus = 'down';
+        authChecks.push(`JWT probe failed: ${error.message}`);
+      }
+    }
+
+    const [
+      tenantCount,
+      activeTenantCount,
+      activeUserCount,
+      activeAutomationCount,
+      recentAutomationFailures,
+      recentAuditFailures,
+    ] = await Promise.all([
+      Company.countDocuments({ deletedAt: null }),
+      Subscription.countDocuments({ status: { $in: ['trial', 'active'] } }),
+      User.countDocuments({ isActive: true, deletedAt: null }),
+      AutomationRule.countDocuments({ isActive: true }),
+      AutomationLog.find({ status: 'failure' }).sort({ runAt: -1 }).limit(10).lean(),
+      AuditLog.find({ status: 'failure' }).sort({ createdAt: -1 }).limit(10).lean(),
+    ]);
+
+    const automationStatus = recentAutomationFailures.length ? 'degraded' : 'healthy';
+    const databaseStatus = mongoConnected ? 'healthy' : 'down';
+    const backendStatus = mongoConnected ? 'healthy' : 'degraded';
+    const overallStatus = [databaseStatus, authStatus, automationStatus].includes('down')
+      ? 'down'
+      : [databaseStatus, authStatus, automationStatus].includes('degraded')
+        ? 'degraded'
+        : 'healthy';
+
+    const services = [
+      {
+        key: 'backend_api',
+        label: 'Backend API',
+        status: backendStatus,
+        message: mongoConnected
+          ? 'Express API is serving requests from the live control plane.'
+          : 'API process is up, but database connectivity is degraded.',
+        details: {
+          uptimeSeconds: Math.round(process.uptime()),
+          environment: process.env.NODE_ENV || 'development',
+        },
+      },
+      {
+        key: 'database',
+        label: 'MongoDB',
+        status: databaseStatus,
+        message: mongoConnected
+          ? 'Mongo connection is healthy.'
+          : 'Mongo connection is unavailable.',
+        details: {
+          readyState: mongoState,
+          configured: Boolean(process.env.MONGO_URI),
+        },
+      },
+      {
+        key: 'auth',
+        label: 'Auth Service',
+        status: authStatus,
+        message:
+          authStatus === 'healthy'
+            ? 'JWT signing and verification are working.'
+            : 'Authentication probes failed.',
+        details: {
+          checks: authChecks,
+        },
+      },
+      {
+        key: 'automations',
+        label: 'Jobs & Automations',
+        status: automationStatus,
+        message: recentAutomationFailures.length
+          ? 'Recent automation failures need review.'
+          : 'No recent automation failures detected.',
+        details: {
+          activeAutomationCount,
+          recentFailureCount: recentAutomationFailures.length,
+        },
+      },
+    ];
+
+    const issueLogs = [
+      ...recentAutomationFailures.map((log) => ({
+        source: 'automation',
+        id: log._id,
+        status: log.status,
+        message: log.message || 'Automation failure recorded',
+        occurredAt: log.runAt || log.createdAt,
+        companyId: log.companyId || null,
+      })),
+      ...recentAuditFailures.map((log) => ({
+        source: 'audit',
+        id: log._id,
+        status: log.status,
+        message: log.errorMessage || `${log.action} failed`,
+        occurredAt: log.createdAt,
+        companyId: log.companyId || null,
+      })),
+    ]
+      .sort((left, right) => new Date(right.occurredAt) - new Date(left.occurredAt))
+      .slice(0, 20);
+
+    return sendSuccess(res, 200, 'System health fetched successfully', {
+      overallStatus,
+      checkedAt: new Date().toISOString(),
+      services,
+      kpis: {
+        tenantCount,
+        activeTenantCount,
+        activeUserCount,
+        activeAutomationCount,
+      },
+      issueLogs,
+    });
+  } catch (error) {
+    return sendError(res, 500, 'Failed to fetch system health', error.message);
   }
 };
 

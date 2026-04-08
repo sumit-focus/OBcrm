@@ -103,24 +103,24 @@ exports.getStudentById = async (req, res) => {
 
 exports.createStudent = async (req, res) => {
   try {
-    const resolvedBranchId =
-      req.body.branchId ||
-      req.user?.branchId?._id ||
-      req.user?.branchId ||
-      req.company?.headOfficeBranchId;
-
-    const resolvedBranchName =
-      req.body.branchName ||
-      req.user?.branchId?.name ||
-      req.company?.headOfficeBranchId?.name ||
-      undefined;
+    const roleKey = String(
+      req.user?.effectiveAccess?.roleKey || req.user?.primaryRoleKey || req.user?.role || ''
+    ).toLowerCase();
+    const branchId = req.body.branchId || req.user?.branchId?._id || req.user?.branchId || null;
+    const branchName =
+      req.body.branchName || req.user?.branchId?.name || req.user?.branch?.name || '';
+    const assignedCounselor =
+      req.body.assignedCounselor ||
+      req.body.assignedCounsellor ||
+      (['follow_up_team', 'counselor', 'counsellor'].includes(roleKey) ? req.user?._id : null);
 
     const student = await Student.create({
       ...req.body,
       companyId: new mongoose.Types.ObjectId(req.companyId),
-      branchId: resolvedBranchId,
-      branchName: resolvedBranchName,
+      branchId,
+      branchName,
       createdByUser: req.user?._id,
+      assignedCounselor,
       serviceType: req.body.serviceType || 'consultancy',
       entityType: req.body.serviceType === 'test_prep' ? 'student' : 'client',
     });

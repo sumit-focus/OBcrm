@@ -1,5 +1,6 @@
 /** @type {import('next').NextConfig} */
-const DEFAULT_LOCAL_API_URL = 'http://localhost:5000/api';
+const DEFAULT_LOCAL_API_URL = 'http://localhost:5001/api';
+const BROWSER_PROXY_API_PATH = '/backend-api';
 const trimTrailingSlash = (value = '') => String(value).replace(/\/+$/, '');
 const normalizeBackendApiUrl = (value = '') => {
   const trimmed = trimTrailingSlash(value);
@@ -23,6 +24,9 @@ const normalizeBackendApiUrl = (value = '') => {
   }
 };
 
+const looksLikePlaceholderBackendUrl = (value = '') =>
+  /YOUR_BACKEND_SERVICE|your-backend-project|example\.com/i.test(String(value || ''));
+
 const configuredBackendApiUrl =
   process.env.NEXT_PUBLIC_API_URL || process.env.REACT_APP_API_URL || '';
 const backendApiUrl = normalizeBackendApiUrl(
@@ -30,10 +34,12 @@ const backendApiUrl = normalizeBackendApiUrl(
   (process.env.NODE_ENV === 'production' ? '' : DEFAULT_LOCAL_API_URL)
 );
 
-if (process.env.NODE_ENV === 'production' && !configuredBackendApiUrl) {
-  // Fail safe by disabling rewrites instead of silently shipping against an old backend URL.
-  console.warn(
-    '[next.config] Missing NEXT_PUBLIC_API_URL or REACT_APP_API_URL. Production API rewrites are disabled until it is configured.'
+if (
+  process.env.NODE_ENV === 'production' &&
+  (!configuredBackendApiUrl || looksLikePlaceholderBackendUrl(configuredBackendApiUrl))
+) {
+  throw new Error(
+    '[next.config] Missing a valid NEXT_PUBLIC_API_URL or REACT_APP_API_URL. Configure a real backend API URL in the deployment environment before building preview or production.'
   );
 }
 
@@ -58,24 +64,23 @@ const nextConfig = {
       process.env.NEXT_PUBLIC_APP_NAME || 'Trust Education CRM',
   },
   images: {
+    // ✅ SECURITY FIX: Lock down image sources to prevent loading from malicious domains.
+    // The backend URL is derived to ensure we only load assets from our own trusted API.
     remotePatterns: [
       {
         protocol: 'https',
-        hostname: '**', // Allows all HTTPS domains. For strict production security, replace '**' with your specific image host (e.g., 's3.amazonaws.com').
+        // Ensure the hostname is derived from the actual backend API URL.
+        // This prevents arbitrary image loading from untrusted sources.
+        hostname: new URL(backendApiUrl).hostname,
       },
     ],
   },
   async rewrites() {
-    if (!backendApiUrl) {
-      return [];
-    }
-
-    return [
-      {
-        source: '/api/:path*',
-        destination: `${backendApiUrl.replace(/\/+$/, '')}/:path*`,
-      },
-    ];
+    // The proxy rewrite was only for local development and has been disabled.
+    // The frontend now calls the backend API directly using the full URL
+    // provided by NEXT_PUBLIC_API_URL. This is the standard and recommended
+    // approach for Vercel deployments.
+    return [];
   },
   async redirects() {
     return [
@@ -371,25 +376,75 @@ const nextConfig = {
       },
     ];
   },
-  headers: async () => [
-    {
-      source: '/:path*',
-      headers: [
-        {
-          key: 'X-Content-Type-Options',
-          value: 'nosniff',
-        },
-        {
-          key: 'X-Frame-Options',
-          value: 'DENY',
-        },
-        {
-          key: 'X-XSS-Protection',
-          value: '1; mode=block',
-        },
-      ],
-    },
-  ],
+  headers: async () => {
+    const backendOrigin = backendApiUrl ? new URL(backendApiUrl).origin : '';
+    const backendHost = backendApiUrl ? new URL(backendApiUrl).hostname : '';
+
+    const scriptSrc =
+      process.env.NODE_ENV === 'production'
+        ? "script-src 'self' 'unsafe-inline'"
+        : "script-src 'self' 'unsafe-eval' 'unsafe-inline'";
+
+    const styleSrc =
+      process.env.NODE_ENV === 'production'
+        ? "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com"
+        : "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com";
+
+    const connectSrc = [
+      "connect-src 'self'",
+      backendOrigin,
+      'https://*.onrender.com',
+      'https://*.vercel.app',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const imgSrc = [
+      "img-src 'self' data:",
+      backendOrigin,
+      backendHost ? `https://${backendHost}` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const fontSrc = "font-src 'self' https://fonts.gstatic.com";
+
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value: [
+              "default-src 'self'",
+              fontSrc,
+              imgSrc,
+              scriptSrc,
+              styleSrc,
+              connectSrc,
+              "frame-src 'none'",
+            ].join('; '),
+          },
+          {
+            key: 'Strict-Transport-Security',
+            value: 'max-age=63072000; includeSubDomains; preload',
+          },
+          {
+            key: 'X-Content-Type-Options',
+            value: 'nosniff',
+          },
+          {
+            key: 'X-Frame-Options',
+            value: 'DENY',
+          },
+          {
+            key: 'X-XSS-Protection',
+            value: '1; mode=block',
+          },
+        ],
+      },
+    ];
+  },
 };
 
 module.exports = nextConfig;

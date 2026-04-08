@@ -9,6 +9,7 @@ export const superAdminAPI = {
   updatePlatformTeamUser: (id: string, data: Data) =>
     apiClient.patch(`/super-admin/team/${id}`, data),
   getOverview: () => apiClient.get('/super-admin/overview'),
+  getSystemHealth: () => apiClient.get('/super-admin/system-health'),
   getOnboardingRecommendation: (data: Data) =>
     apiClient.post('/super-admin/onboarding/recommendations', data),
   getOnboardingRequests: (params?: Params) => apiClient.get('/super-admin/onboarding', { params }),
@@ -29,6 +30,7 @@ export const superAdminAPI = {
   applyTemplate: (id: string, templateKey: string) =>
     apiClient.post(`/super-admin/tenants/${id}/apply-template`, { templateKey }),
   impersonateTenant: (id: string) => apiClient.post(`/super-admin/tenants/${id}/impersonate`),
+  exitImpersonation: () => apiClient.post('/super-admin/impersonation/exit'),
   deleteTenant: (id: string) => apiClient.delete(`/super-admin/tenants/${id}`),
   getBillingPlans: () => apiClient.get('/super-admin/billing-plans'),
   saveTemplate: (data: Data) => apiClient.post('/super-admin/templates', data),
@@ -38,6 +40,181 @@ export const superAdminAPI = {
   deleteTemplate: (id: string) => apiClient.delete(`/super-admin/templates/${id}`),
   saveBillingPlan: (data: Data) => apiClient.post('/super-admin/billing-plans', data),
   getAuditLogs: (params?: Params) => apiClient.get('/super-admin/audit-logs', { params }),
+};
+
+export const applicationAPI = {
+  list: (params?: Params) => apiClient.get('/applicants', { params }),
+  getApplications: (params?: Params) => apiClient.get('/applicants', { params }),
+  getApplication: (id: string) => apiClient.get(`/applicants/${id}`),
+  createApplication: (data: Data) => apiClient.post('/applicants', data),
+  updateApplication: (id: string, data: Data) => apiClient.put(`/applicants/${id}`, data),
+  changeStage: (id: string, status: string, notes?: string) =>
+    apiClient.patch(`/applicants/${id}/status`, { status, ...(notes ? { notes } : {}) }),
+  updateApplicationStatus: (id: string, status: string, notes?: string) =>
+    apiClient.patch(`/applicants/${id}/status`, { status, ...(notes ? { notes } : {}) }),
+  deleteApplication: (id: string) => apiClient.delete(`/applicants/${id}`),
+};
+
+export const applicationLookupAPI = {
+  list: (params?: Params) => apiClient.get('/applications/lookup', { params }),
+  updateRow: (id: string, data: Data) => apiClient.patch(`/applications/lookup/${id}`, data),
+  bulkUpdate: (data: Data) => apiClient.post('/applications/lookup/bulk-update', data),
+  getViews: () => apiClient.get('/applications/lookup/views'),
+  saveView: (data: Data) => apiClient.post('/applications/lookup/views', data),
+  exportCsv: (params?: Params) =>
+    apiClient.get('/applications/lookup/export', { params, responseType: 'blob' }),
+};
+
+export const catalogAPI = {
+  getCatalog: (params?: Params) => apiClient.get('/catalog', { params }),
+  getUniversities: (params?: Params) => apiClient.get('/catalog/universities', { params }),
+  createUniversity: (data: Data) => apiClient.post('/catalog/universities', data),
+  updateUniversity: (id: string, data: Data) => apiClient.put(`/catalog/universities/${id}`, data),
+  getCourses: (params?: Params) => apiClient.get('/catalog/courses', { params }),
+  createCourse: (data: Data) => apiClient.post('/catalog/courses', data),
+  updateCourse: (id: string, data: Data) => apiClient.put(`/catalog/courses/${id}`, data),
+  previewImport: (data: Data) => apiClient.post('/catalog/imports/preview', data),
+  executeImport: (data: Data) => apiClient.post('/catalog/imports/execute', data),
+  previewImportFromUrl: (data: Data) => apiClient.post('/catalog/imports/url-preview', data),
+  executeImportFromUrl: (data: Data) => apiClient.post('/catalog/imports/url-execute', data),
+  getImportLogs: (params?: Params) => apiClient.get('/catalog/imports/logs', { params }),
+  createCatalogItem: (data: Data) => apiClient.post('/catalog/universities', data),
+  updateCatalogItem: (id: string, data: Data) => apiClient.put(`/catalog/universities/${id}`, data),
+};
+
+export const leadAPI = {
+  getLeads: (params?: Params) => apiClient.get('/leads', { params }),
+  getLead: (id: string) => apiClient.get(`/leads/${id}`),
+  getLeadById: (id: string) => apiClient.get(`/leads/${id}`),
+  createLead: (data: Data) => apiClient.post('/leads', data),
+  updateLead: (id: string, data: Data) => apiClient.put(`/leads/${id}`, data),
+  deleteLead: (id: string) => apiClient.delete(`/leads/${id}`),
+  getPipeline: (params?: Params) => apiClient.get('/leads/pipeline', { params }),
+  getLeadFunnel: (params?: Params) => apiClient.get('/leads/pipeline', { params }),
+  getWorkflows: () => apiClient.get('/leads/workflows'),
+  updateStatus: (id: string, status: string) => apiClient.post(`/leads/${id}/status`, { status }),
+  assignCounsellor: (id: string, counsellorId: string, reason?: string) =>
+    apiClient.post(`/leads/${id}/assign`, { counsellorId, ...(reason ? { reason } : {}) }),
+  getAssignments: (id: string) => apiClient.get(`/leads/${id}/assignments`),
+  saveAssignments: (id: string, data: Data) => apiClient.post(`/leads/${id}/assignments`, data),
+  scheduleFollowUp: (id: string, data: Data) => apiClient.post(`/leads/${id}/followup`, data),
+  getLeadFollowUps: (id: string) => apiClient.get(`/leads/${id}/followups`),
+  getFollowUps: (params?: Params) => apiClient.get('/leads/followups', { params }),
+  getDueFollowUps: (params?: Params) => apiClient.get('/leads/followups/due', { params }),
+  getFollowUpSummary: (params?: Params) => apiClient.get('/leads/followups/summary', { params }),
+  completeFollowUp: (leadId: string, followUpId: string, data?: Data) =>
+    apiClient.post(`/leads/${leadId}/followups/${followUpId}/complete`, data),
+  addNote: (id: string, content: string) => apiClient.post(`/leads/${id}/note`, { content }),
+  convertToStudent: (id: string) => apiClient.post(`/leads/${id}/convert`),
+  recalculateScore: (id: string) => apiClient.post(`/leads/${id}/score`),
+  triggerReminderSweep: () => apiClient.post('/leads/followups/reminders/run'),
+};
+
+export const publicAPI = {
+  getForm: (slug: string) => apiClient.get(`/public/forms/${slug}`),
+  submitForm: (slug: string, data: Data) => apiClient.post(`/public/forms/${slug}/submit`, data),
+  getQRCode: (id: string) => apiClient.get(`/public/qr/${id}`),
+  getQRCodeLanding: (id: string) => apiClient.get(`/public/qr/${id}`),
+  getBranding: (params: Params) => apiClient.get('/public/branding', { params, skipAuthHandling: true }),
+};
+
+export const platformAPI = {
+  getIntegrations: (params?: Params) => apiClient.get('/platform/integrations', { params }),
+  createIntegration: (data: Data) => apiClient.post('/platform/integrations', data),
+  saveIntegration: (data: Data) => apiClient.post('/platform/integrations', data),
+  getAutomations: (params?: Params) => apiClient.get('/platform/automations', { params }),
+  saveAutomation: (data: Data) => apiClient.post('/platform/automations', data),
+  getForms: (params?: Params) => apiClient.get('/platform/forms', { params }),
+  saveForm: (data: Data) => apiClient.post('/platform/forms', data),
+  getPublicForms: (params?: Params) => apiClient.get('/platform/forms', { params }),
+  createPublicForm: (data: Data) => apiClient.post('/platform/forms', data),
+  getWebsiteIntegrations: (params?: Params) =>
+    apiClient.get('/platform/website-integrations', { params }),
+  saveWebsiteIntegration: (data: Data) => apiClient.post('/platform/website-integrations', data),
+  getQRCodes: (params?: Params) => apiClient.get('/platform/qr-codes', { params }),
+  createQRCode: (data: Data) => apiClient.post('/platform/qr-codes', data),
+  getBillingOverview: (params?: Params) => apiClient.get('/platform/billing', { params }),
+};
+
+export const intelligenceAPI = {
+  getOverview: (params?: Params) => apiClient.get('/intelligence/overview', { params }),
+  listDatasets: (params?: Params) => apiClient.get('/intelligence/datasets', { params }),
+  uploadDataset: (data: FormData) => apiClient.post('/intelligence/datasets/upload', data),
+  getDatasetById: (id: string) => apiClient.get(`/intelligence/datasets/${id}`),
+  reanalyzeDataset: (id: string) => apiClient.post(`/intelligence/datasets/${id}/reanalyze`),
+  createDatasetReport: (id: string) => apiClient.post(`/intelligence/datasets/${id}/report`),
+  listReports: (params?: Params) => apiClient.get('/intelligence/reports', { params }),
+  getReportById: (id: string) => apiClient.get(`/intelligence/reports/${id}`),
+  downloadReportPdf: (id: string) =>
+    apiClient.get(`/intelligence/reports/${id}/pdf`, { responseType: 'blob' }),
+  updateReportSharing: (id: string, data: Data) =>
+    apiClient.post(`/intelligence/reports/${id}/share`, data),
+  getSharedReport: (token: string) => apiClient.get(`/intelligence/share/${token}`),
+  getIntelligenceReport: (id: string) => apiClient.get(`/intelligence/reports/${id}`),
+  shareIntelligenceReport: (id: string, data?: Data) =>
+    apiClient.post(`/intelligence/reports/${id}/share`, data),
+  getSharedIntelligenceReport: (token: string) => apiClient.get(`/intelligence/share/${token}`),
+};
+
+export const invoiceAPI = {
+  getInvoices: (params?: Params) => apiClient.get('/invoices', { params }),
+  createInvoice: (data: Data) => apiClient.post('/invoices', data),
+  updateStatus: (id: string, status: string, paymentMethod?: string) =>
+    apiClient.patch(`/invoices/${id}/status`, {
+      status,
+      ...(paymentMethod ? { paymentMethod } : {}),
+    }),
+  sendEmail: (id: string) => apiClient.post(`/invoices/${id}/send-email`),
+};
+
+export const studentAPI = {
+  getStudents: (params?: Params) => apiClient.get('/students', { params }),
+  getAllStudents: (page = 1, limit = 10, search = '') =>
+    apiClient.get('/students', {
+      params: {
+        page,
+        limit,
+        ...(search ? { search } : {}),
+      },
+    }),
+  getStudent: (id: string) => apiClient.get(`/students/${id}`),
+  createStudent: (data: Data) => apiClient.post('/students', data),
+  updateStatus: (id: string, status: string) => apiClient.patch(`/students/${id}/status`, { status }),
+};
+
+export const branchAPI = {
+  getBranches: (params?: Params) => apiClient.get('/branches', { params }),
+  updateBranch: (id: string, data: Data) => apiClient.put(`/branches/${id}`, data),
+};
+
+export const authAPI = {
+  login: (data: Data) => apiClient.post('/auth/login', data, { skipAuthHandling: true }),
+  logout: () => apiClient.post('/auth/logout', {}, { skipAuthHandling: true, skipGlobalErrorEvent: true }),
+  getMe: () => apiClient.get('/auth/me'),
+  getUsers: (params?: Params) => apiClient.get('/auth/users', { params }),
+};
+
+export const organizationAPI = {
+  getSummary: () => apiClient.get('/organization/summary'),
+  getFollowUpRules: (params?: Params) => apiClient.get('/organization/followup-rules', { params }),
+  updateFollowUpRules: (data: Data) => apiClient.put('/organization/followup-rules', data),
+  updateSlaConfig: (data: Data) => apiClient.put('/organization/sla', data),
+  saveCountryWorkflow: (data: Data) => apiClient.post('/organization/workflows', data),
+  getSubscriptionSummary: () => apiClient.get('/organization/subscription'),
+  updateSubscription: (data: Data) => apiClient.put('/organization/subscription', data),
+  getOrganization: (config?: Params) => apiClient.get('/platform/branding', config),
+  updateOrganization: (data: Data) => apiClient.put('/platform/branding', data),
+};
+
+export const funnelAPI = {
+  getBoard: (params?: Params) => apiClient.get('/funnel/board', { params }),
+  getAnalytics: (params?: Params) => apiClient.get('/funnel/analytics', { params }),
+  getSettings: () => apiClient.get('/funnel/settings'),
+  getStages: () => apiClient.get('/funnel/settings/stages'),
+  saveStage: (data: Data) => apiClient.post('/funnel/settings/stages', data),
+  updateStage: (id: string, data: Data) => apiClient.patch(`/funnel/settings/stages/${id}`, data),
+  reorderStages: (stageIds: string[]) => apiClient.post('/funnel/settings/stages/reorder', { stageIds }),
+  moveLead: (leadId: string, data: Data) => apiClient.post(`/funnel/leads/${leadId}/move`, data),
 };
 
 export const salesAPI = {
@@ -79,202 +256,16 @@ export const salesAPI = {
   runReminderSweep: () => apiClient.post('/super-admin/sales/reminders/run'),
 };
 
-export const applicationAPI = {
-  list: (params?: Params) => apiClient.get('/applicants', { params }),
-  getLookup: (params?: Params) => apiClient.get('/applications/lookup', { params }),
-  getApplications: (params?: Params) => apiClient.get('/applicants', { params }),
-  getApplication: (id: string) => apiClient.get(`/applicants/${id}`),
-  createApplication: (data: Data) => apiClient.post('/applicants', data),
-  updateApplication: (id: string, data: Data) => apiClient.put(`/applicants/${id}`, data),
-  changeStage: (id: string, status: string, notes?: string) =>
-    apiClient.patch(`/applicants/${id}/status`, { status, ...(notes ? { notes } : {}) }),
-  updateApplicationStatus: (id: string, status: string, notes?: string) =>
-    apiClient.patch(`/applicants/${id}/status`, { status, ...(notes ? { notes } : {}) }),
-  deleteApplication: (id: string) => apiClient.delete(`/applicants/${id}`),
-};
-
-export const applicationLookupAPI = {
-  list: (params?: Params) => apiClient.get('/applications/lookup', { params }),
-  updateRow: (id: string, data: Data) => apiClient.patch(`/applications/lookup/${id}`, data),
-  bulkUpdate: (data: Data) => apiClient.post('/applications/lookup/bulk-update', data),
-  getViews: () => apiClient.get('/applications/lookup/views'),
-  saveView: (data: Data) => apiClient.post('/applications/lookup/views', data),
-  exportCsv: (params?: Params) =>
-    apiClient.get('/applications/lookup/export', { params, responseType: 'blob' }),
-};
-
-export const catalogAPI = {
-  getCatalog: (params?: Params) => apiClient.get('/catalog', { params }),
-  createCatalogItem: (data: Data) => apiClient.post('/catalog', data),
-  updateCatalogItem: (id: string, data: Data) => apiClient.put(`/catalog/${id}`, data),
-  deleteCatalogItem: (id: string) => apiClient.delete(`/catalog/${id}`),
-  getUniversities: (params?: Params) => apiClient.get('/catalog/universities', { params }),
-  createUniversity: (data: Data) => apiClient.post('/catalog/universities', data),
-  updateUniversity: (id: string, data: Data) =>
-    apiClient.put(`/catalog/universities/${id}`, data),
-  getCourses: (params?: Params) => apiClient.get('/catalog/courses', { params }),
-  createCourse: (data: Data) => apiClient.post('/catalog/courses', data),
-  updateCourse: (id: string, data: Data) => apiClient.put(`/catalog/courses/${id}`, data),
-  previewImport: (data: Data) => apiClient.post('/catalog/imports/preview', data),
-  executeImport: (data: Data) => apiClient.post('/catalog/imports/execute', data),
-  getImportLogs: (params?: Params) => apiClient.get('/catalog/imports/logs', { params }),
-};
-
-export const leadAPI = {
-  getLeads: (params?: Params) => apiClient.get('/leads', { params }),
-  getLead: (id: string) => apiClient.get(`/leads/${id}`),
-  getLeadById: (id: string) => apiClient.get(`/leads/${id}`),
-  createLead: (data: Data) => apiClient.post('/leads', data),
-  updateLead: (id: string, data: Data) => apiClient.put(`/leads/${id}`, data),
-  deleteLead: (id: string) => apiClient.delete(`/leads/${id}`),
-  getPipeline: (params?: Params) => apiClient.get('/leads/pipeline', { params }),
-  getLeadFunnel: (params?: Params) => apiClient.get('/leads/pipeline', { params }),
-  getWorkflows: () => apiClient.get('/leads/workflows'),
-  updateStatus: (id: string, status: string) => apiClient.post(`/leads/${id}/status`, { status }),
-  assignCounsellor: (id: string, counsellorId: string, reason?: string) =>
-    apiClient.post(`/leads/${id}/assign`, { counsellorId, ...(reason ? { reason } : {}) }),
-  getAssignments: (id: string) => apiClient.get(`/leads/${id}/assignments`),
-  saveAssignments: (id: string, data: Data) => apiClient.post(`/leads/${id}/assignments`, data),
-  scheduleFollowUp: (id: string, data: Data) => apiClient.post(`/leads/${id}/followup`, data),
-  getLeadFollowUps: (id: string) => apiClient.get(`/leads/${id}/followups`),
-  getFollowUps: (params?: Params) => apiClient.get('/leads/followups', { params }),
-  getDueFollowUps: (params?: Params) => apiClient.get('/leads/followups/due', { params }),
-  getFollowUpSummary: (params?: Params) => apiClient.get('/leads/followups/summary', { params }),
-  completeFollowUp: (leadId: string, followUpId: string, data?: Data) =>
-    apiClient.post(`/leads/${leadId}/followups/${followUpId}/complete`, data),
-  addNote: (id: string, content: string) => apiClient.post(`/leads/${id}/note`, { content }),
-  convertToStudent: (id: string) => apiClient.post(`/leads/${id}/convert`),
-  recalculateScore: (id: string) => apiClient.post(`/leads/${id}/score`),
-  triggerReminderSweep: () => apiClient.post('/leads/followups/reminders/run'),
-};
-
-export const publicAPI = {
-  getForm: (slug: string) => apiClient.get(`/public/forms/${slug}`),
-  submitForm: (slug: string, data: Data) => apiClient.post(`/public/forms/${slug}/submit`, data),
-  getQRCode: (id: string) => apiClient.get(`/public/qr/${id}`),
-  getQRCodeLanding: (id: string) => apiClient.get(`/public/qr/${id}`),
-};
-
-export const platformAPI = {
-  getIntegrations: (params?: Params) => apiClient.get('/platform/integrations', { params }),
-  saveIntegration: (data: Data) => apiClient.post('/platform/integrations', data),
-  createIntegration: (data: Data) => apiClient.post('/platform/integrations', data),
-  updateIntegration: (id: string, data: Data) => apiClient.put(`/platform/integrations/${id}`, data),
-  deleteIntegration: (id: string) => apiClient.delete(`/platform/integrations/${id}`),
-  getAutomations: (params?: Params) => apiClient.get('/platform/automations', { params }),
-  saveAutomation: (data: Data) => apiClient.post('/platform/automations', data),
-  getForms: (params?: Params) => apiClient.get('/platform/forms', { params }),
-  getPublicForms: (params?: Params) => apiClient.get('/platform/forms', { params }),
-  saveForm: (data: Data) => apiClient.post('/platform/forms', data),
-  createPublicForm: (data: Data) => apiClient.post('/platform/forms', data),
-  updatePublicForm: (id: string, data: Data) =>
-    apiClient.post('/platform/forms', { id, ...data }),
-  getWebsiteIntegrations: (params?: Params) =>
-    apiClient.get('/platform/website-integrations', { params }),
-  saveWebsiteIntegration: (data: Data) =>
-    apiClient.post('/platform/website-integrations', data),
-  getQRCodes: (params?: Params) => apiClient.get('/platform/qr-codes', { params }),
-  createQRCode: (data: Data) => apiClient.post('/platform/qr-codes', data),
-  getBillingOverview: (params?: Params) => apiClient.get('/platform/billing', { params }),
-};
-
-export const intelligenceAPI = {
-  getOverview: (params?: Params) => apiClient.get('/intelligence/overview', { params }),
-  listDatasets: (params?: Params) => apiClient.get('/intelligence/datasets', { params }),
-  uploadDataset: (data: FormData) => apiClient.post('/intelligence/datasets/upload', data),
-  getDatasetById: (id: string) => apiClient.get(`/intelligence/datasets/${id}`),
-  reanalyzeDataset: (id: string) => apiClient.post(`/intelligence/datasets/${id}/reanalyze`),
-  createDatasetReport: (id: string) => apiClient.post(`/intelligence/datasets/${id}/report`),
-  listReports: (params?: Params) => apiClient.get('/intelligence/reports', { params }),
-  getReportById: (id: string) => apiClient.get(`/intelligence/reports/${id}`),
-  updateReportSharing: (id: string, data: Data) =>
-    apiClient.post(`/intelligence/reports/${id}/share`, data),
-  downloadReportPdf: (id: string) =>
-    apiClient.get(`/intelligence/reports/${id}/pdf`, { responseType: 'blob' }),
-  getSharedReport: (token: string) => apiClient.get(`/intelligence/share/${token}`),
-  getIntelligenceReport: (id: string) => apiClient.get(`/intelligence/reports/${id}`),
-  shareIntelligenceReport: (id: string) => apiClient.post(`/intelligence/reports/${id}/share`),
-  getSharedIntelligenceReport: (token: string) => apiClient.get(`/intelligence/share/${token}`),
-  getIntelligenceWorkspace: () => apiClient.get('/intelligence/workspace'),
-  askIntelligence: (data: Data) => apiClient.post('/intelligence/ask', data),
-};
-
-export const invoiceAPI = {
-  getInvoices: (params?: Params) => apiClient.get('/invoices', { params }),
-  getInvoice: (id: string) => apiClient.get(`/invoices/${id}`),
-  createInvoice: (data: Data) => apiClient.post('/invoices', data),
-  updateInvoice: (id: string, data: Data) => apiClient.put(`/invoices/${id}`, data),
-  deleteInvoice: (id: string) => apiClient.delete(`/invoices/${id}`),
-  updateStatus: (id: string, status: string, paymentMethod?: string) =>
-    apiClient.patch(`/invoices/${id}/status`, {
-      status,
-      ...(paymentMethod ? { paymentMethod } : {}),
-    }),
-  sendEmail: (id: string) => apiClient.post(`/invoices/${id}/send-email`),
-};
-
-export const studentAPI = {
-  getStudents: (params?: Params) => apiClient.get('/students', { params }),
-  getAllStudents: (page = 1, limit = 10, search = '') =>
-    apiClient.get('/students', {
-      params: {
-        page,
-        limit,
-        ...(search ? { search } : {}),
-      },
-    }),
-  getStudent: (id: string) => apiClient.get(`/students/${id}`),
-  createStudent: (data: Data) => apiClient.post('/students', data),
-  updateStatus: (id: string, status: string) => apiClient.patch(`/students/${id}/status`, { status }),
-};
-
-export const branchAPI = {
-  getBranches: (params?: Params) => apiClient.get('/branches', { params }),
-  updateBranch: (id: string, data: Data) => apiClient.put(`/branches/${id}`, data),
-};
-
-export const authAPI = {
-  login: (data: Data) => apiClient.post('/auth/login', data, { skipAuthHandling: true }),
-  logout: () => apiClient.post('/auth/logout', {}, { skipAuthHandling: true, skipGlobalErrorEvent: true }),
-  getMe: () => apiClient.get('/auth/me'),
-  getUsers: (params?: Params) => apiClient.get('/auth/users', { params }),
-};
-
-export const organizationAPI = {
-  getSummary: () => apiClient.get('/organization/summary'),
-  updateSlaConfig: (data: Data) => apiClient.put('/organization/sla', data),
-  getFollowUpRules: (params?: Params) => apiClient.get('/organization/followup-rules', { params }),
-  updateFollowUpRules: (data: Data) => apiClient.put('/organization/followup-rules', data),
-  saveCountryWorkflow: (data: Data) => apiClient.post('/organization/workflows', data),
-  getSubscriptionSummary: () => apiClient.get('/organization/subscription'),
-  updateSubscription: (data: Data) => apiClient.put('/organization/subscription', data),
-  getOrganization: (config?: Params) => apiClient.get('/platform/branding', config),
-  updateOrganization: (data: Data) => apiClient.put('/platform/branding', data),
-};
-
-export const funnelAPI = {
-  getBoard: (params?: Params) => apiClient.get('/funnel/board', { params }),
-  getAnalytics: (params?: Params) => apiClient.get('/funnel/analytics', { params }),
-  getSettings: () => apiClient.get('/funnel/settings'),
-  getStages: () => apiClient.get('/funnel/settings/stages'),
-  saveStage: (data: Data) => apiClient.post('/funnel/settings/stages', data),
-  updateStage: (id: string, data: Data) => apiClient.patch(`/funnel/settings/stages/${id}`, data),
-  reorderStages: (stageIds: string[]) => apiClient.post('/funnel/settings/stages/reorder', { stageIds }),
-  moveLead: (leadId: string, data: Data) => apiClient.post(`/funnel/leads/${leadId}/move`, data),
-};
-
 export const transferAPI = {
   getTransfers: (params?: Params) => apiClient.get('/transfers', { params }),
   createTransfer: (data: Data) => apiClient.post('/transfers', data),
-  getTransfer: (id: string) => apiClient.get(`/transfers/${id}`),
-  updateTransfer: (id: string, data: Data) => apiClient.put(`/transfers/${id}`, data),
-  deleteTransfer: (id: string) => apiClient.delete(`/transfers/${id}`),
   approveTransfer: (id: string, data?: Data) => apiClient.post(`/transfers/${id}/approve`, data),
   rejectTransfer: (id: string, data?: Data) => apiClient.post(`/transfers/${id}/reject`, data),
   cancelTransfer: (id: string, data?: Data) => apiClient.post(`/transfers/${id}/cancel`, data),
 };
 
 export const visaAPI = {
+  getAll: (params?: Params) => apiClient.get('/visa', { params }),
   getVisaApplications: (params?: Params) => apiClient.get('/visa-applications', { params }),
 };
 
@@ -310,4 +301,70 @@ export const notificationAPI = {
   getNotifications: (params?: Params) => apiClient.get('/notifications', { params }),
   markRead: (id: string) => apiClient.post(`/notifications/${id}/read`),
   markAllRead: () => apiClient.post('/notifications/read-all'),
+};
+
+export const taskAPI = {
+  getTasks: (params?: Params) => apiClient.get('/tasks', { params }),
+  createTask: (data: Data) => apiClient.post('/tasks', data),
+  updateTask: (id: string, data: Data) => apiClient.patch(`/tasks/${id}`, data),
+};
+
+export const attendanceAPI = {
+  getAttendance: (params?: Params) => apiClient.get('/attendance', { params }),
+  checkIn: (data?: Data) => apiClient.post('/attendance/check-in', data || {}),
+  checkOut: (data?: Data) => apiClient.post('/attendance/check-out', data || {}),
+  markAttendance: (data: Data) => apiClient.post('/attendance/mark', data),
+};
+
+export const leaveAPI = {
+  getLeaves: (params?: Params) => apiClient.get('/leaves', { params }),
+  applyLeave: (data: Data) => apiClient.post('/leaves', data),
+  reviewLeave: (id: string, data: Data) => apiClient.patch(`/leaves/${id}/review`, data),
+};
+
+export const portalAPI = {
+  studentLogin: (data: Data) =>
+    apiClient.post('/portal/student/login', data, {
+      skipAuthHandling: true,
+      skipGlobalErrorEvent: true,
+    }),
+  agentLogin: (data: Data) =>
+    apiClient.post('/portal/agent/login', data, {
+      skipAuthHandling: true,
+      skipGlobalErrorEvent: true,
+    }),
+  getStudentProfile: (token: string) =>
+    apiClient.get('/portal/student/me', {
+      headers: { Authorization: `Bearer ${token}` },
+      skipAuthHandling: true,
+      skipGlobalErrorEvent: true,
+    }),
+  getAgentProfile: (token: string) =>
+    apiClient.get('/portal/agent/me', {
+      headers: { Authorization: `Bearer ${token}` },
+      skipAuthHandling: true,
+      skipGlobalErrorEvent: true,
+    }),
+  createAgentLead: (token: string, data: Data) =>
+    apiClient.post('/portal/agent/leads', data, {
+      headers: { Authorization: `Bearer ${token}` },
+      skipAuthHandling: true,
+      skipGlobalErrorEvent: true,
+    }),
+  createStudentAccess: (id: string, data: Data) => apiClient.post(`/portal/students/${id}/access`, data),
+  createAgentAccess: (id: string, data: Data) => apiClient.post(`/portal/agents/${id}/access`, data),
+};
+
+export const chatbotAPI = {
+  query: (data: Data) =>
+    apiClient.post('/public/chatbot/query', data, {
+      skipAuthHandling: true,
+    }),
+};
+
+export const workflowImportAPI = {
+  importWorkbook: (data: FormData) =>
+    apiClient.post('/workflow/import', data, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
 };

@@ -1,61 +1,54 @@
 'use client';
 
-const DEFAULT_LOCAL_API_URL = 'http://localhost:5000/api';
-const trimTrailingSlash = (value = '') => String(value).replace(/\/+$/, '');
-const hasApiSuffix = (value = '') => /\/api$/i.test(value);
+const DEFAULT_LOCAL_API_URL = 'http://localhost:5001/api';
 
-const normalizeConfiguredApiUrl = (value = '') => {
-  const trimmed = trimTrailingSlash(value);
+export const MISSING_API_CONFIGURATION_MESSAGE =
+  'CRITICAL: NEXT_PUBLIC_API_URL is not defined or is a placeholder in a production environment.';
 
-  if (!trimmed) {
-    return '';
-  }
+const trimTrailingSlash = (value = '') =>
+  String(value).replace(/\/+$/, '');
 
-  if (trimmed.startsWith('/')) {
-    return hasApiSuffix(trimmed) ? trimmed : `${trimmed}/api`;
-  }
-
-  try {
-    const parsed = new URL(trimmed);
-    const normalizedPath = trimTrailingSlash(parsed.pathname || '');
-
-    if (!normalizedPath) {
-      parsed.pathname = '/api';
-      return trimTrailingSlash(parsed.toString());
-    }
-
-    return trimTrailingSlash(parsed.toString());
-  } catch (error) {
-    return trimmed;
-  }
-};
+const looksLikePlaceholderBackendUrl = (value = '') =>
+  /YOUR_BACKEND_SERVICE|your-backend-project|example\.com/i.test(String(value || ''));
 
 export const getApiBaseUrl = () => {
   const configuredUrl =
-    process.env.NEXT_PUBLIC_API_URL || process.env.REACT_APP_API_URL || '';
-  const normalizedConfiguredUrl = normalizeConfiguredApiUrl(configuredUrl);
+    process.env.NEXT_PUBLIC_API_URL ||
+    process.env.REACT_APP_API_URL ||
+    '';
 
-  if (typeof window !== 'undefined') {
-    return '/api';
+  let baseUrlToProcess = configuredUrl;
+
+  // If no URL is configured, use the default local API URL in development.
+  // In production, this should be caught by the build-time check in next.config.js.
+  if (!baseUrlToProcess && process.env.NODE_ENV !== 'production') {
+    baseUrlToProcess = DEFAULT_LOCAL_API_URL;
   }
 
-  if (normalizedConfiguredUrl) {
-    return normalizedConfiguredUrl;
+  // CRITICAL: In production, if the URL is still empty or a placeholder, throw an error.
+  // This acts as a runtime safeguard even if build-time checks are bypassed.
+  if (
+    process.env.NODE_ENV === 'production' &&
+    (!baseUrlToProcess || looksLikePlaceholderBackendUrl(baseUrlToProcess))
+  ) {
+    throw new Error(MISSING_API_CONFIGURATION_MESSAGE);
   }
 
-  if (process.env.NODE_ENV !== 'production') {
-    return DEFAULT_LOCAL_API_URL;
+  if (!baseUrlToProcess) {
+    return undefined; // Should ideally not be reached in production due to the check above.
   }
 
-  return '';
+  const trimmedBaseUrl = trimTrailingSlash(baseUrlToProcess);
+  // The baseURL should remain the full API base (including /api when provided)
+  // because individual requests are defined without the /api prefix
+  // (e.g., apiClient.post('/auth/login') -> hits <BASE>/api/auth/login).
+  return trimmedBaseUrl;
 };
 
-export const getSocketBaseUrl = () => {
-  const apiBaseUrl = getApiBaseUrl();
-
-  if (!apiBaseUrl || apiBaseUrl.startsWith('/')) {
-    return undefined;
-  }
-
-  return apiBaseUrl.replace(/\/api$/i, '') || undefined;
+export const hasConfiguredApiUrl = () => {
+  const configuredUrl =
+    process.env.NEXT_PUBLIC_API_URL ||
+    process.env.REACT_APP_API_URL ||
+    '';
+  return !!configuredUrl && !looksLikePlaceholderBackendUrl(configuredUrl);
 };

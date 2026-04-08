@@ -4,8 +4,8 @@ const { sendError } = require('../utils/responseHandler');
 const {
   buildEffectiveAccess,
   hasPermission,
-  isPlatformRole,
 } = require('../services/accessControl.service');
+const { normalizeRoleKey } = require('../constants/rbac');
 const { getAuthTokenFromRequest } = require('../src/modules/auth/auth.cookie');
 const { ensureCompanySaaSSetup } = require('../services/tenantProvisioning.service');
 const {
@@ -20,7 +20,7 @@ const JWT_SECRET = process.env.JWT_SECRET;
 const AUTH_CONTEXT_CACHE_TTL_MS = 5 * 1000;
 const authContextCache = new Map();
 const PLATFORM_ROUTE_PREFIXES = ['/api/super-admin'];
-const SHARED_ROUTE_PREFIXES = ['/api/auth'];
+const SHARED_ROUTE_PREFIXES = ['/api/auth', '/api/super-admin/impersonation/exit'];
 
 const AUTH_USER_SELECT =
   '_id name email role primaryRoleKey companyId branchId additionalBranchIds accessibleBranchIds countries permissions permissionBundleIds roleId isHeadOffice managerEnabled fieldAccessOverrides avatar isActive updatedAt';
@@ -36,6 +36,20 @@ const pruneAuthContextCache = () => {
   const now = Date.now();
   for (const [key, entry] of authContextCache.entries()) {
     if (!entry || (!entry.inflight && entry.expiresAt <= now)) {
+      authContextCache.delete(key);
+    }
+  }
+};
+
+const clearAuthContextCache = (companyId = null) => {
+  if (!companyId) {
+    authContextCache.clear();
+    return;
+  }
+
+  const prefix = `${String(companyId)}:`;
+  for (const key of authContextCache.keys()) {
+    if (String(key).startsWith(prefix)) {
       authContextCache.delete(key);
     }
   }
@@ -143,7 +157,10 @@ exports.protect = async (req, res, next) => {
       return sendError(res, 403, 'Access denied: company context missing');
     }
 
-    const isPlatformUser = isPlatformRole(user);
+    const normalizedRoleKey = normalizeRoleKey(
+      user.primaryRoleKey || user.effectiveAccess?.roleKey || user.role
+    );
+    const isPlatformUser = ['super_admin', 'super_admin_manager'].includes(normalizedRoleKey);
     const isOwnerImpersonation = Boolean(decoded.ownerImpersonation && decoded.impersonatedBy);
     const routePath = req.originalUrl || req.url || '';
     const isPlatformRoute = routeMatchesPrefix(routePath, PLATFORM_ROUTE_PREFIXES);
@@ -178,7 +195,7 @@ exports.protect = async (req, res, next) => {
       );
     }
 
-    if (!isPlatformUser && isPlatformRoute) {
+    if (!isPlatformUser && isPlatformRoute && !isOwnerImpersonation) {
       return sendError(res, 403, 'Tenant users cannot access platform control routes.');
     }
 
@@ -260,3 +277,5 @@ exports.enforceLimit = (limitKey) => {
     }
   };
 };
+
+exports.clearAuthContextCache = clearAuthContextCache;

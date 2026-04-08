@@ -6,11 +6,13 @@ const isProduction = () => (process.env.NODE_ENV || 'development') === 'producti
 
 const getCookieOptions = ({ maxAgeMs } = {}) => {
   const hasFiniteMaxAge = Number.isFinite(maxAgeMs);
+  const production = isProduction();
 
   return {
     httpOnly: true,
-    secure: isProduction(),
-    sameSite: 'lax',
+    // Secure + SameSite=None in production for cross-site cookies; relax in non-HTTPS test/dev to keep tests working.
+    secure: production,
+    sameSite: production ? 'none' : 'lax',
     path: '/',
     ...(hasFiniteMaxAge ? { maxAge: maxAgeMs } : {}),
   };

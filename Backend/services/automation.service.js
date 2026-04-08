@@ -56,7 +56,26 @@ const persistLead = async (target) => {
   return target;
 };
 
-const executeAction = async ({ action, target, actor, companyId, branchId, context = {} }) => {
+const buildAutomationNotificationEventKey = ({
+  rule,
+  action,
+  context = {},
+  target,
+  targetUserId,
+}) =>
+  [
+    'automation',
+    String(rule?.key || rule?._id || 'rule'),
+    String(context.triggerEvent || 'event'),
+    String(action?.type || 'action'),
+    String(context.entityType || 'lead'),
+    String(target?._id || context.entityId || 'record'),
+    String(targetUserId || 'broadcast'),
+  ]
+    .filter(Boolean)
+    .join(':');
+
+const executeAction = async ({ action, rule, target, actor, companyId, branchId, context = {} }) => {
   switch (action.type) {
   case 'notify_assignee': {
     const assigneeId = target?.assignedCounsellor || target?.assignedTo || context?.assignedTo;
@@ -77,6 +96,16 @@ const executeAction = async ({ action, target, actor, companyId, branchId, conte
       entityId: target?._id,
       metadata: {
         triggerEvent: context.triggerEvent,
+        ruleId: rule?._id || null,
+        ruleKey: rule?.key || '',
+        actionType: action.type,
+        eventKey: buildAutomationNotificationEventKey({
+          rule,
+          action,
+          context,
+          target,
+          targetUserId: assigneeId,
+        }),
       },
     });
     return 'Assignee notified.';
@@ -109,6 +138,16 @@ const executeAction = async ({ action, target, actor, companyId, branchId, conte
           entityId: target?._id,
           metadata: {
             triggerEvent: context.triggerEvent,
+            ruleId: rule?._id || null,
+            ruleKey: rule?.key || '',
+            actionType: action.type,
+            eventKey: buildAutomationNotificationEventKey({
+              rule,
+              action,
+              context,
+              target,
+              targetUserId: manager._id,
+            }),
           },
         })
       )
@@ -237,6 +276,7 @@ const runAutomationEvent = async ({
         actionMessages.push(
           await executeAction({
             action,
+            rule,
             target,
             actor,
             companyId,

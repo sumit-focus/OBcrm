@@ -1,4 +1,5 @@
 const Invoice = require('../models/Invoice');
+const Applicant = require('../models/Applicant');
 const Student = require('../models/Student');
 const Company = require('../models/Company');
 const AuditLog = require('../models/AuditLog');
@@ -19,6 +20,75 @@ const getScopedInvoiceFilter = async (req, extra = {}) =>
     extra
   );
 
+const syncApplicantFeeStatus = async (invoice) => {
+  if (!invoice?.applicantId) {
+    return;
+  }
+
+  const relatedInvoices = await Invoice.find({
+    companyId: invoice.companyId,
+    applicantId: invoice.applicantId,
+    status: { $ne: 'void' },
+  })
+    .select('status')
+    .lean();
+
+  const nextFeeStatus = relatedInvoices.some((entry) => entry.status === 'paid')
+    ? 'paid'
+    : 'pending';
+
+  await Applicant.findOneAndUpdate(
+    {
+      _id: invoice.applicantId,
+      companyId: invoice.companyId,
+    },
+    {
+      $set: {
+        'applicationFee.status': nextFeeStatus,
+      },
+    }
+  );
+};
+
+const generateUniqueInvoiceNumber = async () => {
+  const year = new Date().getFullYear();
+  const prefix = `INV-${year}-`;
+  const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const yearlyCount = await Invoice.countDocuments({
+    invoiceNumber: { $regex: `^${escapedPrefix}` },
+  });
+
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const invoiceNumber = `${prefix}${String(yearlyCount + attempt + 1).padStart(4, '0')}`;
+    const existing = await Invoice.findOne({ invoiceNumber }).select('_id').lean();
+    if (!existing) {
+      return invoiceNumber;
+    }
+  }
+
+  return `${prefix}${Date.now().toString().slice(-8)}`;
+};
+
+const createInvoiceRecord = async (payload) => {
+  let lastError = null;
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      return await Invoice.create({
+        ...payload,
+        invoiceNumber: await generateUniqueInvoiceNumber(),
+      });
+    } catch (error) {
+      lastError = error;
+      if (error?.code !== 11000 || !String(error?.message || '').includes('invoiceNumber')) {
+        throw error;
+      }
+    }
+  }
+
+  throw lastError || new Error('Failed to generate a unique invoice number');
+};
+
 exports.createInvoice = async (req, res) => {
   try {
     const {
@@ -36,17 +106,12 @@ exports.createInvoice = async (req, res) => {
     const student = await Student.findOne({ _id: studentId, companyId: companyObjectId });
     if (!student) return sendError(res, 404, 'Student not found');
 
-    // Generate invoice number
-    const count = await Invoice.countDocuments({ companyId: req.companyId });
-    const invoiceNumber = `INV-${new Date().getFullYear()}-${(count + 1).toString().padStart(4, '0')}`;
-
-    const invoice = await Invoice.create({
+    const invoice = await createInvoiceRecord({
       companyId: req.companyId,
       branchId: student.branchId,
       createdByUser: req.user?._id,
       studentId,
       applicantId,
-      invoiceNumber,
       items,
       subTotal,
       tax: { percentage: taxPercentage, amount: (subTotal * taxPercentage) / 100 },
@@ -64,8 +129,10 @@ exports.createInvoice = async (req, res) => {
       action: 'create',
       resource: 'invoice',
       resourceId: invoice._id,
-      resourceName: invoiceNumber,
+      resourceName: invoice.invoiceNumber,
     });
+
+    await syncApplicantFeeStatus(invoice);
 
     return sendSuccess(res, 201, 'Invoice created successfully', invoice);
   } catch (error) {
@@ -148,6 +215,7 @@ exports.updateInvoiceStatus = async (req, res) => {
       invoice.paymentMethod = paymentMethod;
     }
     await invoice.save();
+    await syncApplicantFeeStatus(invoice);
 
     await AuditLog.logAction({
       companyId: req.companyId,

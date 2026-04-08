@@ -2,7 +2,7 @@ const { createHttpError } = require('../../shared/http/createHttpError');
 const { findCompanyUsers } = require('./auth.repository');
 const { serializeAuthUser, serializeCompactUser } = require('./auth.presenter');
 
-async function getCurrentUserProfile({ user, company }) {
+async function getCurrentUserProfile({ user, company, subscription = null, impersonation = null }) {
   if (!user) {
     throw createHttpError(401, 'Authentication required');
   }
@@ -14,6 +14,8 @@ async function getCurrentUserProfile({ user, company }) {
   return serializeAuthUser(user, company, {
     branch: user.branchId,
     effectiveAccess: user.effectiveAccess,
+    subscription,
+    impersonation,
   });
 }
 

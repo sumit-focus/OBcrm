@@ -5,9 +5,23 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret';
 
 describe('Health Check API', () => {
   let app;
+  let originalMongoUri;
 
   beforeAll(() => {
+    originalMongoUri = process.env.MONGO_URI;
+    process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret';
+    process.env.NODE_ENV = 'test';
+    delete process.env.MONGO_URI;
     ({ app } = createApp({ nodeEnv: 'test' }));
+  });
+
+  afterAll(() => {
+    if (originalMongoUri) {
+      process.env.MONGO_URI = originalMongoUri;
+      return;
+    }
+
+    delete process.env.MONGO_URI;
   });
 
   it('should return 200 for health endpoint', async () => {

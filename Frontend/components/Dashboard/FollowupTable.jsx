@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarClock, Filter, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,6 +16,8 @@ import {
 } from '@/components/ui/table';
 import { leadAPI } from '@/services/api';
 import { getApiErrorMessage } from '@/services/apiUtils';
+import { hasPermission } from '@/services/access';
+import { useAuth } from '@/context/AuthContext';
 
 const URGENCY_VARIANTS = {
   overdue: 'destructive',
@@ -43,19 +46,27 @@ const mapDueResponseToRows = (payload = {}) => {
   });
 };
 
-export default function FollowupTable() {
+export default function FollowupTable({
+  branchId = '',
+  title = 'Scheduled Follow-ups',
+  description = 'Live due, overdue, and upcoming tasks from the production backend.',
+}) {
+  const { user } = useAuth();
   const [followUps, setFollowUps] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [urgencyFilter, setUrgencyFilter] = useState('all');
+  const canCompleteFollowUps = hasPermission(user, 'followups', 'complete');
 
-  const fetchFollowUps = async () => {
+  const fetchFollowUps = useCallback(async () => {
     setLoading(true);
     setError('');
 
     try {
-      const response = await leadAPI.getDueFollowUps();
+      const response = await leadAPI.getDueFollowUps(
+        branchId ? { branchId } : undefined
+      );
       setFollowUps(mapDueResponseToRows(response.data?.data || {}));
     } catch (requestError) {
       setError(getApiErrorMessage(requestError, 'Failed to load follow-up queue.'));
@@ -63,29 +74,31 @@ export default function FollowupTable() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [branchId]);
 
   useEffect(() => {
     fetchFollowUps();
-  }, []);
+  }, [fetchFollowUps]);
 
   const filteredData = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
 
-    return followUps.filter((item) => {
-      const matchesQuery =
-        !query ||
-        [item.leadName, item.mobile, item.phone, item.email, item.assignedCounsellor?.name]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase()
-          .includes(query);
+    return followUps
+      .filter((item) => {
+        const matchesQuery =
+          !query ||
+          [item.leadName, item.mobile, item.phone, item.email, item.assignedCounsellor?.name]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase()
+            .includes(query);
 
-      const matchesUrgency =
-        urgencyFilter === 'all' || item.urgency === urgencyFilter;
+        const matchesUrgency =
+          urgencyFilter === 'all' || item.urgency === urgencyFilter;
 
-      return matchesQuery && matchesUrgency;
-    });
+        return matchesQuery && matchesUrgency;
+      })
+      .slice(0, 8);
   }, [followUps, searchTerm, urgencyFilter]);
 
   if (loading) {
@@ -108,10 +121,8 @@ export default function FollowupTable() {
     <div className="space-y-4">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h3 className="text-lg font-semibold">Scheduled Follow-ups</h3>
-          <p className="text-sm text-slate-500">
-            Live due, overdue, and upcoming tasks from the production backend.
-          </p>
+          <h3 className="text-lg font-semibold">{title}</h3>
+          <p className="text-sm text-slate-500">{description}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
@@ -138,6 +149,9 @@ export default function FollowupTable() {
           </div>
           <Button variant="outline" onClick={fetchFollowUps}>
             Refresh
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/tenant/follow-ups">View all</Link>
           </Button>
         </div>
       </div>
@@ -179,17 +193,31 @@ export default function FollowupTable() {
                     {String(item.urgency || 'pending').replace(/_/g, ' ')}
                   </Badge>
                 </TableCell>
-                <TableCell>
-                  <div className="flex flex-wrap gap-2">
-                    <Badge variant={URGENCY_VARIANTS[item.status] || 'outline'}>
-                      {item.status}
+                <TableCell className="flex items-center gap-2">
+                  <Badge variant={URGENCY_VARIANTS[item.status] || 'outline'}>
+                    {item.status}
+                  </Badge>
+                  {item.status !== 'completed' && canCompleteFollowUps ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={async () => {
+                        try {
+                          await leadAPI.completeFollowUp(item.leadId, item._id);
+                          fetchFollowUps();
+                        } catch (err) {
+                          setError(getApiErrorMessage(err));
+                        }
+                      }}
+                    >
+                      Complete
+                    </Button>
+                  ) : null}
+                  {item.outcomeType ? (
+                    <Badge variant="secondary">
+                      {String(item.outcomeType).replace(/_/g, ' ')}
                     </Badge>
-                    {item.outcomeType ? (
-                      <Badge variant="secondary">
-                        {String(item.outcomeType).replace(/_/g, ' ')}
-                      </Badge>
-                    ) : null}
-                  </div>
+                  ) : null}
                 </TableCell>
               </TableRow>
             ))}

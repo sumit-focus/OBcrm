@@ -4,14 +4,15 @@ import Image from 'next/image';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { QrCode, Send, Share2 } from 'lucide-react';
-import AppShell from '@/components/app/app-shell';
+import AppShell from '@/components/app/app-shell.jsx';
 import {
   EmptyState,
   ErrorState,
   LoadingState,
   MetricCard,
   StatusPill,
-} from '@/components/app/shared';
+} from '@/components/app/shared.js';
+import TenantFeatureGate from '@/components/tenant/TenantFeatureGate';
 import { platformAPI } from '@/services/api';
 
 const inputClassName =
@@ -143,9 +144,14 @@ export default function PublicFormsPage() {
       title="Public Forms"
       description="Build hosted enquiry forms, distribute QR capture links, and route submissions into the tenant-safe CRM pipeline with analytics and branding."
     >
-      {loading ? <LoadingState label="Loading public forms..." /> : null}
-      {!loading ? (
-        <div className="space-y-6">
+      <TenantFeatureGate
+        featureKey="publicForms"
+        title="Public forms are disabled for this tenant"
+        description="Enable the public forms feature flag from the platform subscription controls to manage forms and QR capture here."
+      >
+        {loading ? <LoadingState label="Loading public forms..." /> : null}
+        {!loading ? (
+          <div className="space-y-6">
           {error ? <ErrorState message={error} onRetry={loadWorkspace} /> : null}
 
           <div className="grid gap-4 xl:grid-cols-2">
@@ -403,8 +409,9 @@ export default function PublicFormsPage() {
               </div>
             </section>
           </div>
-        </div>
-      ) : null}
+          </div>
+        ) : null}
+      </TenantFeatureGate>
     </AppShell>
   );
 }

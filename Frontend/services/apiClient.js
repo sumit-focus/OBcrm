@@ -1,11 +1,14 @@
 'use client';
 
 import axios from 'axios';
-import { getApiBaseUrl } from './runtimeConfig';
+import {
+  getApiBaseUrl,
+  hasConfiguredApiUrl,
+  MISSING_API_CONFIGURATION_MESSAGE,
+} from './runtimeConfig';
 import {
   clearStoredSession,
   emitAuthExpired,
-  getStoredToken,
 } from './session';
 import { getApiErrorMessage } from './apiUtils';
 import { clearStoredWorkspaceSelection } from './workspace';
@@ -22,28 +25,12 @@ const emitApiError = (detail = {}) => {
   window.dispatchEvent(new CustomEvent(API_ERROR_EVENT, { detail }));
 };
 
-const attachRequestConfig = (config) => {
-  const nextConfig = { ...config };
-  const apiBaseUrl = getApiBaseUrl();
-
-  if (apiBaseUrl) {
-    nextConfig.baseURL = apiBaseUrl;
-  } else {
-    delete nextConfig.baseURL;
-  }
-  nextConfig.withCredentials = true;
-  nextConfig.headers = nextConfig.headers || {};
-  const token = getStoredToken();
-
-  if (token && !nextConfig.headers.Authorization) {
-    nextConfig.headers.Authorization = `Bearer ${token}`;
-  }
-
-  if (typeof FormData !== 'undefined' && nextConfig.data instanceof FormData) {
-    delete nextConfig.headers['Content-Type'];
-  }
-
-  return nextConfig;
+const createApiConfigurationError = () => {
+  const error = new Error(MISSING_API_CONFIGURATION_MESSAGE);
+  error.userMessage = MISSING_API_CONFIGURATION_MESSAGE;
+  error.status = 0;
+  error.code = 'API_CONFIGURATION_MISSING';
+  return error;
 };
 
 const buildNormalizedError = (error) => {
@@ -63,7 +50,12 @@ export const apiClient = axios.create({
 });
 
 apiClient.interceptors.request.use(
-  (config) => attachRequestConfig(config),
+  (config) => {
+    if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+      delete config.headers['Content-Type'];
+    }
+    return config;
+  },
   (error) => Promise.reject(buildNormalizedError(error))
 );
 

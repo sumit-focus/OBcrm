@@ -65,6 +65,7 @@ function createApp({ nodeEnv = process.env.NODE_ENV || 'development' } = {}) {
   );
 
   app.use(express.json({ limit: '10mb' }));
+  app.use(require('cookie-parser')());
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
   app.use(morgan(isProduction ? 'combined' : 'dev'));
 
@@ -91,6 +92,28 @@ function createApp({ nodeEnv = process.env.NODE_ENV || 'development' } = {}) {
       mongo: !isMongoConfigured ? 'not_configured' : isMongoConnected ? 'connected' : 'disconnected',
     });
   });
+
+  // Mirror health check under /api/health for platform probes that expect it
+  app.get('/api/health', (req, res) => {
+    const mongoose = require('mongoose');
+    const isMongoConnected = mongoose.connection.readyState === 1;
+    const isMongoConfigured = Boolean(process.env.MONGO_URI);
+
+    const statusCode = !isMongoConfigured ? 200 : isMongoConnected ? 200 : 503;
+
+    res.status(statusCode).json({
+      status: !isMongoConfigured ? 'warning' : isMongoConnected ? 'healthy' : 'degraded',
+      uptime: process.uptime(),
+      timestamp: new Date().toISOString(),
+      mongo: !isMongoConfigured ? 'not_configured' : isMongoConnected ? 'connected' : 'disconnected',
+    });
+  });
+
+  if (!isProduction) {
+    app.get('/test', (req, res) => {
+      res.json({ message: 'Test endpoint working', timestamp: new Date().toISOString() });
+    });
+  }
 
   const { setupSwagger } = require('../config/swagger');
   setupSwagger(app);

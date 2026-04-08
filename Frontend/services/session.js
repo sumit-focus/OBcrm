@@ -9,14 +9,67 @@ export const STORAGE_KEYS = {
 
 export const AUTH_EXPIRED_EVENT = 'trust-education:auth-expired';
 
+const FRONTEND_SESSION_COOKIE = 'token';
+const FRONTEND_SESSION_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
+
 const canUseBrowserStorage = () => typeof window !== 'undefined';
+const canUseDocumentCookie = () =>
+  typeof document !== 'undefined' && typeof document.cookie === 'string';
+const isJwtValue = (value) => typeof value === 'string' && value.split('.').length === 3;
+
+const getFrontendSessionCookie = () => {
+  if (!canUseDocumentCookie()) {
+    return null;
+  }
+
+  const cookieEntry = document.cookie
+    .split(';')
+    .map((item) => item.trim())
+    .find((item) => item.startsWith(`${FRONTEND_SESSION_COOKIE}=`));
+
+  if (!cookieEntry) {
+    return null;
+  }
+
+  const rawValue = cookieEntry.slice(FRONTEND_SESSION_COOKIE.length + 1);
+  const decodedValue = decodeURIComponent(rawValue || '');
+  return isJwtValue(decodedValue) ? decodedValue : null;
+};
+
+const setFrontendSessionCookie = (token) => {
+  if (!canUseDocumentCookie() || !isJwtValue(token)) {
+    return;
+  }
+
+  document.cookie = [
+    `${FRONTEND_SESSION_COOKIE}=${encodeURIComponent(token)}`,
+    'Path=/',
+    `Max-Age=${FRONTEND_SESSION_COOKIE_MAX_AGE_SECONDS}`,
+    'SameSite=Lax',
+    'Secure',
+  ].join('; ');
+};
+
+const clearFrontendSessionCookie = () => {
+  if (!canUseDocumentCookie()) {
+    return;
+  }
+
+  document.cookie = [
+    `${FRONTEND_SESSION_COOKIE}=`,
+    'Path=/',
+    'Expires=Thu, 01 Jan 1970 00:00:00 GMT',
+    'SameSite=Lax',
+    'Secure',
+  ].join('; ');
+};
 
 export const getStoredToken = () => {
   if (!canUseBrowserStorage()) {
     return null;
   }
 
-  return localStorage.getItem(STORAGE_KEYS.token);
+  return getFrontendSessionCookie();
 };
 
 export const getStoredRefreshToken = () => {
@@ -24,7 +77,7 @@ export const getStoredRefreshToken = () => {
     return null;
   }
 
-  return localStorage.getItem(STORAGE_KEYS.refreshToken);
+  return null;
 };
 
 export const getStoredUser = () => {
@@ -56,7 +109,7 @@ export const getStoredTenantId = () => {
 
 export const getStoredSession = () => ({
   token: getStoredToken(),
-  refreshToken: getStoredRefreshToken(),
+  refreshToken: null,
   user: getStoredUser(),
   tenantId: getStoredTenantId(),
 });
@@ -66,16 +119,8 @@ export const setStoredSession = ({ token, refreshToken, user, tenantId }) => {
     return;
   }
 
-  if (token) {
-    localStorage.setItem(STORAGE_KEYS.token, token);
-  } else {
-    localStorage.removeItem(STORAGE_KEYS.token);
-  }
-
-  if (refreshToken) {
-    localStorage.setItem(STORAGE_KEYS.refreshToken, refreshToken);
-  } else {
-    localStorage.removeItem(STORAGE_KEYS.refreshToken);
+  if (isJwtValue(token)) {
+    setFrontendSessionCookie(token);
   }
 
   if (user) {
@@ -97,8 +142,7 @@ export const clearStoredSession = () => {
     return;
   }
 
-  localStorage.removeItem(STORAGE_KEYS.token);
-  localStorage.removeItem(STORAGE_KEYS.refreshToken);
+  clearFrontendSessionCookie();
   localStorage.removeItem(STORAGE_KEYS.user);
   localStorage.removeItem(STORAGE_KEYS.tenantId);
 };

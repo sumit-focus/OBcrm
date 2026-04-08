@@ -1,13 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import AppShell from '@/components/app/app-shell';
+import AppShell from '@/components/app/app-shell.jsx';
 import {
   EmptyState,
   ErrorState,
   LoadingState,
   StatusPill,
-} from '@/components/app/shared';
+} from '@/components/app/shared.js';
+import CourseImportPreviewTable from '@/components/catalog/CourseImportPreviewTable';
+import TenantFeatureGate from '@/components/tenant/TenantFeatureGate';
+import { useAuth } from '@/context/AuthContext';
+import { hasFeatureAccess } from '@/services/access';
 import { catalogAPI } from '@/services/api';
 
 const inputClassName =
@@ -33,6 +37,7 @@ const emptyCourse = {
 };
 
 export default function CatalogPage() {
+  const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -45,19 +50,43 @@ export default function CatalogPage() {
   const [importPayload, setImportPayload] = useState('[]');
   const [importModule, setImportModule] = useState('universities');
   const [preview, setPreview] = useState(null);
+  const [urlImportForm, setUrlImportForm] = useState({
+    url: '',
+    universityName: '',
+  });
+  const [urlPreviewCourses, setUrlPreviewCourses] = useState([]);
+  const [urlPreviewMeta, setUrlPreviewMeta] = useState(null);
+  const [previewingWebsite, setPreviewingWebsite] = useState(false);
+  const [savingWebsiteImport, setSavingWebsiteImport] = useState(false);
+  const bulkImportsEnabled = hasFeatureAccess(user, 'bulkImports');
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const [universitiesResponse, coursesResponse, logsResponse] = await Promise.all([
+      const [universitiesResponse, coursesResponse, logsResponse] = await Promise.allSettled([
         catalogAPI.getUniversities(search ? { search } : {}),
         catalogAPI.getCourses(search ? { search } : {}),
-        catalogAPI.getImportLogs(),
+        bulkImportsEnabled ? catalogAPI.getImportLogs() : Promise.resolve(null),
       ]);
-      setUniversities(universitiesResponse.data?.data?.universities || []);
-      setCourses(coursesResponse.data?.data?.courses || []);
-      setLogs(logsResponse.data?.data?.logs || []);
+
+      if (universitiesResponse.status === 'fulfilled') {
+        setUniversities(universitiesResponse.value.data?.data?.universities || []);
+      } else {
+        throw universitiesResponse.reason;
+      }
+
+      if (coursesResponse.status === 'fulfilled') {
+        setCourses(coursesResponse.value.data?.data?.courses || []);
+      } else {
+        throw coursesResponse.reason;
+      }
+
+      if (logsResponse.status === 'fulfilled') {
+        setLogs(logsResponse.value?.data?.data?.logs || []);
+      } else {
+        setLogs([]);
+      }
     } catch (requestError) {
       setError(
         requestError?.response?.data?.message ||
@@ -67,7 +96,7 @@ export default function CatalogPage() {
     } finally {
       setLoading(false);
     }
-  }, [search]);
+  }, [bulkImportsEnabled, search]);
 
   useEffect(() => {
     loadData();
@@ -158,6 +187,80 @@ export default function CatalogPage() {
     });
     setPreview(null);
     await loadData();
+  };
+
+  const handlePreviewImportFromUrl = async () => {
+    setPreviewingWebsite(true);
+    setError('');
+
+    try {
+      const response = await catalogAPI.previewImportFromUrl({
+        url: urlImportForm.url,
+        universityName: urlImportForm.universityName,
+      });
+      setUrlPreviewCourses(response.data?.data?.courses || []);
+      setUrlPreviewMeta({
+        preview: response.data?.data?.preview || null,
+        source: response.data?.data?.source || null,
+      });
+    } catch (requestError) {
+      setError(
+        requestError?.response?.data?.message ||
+          requestError?.message ||
+          'Failed to preview courses from the supplied website URL.'
+      );
+    } finally {
+      setPreviewingWebsite(false);
+    }
+  };
+
+  const handleWebsiteCourseChange = (id, field, value) => {
+    setUrlPreviewCourses((current) =>
+      current.map((course) =>
+        course.id === id
+          ? {
+              ...course,
+              [field]: value,
+            }
+          : course
+      )
+    );
+  };
+
+  const handleToggleWebsiteCourse = (id) => {
+    setUrlPreviewCourses((current) =>
+      current.map((course) =>
+        course.id === id
+          ? {
+              ...course,
+              selected: course.selected === false,
+            }
+          : course
+      )
+    );
+  };
+
+  const handleExecuteImportFromUrl = async () => {
+    setSavingWebsiteImport(true);
+    setError('');
+
+    try {
+      await catalogAPI.executeImportFromUrl({
+        url: urlImportForm.url,
+        courses: urlPreviewCourses,
+      });
+      setUrlPreviewCourses([]);
+      setUrlPreviewMeta(null);
+      await loadData();
+    } catch (requestError) {
+      setError(
+        requestError?.response?.data?.message ||
+          requestError?.message ||
+          'Failed to save imported website courses.'
+      );
+    } finally {
+      setSavingWebsiteImport(false);
+    }
   };
 
   return (
@@ -349,80 +452,176 @@ export default function CatalogPage() {
             </section>
           </div>
 
-          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-xl font-semibold text-slate-900">Bulk Import</h3>
-            <p className="mt-2 text-sm text-slate-500">
-              Paste a JSON array payload to preview and execute tenant-safe bulk imports.
-            </p>
-            <div className="mt-6 grid gap-4 xl:grid-cols-[220px_minmax(0,1fr)]">
-              <div className="space-y-4">
+          <TenantFeatureGate
+            featureKey="bulkImports"
+            title="Bulk imports are disabled for this tenant"
+            description="Enable the bulk imports feature flag to use JSON bulk loads or the website course import engine."
+            fallbackHref="/tenant/courses"
+            fallbackLabel="Stay in catalog"
+          >
+            <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+              <h3 className="text-xl font-semibold text-slate-900">Website Course Import</h3>
+              <p className="mt-2 text-sm text-slate-500">
+                Paste a public university course page or listing URL, preview the extracted programs, edit them if needed, and save only the rows you want.
+              </p>
+              <div className="mt-6 grid gap-4 xl:grid-cols-[1.1fr_0.9fr_auto]">
                 <label className="block space-y-2">
-                  <span className="text-sm font-semibold text-slate-700">Module</span>
-                  <select
+                  <span className="text-sm font-semibold text-slate-700">University website URL</span>
+                  <input
                     className={inputClassName}
-                    value={importModule}
-                    onChange={(event) => setImportModule(event.target.value)}
-                  >
-                    <option value="universities">Universities</option>
-                    <option value="courses">Courses</option>
-                  </select>
+                    placeholder="https://example.edu/programs"
+                    value={urlImportForm.url}
+                    onChange={(event) =>
+                      setUrlImportForm((current) => ({
+                        ...current,
+                        url: event.target.value,
+                      }))
+                    }
+                  />
+                </label>
+                <label className="block space-y-2">
+                  <span className="text-sm font-semibold text-slate-700">Override university name</span>
+                  <input
+                    className={inputClassName}
+                    placeholder="Optional"
+                    value={urlImportForm.universityName}
+                    onChange={(event) =>
+                      setUrlImportForm((current) => ({
+                        ...current,
+                        universityName: event.target.value,
+                      }))
+                    }
+                  />
                 </label>
                 <button
                   type="button"
-                  onClick={handlePreviewImport}
-                  className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                  onClick={handlePreviewImportFromUrl}
+                  disabled={previewingWebsite || !urlImportForm.url.trim()}
+                  className="self-end rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
                 >
-                  Preview Import
-                </button>
-                <button
-                  type="button"
-                  onClick={handleExecuteImport}
-                  className="w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
-                >
-                  Execute Import
+                  {previewingWebsite ? 'Fetching...' : 'Fetch Courses'}
                 </button>
               </div>
-              <textarea
-                rows={10}
-                className={inputClassName}
-                value={importPayload}
-                onChange={(event) => setImportPayload(event.target.value)}
-              />
-            </div>
-            {preview ? (
-              <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                <p className="text-sm font-semibold text-slate-900">
-                  Preview: {preview.validRows} valid rows out of {preview.totalRows}
-                </p>
-                <p className="mt-1 text-sm text-slate-500">
-                  {preview.errors.length} rows need correction before import completes cleanly.
-                </p>
+
+              {urlPreviewMeta?.preview ? (
+                <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                  <p className="text-sm font-semibold text-slate-900">
+                    Preview: {urlPreviewMeta.preview.validRows} extracted courses across{' '}
+                    {urlPreviewMeta.preview.discoveredPages || 0} pages
+                  </p>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Source: {urlPreviewMeta.source?.pageTitle || urlPreviewMeta.source?.url || 'Website import'}
+                  </p>
+                </div>
+              ) : null}
+
+              <div className="mt-6">
+                <CourseImportPreviewTable
+                  courses={urlPreviewCourses}
+                  onToggleRow={handleToggleWebsiteCourse}
+                  onChangeField={handleWebsiteCourseChange}
+                />
               </div>
-            ) : null}
-            <div className="mt-6 space-y-3">
-              {logs.map((log) => (
-                <div key={log._id} className="rounded-2xl border border-slate-200 p-4">
-                  <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-                    <div>
-                      <p className="font-semibold text-slate-900">{log.module}</p>
-                      <p className="text-sm text-slate-500">
-                        {log.fileName || 'Inline import'} / {new Date(log.createdAt).toLocaleString()}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <StatusPill tone={log.status === 'completed' ? 'completed' : 'overdue'}>
-                        {log.status}
-                      </StatusPill>
-                      <StatusPill tone="pending">{log.successCount} success</StatusPill>
-                      <StatusPill tone={log.failedCount ? 'overdue' : 'completed'}>
-                        {log.failedCount} failed
-                      </StatusPill>
+
+              {urlPreviewCourses.length ? (
+                <div className="mt-6 flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    onClick={handleExecuteImportFromUrl}
+                    disabled={savingWebsiteImport}
+                    className="rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
+                  >
+                    {savingWebsiteImport ? 'Saving...' : 'Save selected courses'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUrlPreviewCourses([]);
+                      setUrlPreviewMeta(null);
+                    }}
+                    className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                  >
+                    Clear preview
+                  </button>
+                </div>
+              ) : null}
+            </section>
+
+            <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+              <h3 className="text-xl font-semibold text-slate-900">Bulk Import</h3>
+              <p className="mt-2 text-sm text-slate-500">
+                Paste a JSON array payload to preview and execute tenant-safe bulk imports.
+              </p>
+              <div className="mt-6 grid gap-4 xl:grid-cols-[220px_minmax(0,1fr)]">
+                <div className="space-y-4">
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-slate-700">Module</span>
+                    <select
+                      className={inputClassName}
+                      value={importModule}
+                      onChange={(event) => setImportModule(event.target.value)}
+                    >
+                      <option value="universities">Universities</option>
+                      <option value="courses">Courses</option>
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handlePreviewImport}
+                    className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                  >
+                    Preview Import
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExecuteImport}
+                    className="w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
+                  >
+                    Execute Import
+                  </button>
+                </div>
+                <textarea
+                  rows={10}
+                  className={inputClassName}
+                  value={importPayload}
+                  onChange={(event) => setImportPayload(event.target.value)}
+                />
+              </div>
+              {preview ? (
+                <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                  <p className="text-sm font-semibold text-slate-900">
+                    Preview: {preview.validRows} valid rows out of {preview.totalRows}
+                  </p>
+                  <p className="mt-1 text-sm text-slate-500">
+                    {preview.errors.length} rows need correction before import completes cleanly.
+                  </p>
+                </div>
+              ) : null}
+              <div className="mt-6 space-y-3">
+                {logs.map((log) => (
+                  <div key={log._id} className="rounded-2xl border border-slate-200 p-4">
+                    <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+                      <div>
+                        <p className="font-semibold text-slate-900">{log.module}</p>
+                        <p className="text-sm text-slate-500">
+                          {log.fileName || 'Inline import'} / {new Date(log.createdAt).toLocaleString()}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <StatusPill tone={log.status === 'completed' ? 'completed' : 'overdue'}>
+                          {log.status}
+                        </StatusPill>
+                        <StatusPill tone="pending">{log.successCount} success</StatusPill>
+                        <StatusPill tone={log.failedCount ? 'overdue' : 'completed'}>
+                          {log.failedCount} failed
+                        </StatusPill>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          </section>
+                ))}
+              </div>
+            </section>
+          </TenantFeatureGate>
         </div>
       ) : null}
     </AppShell>

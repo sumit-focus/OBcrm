@@ -5,12 +5,16 @@ const { protect } = require('../middleware/AuthMiddleware');
 const { checkPlatformControlAccess, checkSuperAdmin } = require('../middleware/authorize');
 
 router.use(protect);
+
+router.post('/impersonation/exit', controller.exitTenantImpersonation);
+
 router.use(checkSuperAdmin);
 
 router.get('/team', checkPlatformControlAccess('view'), controller.listPlatformTeam);
 router.post('/team', checkPlatformControlAccess('manage'), controller.createPlatformTeamUser);
 router.patch('/team/:id', checkPlatformControlAccess('manage'), controller.updatePlatformTeamUser);
 router.get('/overview', checkPlatformControlAccess('view'), controller.getOverview);
+router.get('/system-health', checkPlatformControlAccess('view'), controller.getSystemHealth);
 router.post(
   '/onboarding/recommendations',
   checkPlatformControlAccess('manage'),
