@@ -1,11 +1,46 @@
 import React from 'react';
+import { StatusPill, formatDateTime } from '@/components/app/shared';
 
 interface OverviewTabProps {
   data: any;
 }
 
 const OverviewTab: React.FC<OverviewTabProps> = ({ data }) => {
-  const { profile, academicProfile, testScores, careerInterest } = data;
+  const {
+    profile,
+    leadRecord,
+    studentRecord,
+    academicProfile,
+    testScores,
+    careerInterest,
+    followUps,
+    applications,
+    payments,
+    documents,
+    courseRecommendations,
+  } = data;
+  const activeRecord = profile?.leadId ? studentRecord || profile : leadRecord || profile;
+  const sortedFollowUps = [...(followUps || [])].sort(
+    (left, right) =>
+      new Date(left?.scheduledAt || 0).getTime() - new Date(right?.scheduledAt || 0).getTime()
+  );
+  const nextFollowUp = sortedFollowUps.find((item) =>
+    ['pending', 'overdue'].includes(String(item?.status || '').toLowerCase())
+  );
+  const shortlistedCourses = (courseRecommendations || []).filter(
+    (item: any) => item?.isShortlisted
+  );
+  const finalSelectedApplication = (applications || []).find((item: any) => item?.isFinalChoice);
+  const ownerName =
+    activeRecord?.primaryAssigneeId?.name ||
+    activeRecord?.assignedCounsellor?.name ||
+    activeRecord?.assignedCounselor?.name ||
+    activeRecord?.assignedTo?.name ||
+    'Unassigned';
+  const createdByName = activeRecord?.createdByUser?.name || 'System';
+  const branchName = activeRecord?.branchId?.name || activeRecord?.branchName || 'Main Branch';
+  const profileStatus = activeRecord?.status || 'new';
+  const lastInvoice = payments?.[0] || null;
 
   const renderCard = (title: string, value: string | React.ReactNode, subtitle?: string) => (
     <div className="bg-white p-5 rounded-xl shadow-sm border border-gray-100 flex flex-col gap-1 hover:shadow-md transition-shadow">
@@ -19,9 +54,21 @@ const OverviewTab: React.FC<OverviewTabProps> = ({ data }) => {
     <div className="space-y-6">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {renderCard("Country Interest", careerInterest?.preferredCountries?.join(', '), "Target study destination")}
-        {renderCard("Assignee", profile?.assignedTo?.firstName || 'Unassigned', "Primary handling staff")}
-        {renderCard("Branch", profile?.branchId?.name || 'Main Branch', "Registered office")}
-        {renderCard("Source", profile?.source || 'Organic', "Lead acquisition source")}
+        {renderCard("Primary Owner", ownerName, "Current workflow owner")}
+        {renderCard("Created By", createdByName, "Original intake owner")}
+        {renderCard("Branch", branchName, "Registered office")}
+      </div>
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+          <span className="text-xs font-semibold text-gray-500 uppercase tracking-widest">Profile Stage</span>
+          <div className="mt-3">
+            <StatusPill tone={profileStatus}>{String(profileStatus).replace(/_/g, ' ')}</StatusPill>
+          </div>
+        </div>
+        {renderCard("Next Follow-up", nextFollowUp ? formatDateTime(nextFollowUp.scheduledAt) : 'No future follow-up', nextFollowUp ? nextFollowUp.notes || 'Pending action' : 'Schedule the next action')}
+        {renderCard("Applications", String(applications?.length || 0), "Active applications linked")}
+        {renderCard("Shortlisted Courses", String(shortlistedCourses.length || 0), "Course AI shortlisted options")}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -87,6 +134,82 @@ const OverviewTab: React.FC<OverviewTabProps> = ({ data }) => {
           </div>
         </div>
 
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+          <h3 className="text-sm font-semibold uppercase tracking-widest text-gray-500">Workflow Snapshot</h3>
+          <div className="mt-4 space-y-3 text-sm">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-gray-500">Lead source</span>
+              <span className="font-semibold text-gray-900">{activeRecord?.source || 'Manual'}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-gray-500">Interested course</span>
+              <span className="font-semibold text-gray-900">{activeRecord?.interestedCourse || 'Not set'}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-gray-500">Preferred level</span>
+              <span className="font-semibold text-gray-900">{activeRecord?.preferredStudyLevel || activeRecord?.courseLevel || 'Not set'}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-gray-500">Budget</span>
+              <span className="font-semibold text-gray-900">{activeRecord?.budget ? `${activeRecord.budget}` : 'Not set'}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+          <h3 className="text-sm font-semibold uppercase tracking-widest text-gray-500">Applications And Finance</h3>
+          <div className="mt-4 space-y-3 text-sm">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-gray-500">Applications</span>
+              <span className="font-semibold text-gray-900">{applications?.length || 0}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-gray-500">Documents</span>
+              <span className="font-semibold text-gray-900">{documents?.length || 0}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-gray-500">Invoices</span>
+              <span className="font-semibold text-gray-900">{payments?.length || 0}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-gray-500">Latest invoice</span>
+              <span className="font-semibold text-gray-900">{lastInvoice?.status || 'No invoice yet'}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-gray-500">Final course</span>
+              <span className="font-semibold text-gray-900">
+                {finalSelectedApplication
+                  ? `${finalSelectedApplication.courseName || 'Course'} / ${finalSelectedApplication.universityName || 'Institution'}`
+                  : 'Not selected yet'}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+          <h3 className="text-sm font-semibold uppercase tracking-widest text-gray-500">Counselling Context</h3>
+          <div className="mt-4 space-y-3 text-sm">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-gray-500">Desired level</span>
+              <span className="font-semibold text-gray-900">{careerInterest?.desiredLevel || 'Not set'}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-gray-500">Target programs</span>
+              <span className="font-semibold text-gray-900">{careerInterest?.targetPrograms?.length || 0}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-gray-500">Tests recorded</span>
+              <span className="font-semibold text-gray-900">{testScores?.length || 0}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-gray-500">Latest action</span>
+              <span className="font-semibold text-gray-900">{nextFollowUp?.notes || data?.notes?.[0]?.content || 'No recent action'}</span>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

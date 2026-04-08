@@ -1,6 +1,6 @@
 const express = require('express');
 const chatController = require('../controllers/chat.controller');
-const { protect } = require('../middleware/AuthMiddleware');
+const { protect, restrict } = require('../middleware/AuthMiddleware');
 
 const router = express.Router();
 
@@ -15,6 +15,18 @@ router.post(
   '/conversations',
   chatController.chatWriteLimiter,
   chatController.createOrFindConversation
+);
+router.post(
+  '/groups',
+  restrict('admin', 'head_office_admin', 'tenant_admin'),
+  chatController.chatWriteLimiter,
+  chatController.createGroupConversation
+);
+router.patch(
+  '/groups/:conversationId',
+  restrict('admin', 'head_office_admin', 'tenant_admin'),
+  chatController.chatWriteLimiter,
+  chatController.updateGroupConversation
 );
 router.post('/messages', chatController.chatWriteLimiter, chatController.sendMessage);
 router.post('/conversations/:conversationId/seen', chatController.markSeen);

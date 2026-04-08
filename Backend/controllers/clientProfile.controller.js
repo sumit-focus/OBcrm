@@ -1,5 +1,7 @@
 const Lead = require('../models/Lead');
 const Student = require('../models/Student');
+const Applicant = require('../models/Applicant');
+const Invoice = require('../models/Invoice');
 const StudentAcademicProfile = require('../models/StudentAcademicProfile');
 const StudentTestScore = require('../models/StudentTestScore');
 const CareerInterestProfile = require('../models/CareerInterestProfile');
@@ -12,11 +14,80 @@ const { refreshLeadIntelligence } = require('../services/leadIntelligence.servic
 
 const loadScopedProfileTarget = async ({ companyId, id, type }) => {
   if (type === 'student') {
-    return Student.findOne({ _id: id, companyId }).populate('assignedTo branchId');
+    return Student.findOne({ _id: id, companyId })
+      .populate('assignedCounselor', 'name email role primaryRoleKey')
+      .populate('createdByUser', 'name email role primaryRoleKey')
+      .populate('branchId', 'name code isHeadOffice');
   }
 
-  return Lead.findOne({ _id: id, companyId }).populate('assignedTo branchId');
+  return Lead.findOne({ _id: id, companyId })
+    .populate('assignedCounsellor', 'name email role primaryRoleKey')
+    .populate('assignedTo', 'name email role primaryRoleKey')
+    .populate('primaryAssigneeId', 'name email role primaryRoleKey')
+    .populate('createdByUser', 'name email role primaryRoleKey')
+    .populate('branchId', 'name code isHeadOffice')
+    .populate('activities.performedBy', 'name email')
+    .populate('followUps.scheduledBy', 'name email')
+    .populate('followUps.completedBy', 'name email');
 };
+
+const toActivityRow = (activity = {}) => ({
+  _id: activity._id,
+  type: activity.type || 'activity',
+  message: activity.description || activity.message || 'Workflow activity updated.',
+  createdAt: activity.createdAt || activity.updatedAt || new Date(),
+  createdBy: activity.createdBy || {
+    firstName:
+      activity.performedBy?.name?.split(' ').slice(0, -1).join(' ') ||
+      activity.performedBy?.name ||
+      '',
+    lastName: activity.performedBy?.name?.split(' ').slice(-1).join(' ') || '',
+  },
+});
+
+const buildDocumentFeed = ({ student = null, applications = [] }) => {
+  const studentDocuments = (student?.documents || []).map((document, index) => ({
+    _id: `${student?._id || 'student'}-document-${index}`,
+    source: 'student',
+    name: document.name || 'Student document',
+    type: document.status || 'pending',
+    status: document.status || 'pending',
+    url: document.url || '',
+    createdAt: document.uploadedAt || student.updatedAt || student.createdAt || new Date(),
+  }));
+
+  const applicationDocuments = applications.flatMap((application) =>
+    (application?.documents || []).map((document, index) => ({
+      _id: `${application._id}-application-document-${index}`,
+      source: 'application',
+      name: document.name || 'Application document',
+      type: `${application.universityName || 'Application'} / ${document.status || 'pending'}`,
+      status: document.status || 'pending',
+      notes: document.notes || '',
+      createdAt: application.updatedAt || application.createdAt || new Date(),
+    }))
+  );
+
+  return [...studentDocuments, ...applicationDocuments].sort(
+    (left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime()
+  );
+};
+
+const buildPaymentFeed = (invoices = []) =>
+  invoices.map((invoice) => ({
+    _id: invoice._id,
+    reference: invoice.invoiceNumber,
+    amount: invoice.totalAmount || 0,
+    amountCurrency: invoice.currency || 'USD',
+    status: invoice.status || 'draft',
+    dueDate: invoice.dueDate || null,
+    paidAt: invoice.paidAt || null,
+    description:
+      invoice.items?.map((item) => item.description).filter(Boolean).join(', ') ||
+      invoice.notes ||
+      'Operational invoice',
+    createdAt: invoice.createdAt,
+  }));
 
 exports.getFullProfile = async (req, res) => {
   try {
@@ -33,7 +104,14 @@ exports.getFullProfile = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Profile not found' });
     }
 
+    const linkedLeadId =
+      type === 'student' ? profileData.leadId || profileData.leadSnapshot?._id || null : profileData._id;
+    const linkedStudentId =
+      type === 'student' ? profileData._id : profileData.studentId || null;
+
     const [
+      linkedLead,
+      linkedStudent,
       academicProfile,
       testScores,
       careerInterest,
@@ -41,8 +119,27 @@ exports.getFullProfile = async (req, res) => {
       callLogs,
       officeVisits,
       activityLogs,
-      courseRecommendations
+      courseRecommendations,
+      applications,
+      invoices,
     ] = await Promise.all([
+      linkedLeadId
+        ? Lead.findOne({ _id: linkedLeadId, companyId: req.companyId })
+          .populate('assignedCounsellor', 'name email role primaryRoleKey')
+          .populate('assignedTo', 'name email role primaryRoleKey')
+          .populate('primaryAssigneeId', 'name email role primaryRoleKey')
+          .populate('createdByUser', 'name email role primaryRoleKey')
+          .populate('branchId', 'name code isHeadOffice')
+          .populate('activities.performedBy', 'name email')
+          .populate('followUps.scheduledBy', 'name email')
+          .populate('followUps.completedBy', 'name email')
+        : Promise.resolve(null),
+      linkedStudentId
+        ? Student.findOne({ _id: linkedStudentId, companyId: req.companyId })
+          .populate('assignedCounselor', 'name email role primaryRoleKey')
+          .populate('createdByUser', 'name email role primaryRoleKey')
+          .populate('branchId', 'name code isHeadOffice')
+        : Promise.resolve(null),
       StudentAcademicProfile.findOne(queryObj),
       StudentTestScore.find(queryObj),
       CareerInterestProfile.findOne(queryObj),
@@ -51,22 +148,59 @@ exports.getFullProfile = async (req, res) => {
       OfficeVisit.find(queryObj).populate('handledBy', 'firstName lastName').sort({ createdAt: -1 }),
       LeadActivityLog.find(type === 'lead' ? { leadId: id } : { metadata: { studentId: id } }).populate('createdBy', 'firstName lastName').sort({ createdAt: -1 }),
       CourseRecommendation.find({ companyId: req.companyId, ...queryObj })
-        .populate('courseId')
-        .sort({ createdAt: -1 })
+        .populate({
+          path: 'courseId',
+          populate: {
+            path: 'universityId',
+            select: 'name country city',
+          },
+        })
+        .sort({ createdAt: -1 }),
+      linkedStudentId
+        ? Applicant.find({ companyId: req.companyId, studentId: linkedStudentId })
+          .populate('assignedOfficer', 'name email role primaryRoleKey')
+          .sort({ createdAt: -1 })
+        : Promise.resolve([]),
+      linkedStudentId
+        ? Invoice.find({
+          companyId: req.companyId,
+          studentId: linkedStudentId,
+          status: { $ne: 'void' },
+        }).sort({ createdAt: -1 })
+        : Promise.resolve([]),
     ]);
+
+    const activeLead = type === 'lead' ? profileData : linkedLead;
+    const activeStudent = type === 'student' ? profileData : linkedStudent;
+    const embeddedActivityLogs = (activeLead?.activities || []).map(toActivityRow);
+    const combinedActivityLogs = [...embeddedActivityLogs, ...(activityLogs || []).map(toActivityRow)].sort(
+      (left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime()
+    );
+    const followUps = Array.isArray(activeLead?.followUps) ? activeLead.followUps : [];
+    const documents = buildDocumentFeed({
+      student: activeStudent,
+      applications,
+    });
+    const payments = buildPaymentFeed(invoices);
 
     return res.status(200).json({
       success: true,
       data: {
         profile: profileData,
+        leadRecord: activeLead,
+        studentRecord: activeStudent,
         academicProfile,
         testScores,
         careerInterest,
         notes,
         callLogs,
         officeVisits,
-        activityLogs,
-        courseRecommendations
+        activityLogs: combinedActivityLogs,
+        courseRecommendations,
+        followUps,
+        applications,
+        payments,
+        documents,
       }
     });
 

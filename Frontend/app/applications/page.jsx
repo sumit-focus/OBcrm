@@ -117,7 +117,12 @@ function ApplicationsBoardSkeleton() {
   );
 }
 
-function ApplicationMobileCard({ application, onStageChange }) {
+function ApplicationMobileCard({
+  application,
+  onStageChange,
+  onToggleFinalChoice,
+  finalChoiceUpdatingId,
+}) {
   return (
     <article className="rounded-[1.5rem] border border-slate-200 bg-white p-5 shadow-[0_20px_50px_rgba(15,23,42,0.05)]">
       <div className="flex items-start justify-between gap-3">
@@ -133,6 +138,12 @@ function ApplicationMobileCard({ application, onStageChange }) {
           {formatLabel(application.status || 'draft')}
         </StatusPill>
       </div>
+
+      {application.isFinalChoice ? (
+        <div className="mt-3">
+          <StatusPill tone="completed">Final selected course</StatusPill>
+        </div>
+      ) : null}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <div className="rounded-[1.1rem] bg-slate-50 px-4 py-3">
@@ -183,6 +194,23 @@ function ApplicationMobileCard({ application, onStageChange }) {
           ))}
         </select>
       </label>
+
+      <button
+        className={`mt-4 w-full rounded-[1.1rem] border px-4 py-3 text-sm font-semibold transition ${
+          application.isFinalChoice
+            ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+            : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300'
+        }`}
+        disabled={finalChoiceUpdatingId === application._id}
+        onClick={() => onToggleFinalChoice(application._id, !application.isFinalChoice)}
+        type="button"
+      >
+        {finalChoiceUpdatingId === application._id
+          ? 'Updating final course...'
+          : application.isFinalChoice
+          ? 'Clear final course'
+          : 'Set as final course'}
+      </button>
     </article>
   );
 }
@@ -196,6 +224,7 @@ export default function ApplicationsPage() {
   const [workflowPreview, setWorkflowPreview] = useState(null);
   const [workflowSubmitting, setWorkflowSubmitting] = useState(false);
   const [stageUpdatingId, setStageUpdatingId] = useState('');
+  const [finalChoiceUpdatingId, setFinalChoiceUpdatingId] = useState('');
 
   const loadApplications = useCallback(async () => {
     setLoading(true);
@@ -234,6 +263,24 @@ export default function ApplicationsPage() {
       );
     } finally {
       setStageUpdatingId('');
+    }
+  };
+
+  const toggleFinalChoice = async (applicationId, isFinalChoice) => {
+    setFinalChoiceUpdatingId(applicationId);
+    setError('');
+
+    try {
+      await applicationAPI.setFinalChoice(applicationId, isFinalChoice);
+      await loadApplications();
+    } catch (requestError) {
+      setError(
+        requestError?.response?.data?.message ||
+          requestError?.message ||
+          'Failed to update final course selection.'
+      );
+    } finally {
+      setFinalChoiceUpdatingId('');
     }
   };
 
@@ -554,7 +601,9 @@ export default function ApplicationsPage() {
                     <ApplicationMobileCard
                       key={application._id}
                       application={application}
+                      finalChoiceUpdatingId={finalChoiceUpdatingId}
                       onStageChange={updateStatus}
+                      onToggleFinalChoice={toggleFinalChoice}
                     />
                   ))}
                 </div>
@@ -569,6 +618,7 @@ export default function ApplicationsPage() {
                         <th>Country</th>
                         <th>Account</th>
                         <th>Status</th>
+                        <th>Final Course</th>
                         <th>Update</th>
                       </tr>
                     </thead>
@@ -617,6 +667,26 @@ export default function ApplicationsPage() {
                             <StatusPill tone={getStatusTone(application.status)}>
                               {formatLabel(application.status || 'draft')}
                             </StatusPill>
+                          </td>
+                          <td>
+                            <button
+                              className={`rounded-2xl border px-3 py-2 text-sm font-semibold transition ${
+                                application.isFinalChoice
+                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300'
+                              }`}
+                              disabled={finalChoiceUpdatingId === application._id}
+                              onClick={() =>
+                                toggleFinalChoice(application._id, !application.isFinalChoice)
+                              }
+                              type="button"
+                            >
+                              {finalChoiceUpdatingId === application._id
+                                ? 'Saving...'
+                                : application.isFinalChoice
+                                ? 'Final course'
+                                : 'Set final'}
+                            </button>
                           </td>
                           <td>
                             <select

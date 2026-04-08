@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Invoice = require('../models/Invoice');
 const Applicant = require('../models/Applicant');
 const Student = require('../models/Student');
@@ -6,7 +7,6 @@ const AuditLog = require('../models/AuditLog');
 const PDFService = require('../utils/PDFService');
 const EmailService = require('../utils/EmailService');
 const { sendSuccess, sendError } = require('../utils/responseHandler');
-const mongoose = require('mongoose');
 const { buildScopedClause, mergeFiltersWithAnd } = require('../services/accessControl.service');
 
 const getScopedInvoiceFilter = async (req, extra = {}) =>
@@ -19,6 +19,113 @@ const getScopedInvoiceFilter = async (req, extra = {}) =>
     }),
     extra
   );
+
+const roundCurrency = (value) => {
+  const amount = Number(value || 0);
+  return Math.round(amount * 100) / 100;
+};
+
+const toPaymentDate = (value) => {
+  const parsedDate = value ? new Date(value) : new Date();
+  return Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
+};
+
+const getSortedPayments = (payments = []) =>
+  [...payments]
+    .filter((payment) => Number(payment?.amount || 0) > 0)
+    .sort(
+      (left, right) =>
+        new Date(left.paidAt || left.createdAt || 0).getTime() -
+        new Date(right.paidAt || right.createdAt || 0).getTime()
+    );
+
+const applyInvoiceLedger = (invoice, { preserveNonPaymentStatus = true } = {}) => {
+  const payments = getSortedPayments(invoice.payments || []);
+  const totalAmount = roundCurrency(invoice.totalAmount || 0);
+  const currentStatus = String(invoice.status || 'draft');
+  const rawPaidAmount = roundCurrency(
+    payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
+  );
+  const paidAmount =
+    rawPaidAmount > 0 || currentStatus !== 'paid' ? rawPaidAmount : totalAmount;
+  const balanceAmount = Math.max(roundCurrency(totalAmount - paidAmount), 0);
+  const latestPayment = payments[payments.length - 1] || null;
+
+  invoice.paidAmount = paidAmount;
+  invoice.balanceAmount = balanceAmount;
+  invoice.lastPaymentAt = latestPayment?.paidAt || latestPayment?.createdAt || null;
+
+  if (latestPayment?.paymentMethod) {
+    invoice.paymentMethod = latestPayment.paymentMethod;
+  }
+
+  if (String(invoice.status || '') === 'void') {
+    invoice.paidAt = null;
+    return invoice;
+  }
+
+  if (totalAmount > 0 && balanceAmount <= 0) {
+    invoice.status = 'paid';
+    invoice.paidAt = latestPayment?.paidAt || latestPayment?.createdAt || new Date();
+    return invoice;
+  }
+
+  if (paidAmount > 0) {
+    invoice.status = 'partially-paid';
+    invoice.paidAt = null;
+    return invoice;
+  }
+
+  if (!preserveNonPaymentStatus || !['sent', 'overdue'].includes(String(invoice.status || ''))) {
+    invoice.status = 'draft';
+  }
+
+  invoice.paidAt = null;
+  return invoice;
+};
+
+const serializeInvoice = (invoice) => {
+  const plainInvoice = invoice?.toObject ? invoice.toObject() : { ...invoice };
+  const payments = getSortedPayments(plainInvoice.payments || []).map((payment) => ({
+    ...payment,
+    amount: roundCurrency(payment.amount),
+  }));
+  const totalAmount = roundCurrency(plainInvoice.totalAmount || 0);
+  const rawPaidAmount = roundCurrency(
+    payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
+  );
+  const paidAmount =
+    rawPaidAmount > 0 || String(plainInvoice.status || 'draft') !== 'paid'
+      ? rawPaidAmount
+      : totalAmount;
+  const balanceAmount = Math.max(roundCurrency(totalAmount - paidAmount), 0);
+  const latestPayment = payments[payments.length - 1] || null;
+  const currentStatus = String(plainInvoice.status || 'draft');
+
+  let status = currentStatus;
+  if (currentStatus !== 'void') {
+    if (totalAmount > 0 && balanceAmount <= 0) {
+      status = 'paid';
+    } else if (paidAmount > 0) {
+      status = 'partially-paid';
+    }
+  }
+
+  return {
+    ...plainInvoice,
+    totalAmount,
+    paidAmount,
+    balanceAmount,
+    status,
+    payments,
+    lastPaymentAt: latestPayment?.paidAt || latestPayment?.createdAt || plainInvoice.lastPaymentAt || null,
+    paidAt:
+      status === 'paid'
+        ? latestPayment?.paidAt || latestPayment?.createdAt || plainInvoice.paidAt || null
+        : null,
+    paymentMethod: latestPayment?.paymentMethod || plainInvoice.paymentMethod || '',
+  };
+};
 
 const syncApplicantFeeStatus = async (invoice) => {
   if (!invoice?.applicantId) {
@@ -100,6 +207,7 @@ exports.createInvoice = async (req, res) => {
       totalAmount,
       currency,
       dueDate,
+      notes,
     } = req.body;
     const companyObjectId = new mongoose.Types.ObjectId(req.companyId);
 
@@ -114,11 +222,14 @@ exports.createInvoice = async (req, res) => {
       applicantId,
       items,
       subTotal,
-      tax: { percentage: taxPercentage, amount: (subTotal * taxPercentage) / 100 },
-      totalAmount,
+      tax: { percentage: taxPercentage, amount: roundCurrency((subTotal * taxPercentage) / 100) },
+      totalAmount: roundCurrency(totalAmount),
       currency,
       dueDate,
       status: 'draft',
+      paidAmount: 0,
+      balanceAmount: roundCurrency(totalAmount),
+      notes: notes || '',
     });
 
     await AuditLog.logAction({
@@ -134,7 +245,7 @@ exports.createInvoice = async (req, res) => {
 
     await syncApplicantFeeStatus(invoice);
 
-    return sendSuccess(res, 201, 'Invoice created successfully', invoice);
+    return sendSuccess(res, 201, 'Invoice created successfully', serializeInvoice(invoice));
   } catch (error) {
     return sendError(res, 400, 'Failed to create invoice', error.message);
   }
@@ -152,10 +263,8 @@ exports.sendInvoiceEmail = async (req, res) => {
     const company = await Company.findById(req.companyId);
     if (!company) return sendError(res, 404, 'Company context not found');
 
-    // 1. Generate PDF
     const pdfPath = await PDFService.generateInvoicePDF(invoice, student, company);
 
-    // 2. Send Email
     const emailData = {
       invoiceNumber: invoice.invoiceNumber,
       studentName: student.fullName,
@@ -167,8 +276,8 @@ exports.sendInvoiceEmail = async (req, res) => {
 
     await EmailService.sendInvoice(student.email, emailData, pdfPath);
 
-    // 3. Update status to 'sent'
     invoice.status = 'sent';
+    applyInvoiceLedger(invoice, { preserveNonPaymentStatus: true });
     await invoice.save();
 
     await AuditLog.logAction({
@@ -194,28 +303,65 @@ exports.getInvoices = async (req, res) => {
   try {
     const invoices = await Invoice.find(await getScopedInvoiceFilter(req))
       .populate('studentId')
+      .populate('createdByUser', 'name email')
       .sort({ createdAt: -1 });
-    return sendSuccess(res, 200, 'Invoices retrieved successfully', invoices);
+
+    return sendSuccess(
+      res,
+      200,
+      'Invoices retrieved successfully',
+      invoices.map((invoice) => serializeInvoice(invoice))
+    );
   } catch (error) {
     return sendError(res, 500, 'Failed to fetch invoices', error.message);
   }
 };
 
-exports.updateInvoiceStatus = async (req, res) => {
+exports.recordInvoicePayment = async (req, res) => {
   try {
     const { id } = req.params;
-    const { status, paymentMethod } = req.body;
+    const { amount, paymentMethod, paidAt, reference, notes, installmentLabel } = req.body;
     const invoice = await Invoice.findOne(await getScopedInvoiceFilter(req, { _id: id }));
     if (!invoice) return sendError(res, 404, 'Invoice not found');
 
-    const oldStatus = invoice.status;
-    invoice.status = status;
-    if (status === 'paid') {
-      invoice.paidAt = new Date();
-      invoice.paymentMethod = paymentMethod;
+    if (invoice.status === 'void') {
+      return sendError(res, 400, 'Void invoices cannot receive payments');
     }
+
+    applyInvoiceLedger(invoice);
+    const paymentAmount = roundCurrency(amount);
+
+    if (!paymentAmount || paymentAmount <= 0) {
+      return sendError(res, 400, 'Payment amount must be greater than zero');
+    }
+
+    const remainingBalance = roundCurrency(invoice.balanceAmount || 0);
+    if (paymentAmount - remainingBalance > 0.009) {
+      return sendError(
+        res,
+        400,
+        'Payment amount cannot exceed the outstanding balance',
+        `Remaining balance: ${remainingBalance}`
+      );
+    }
+
+    const before = serializeInvoice(invoice);
+
+    invoice.payments.push({
+      amount: paymentAmount,
+      paymentMethod: String(paymentMethod || '').trim(),
+      paidAt: toPaymentDate(paidAt),
+      reference: reference ? String(reference).trim().slice(0, 120) : '',
+      notes: notes ? String(notes).trim().slice(0, 500) : '',
+      installmentLabel: installmentLabel ? String(installmentLabel).trim().slice(0, 120) : '',
+      recordedBy: req.user?._id,
+    });
+
+    applyInvoiceLedger(invoice);
     await invoice.save();
     await syncApplicantFeeStatus(invoice);
+
+    const after = serializeInvoice(invoice);
 
     await AuditLog.logAction({
       companyId: req.companyId,
@@ -226,10 +372,124 @@ exports.updateInvoiceStatus = async (req, res) => {
       resource: 'invoice',
       resourceId: invoice._id,
       resourceName: invoice.invoiceNumber,
-      changes: { before: { status: oldStatus }, after: { status } },
+      changes: {
+        before: {
+          status: before.status,
+          paidAmount: before.paidAmount,
+          balanceAmount: before.balanceAmount,
+        },
+        after: {
+          status: after.status,
+          paidAmount: after.paidAmount,
+          balanceAmount: after.balanceAmount,
+        },
+      },
+      metadata: {
+        paymentAmount,
+        paymentMethod: paymentMethod || 'manual',
+      },
     });
 
-    return sendSuccess(res, 200, 'Invoice status updated', invoice);
+    return sendSuccess(res, 201, 'Invoice payment recorded', after);
+  } catch (error) {
+    return sendError(res, 400, 'Failed to record invoice payment', error.message);
+  }
+};
+
+exports.updateInvoiceStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status, paymentMethod, amount, paidAt, reference, notes, installmentLabel } = req.body;
+    const invoice = await Invoice.findOne(await getScopedInvoiceFilter(req, { _id: id }));
+    if (!invoice) return sendError(res, 404, 'Invoice not found');
+
+    applyInvoiceLedger(invoice);
+    const nextStatus = String(status || '').trim().toLowerCase();
+    const before = serializeInvoice(invoice);
+
+    if (!nextStatus) {
+      return sendError(res, 400, 'Invoice status is required');
+    }
+
+    if (nextStatus === 'paid') {
+      const remainingBalance = roundCurrency(invoice.balanceAmount || 0);
+      if (remainingBalance > 0) {
+        invoice.payments.push({
+          amount: amount ? roundCurrency(amount) : remainingBalance,
+          paymentMethod: String(paymentMethod || invoice.paymentMethod || 'manual').trim(),
+          paidAt: toPaymentDate(paidAt),
+          reference: reference ? String(reference).trim().slice(0, 120) : '',
+          notes:
+            notes?.trim?.() ||
+            'Invoice settled from accounting status update.',
+          installmentLabel:
+            installmentLabel?.trim?.() || 'Final settlement',
+          recordedBy: req.user?._id,
+        });
+      }
+
+      applyInvoiceLedger(invoice);
+    } else if (['draft', 'sent', 'overdue'].includes(nextStatus)) {
+      if (Number(invoice.paidAmount || 0) > 0) {
+        return sendError(
+          res,
+          400,
+          'Invoices with recorded payments must be managed through the payment ledger'
+        );
+      }
+
+      invoice.status = nextStatus;
+      if (paymentMethod) {
+        invoice.paymentMethod = String(paymentMethod).trim();
+      }
+    } else if (nextStatus === 'partially-paid') {
+      if (Number(invoice.paidAmount || 0) <= 0) {
+        return sendError(res, 400, 'Record a payment before marking an invoice partially paid');
+      }
+
+      invoice.status = 'partially-paid';
+    } else if (nextStatus === 'void') {
+      if (Number(invoice.paidAmount || 0) > 0) {
+        return sendError(res, 400, 'Invoices with recorded payments cannot be voided');
+      }
+
+      invoice.status = 'void';
+      invoice.paidAt = null;
+      invoice.lastPaymentAt = null;
+      invoice.balanceAmount = roundCurrency(invoice.totalAmount || 0);
+    } else {
+      return sendError(res, 400, `Unsupported invoice status: ${status}`);
+    }
+
+    await invoice.save();
+    await syncApplicantFeeStatus(invoice);
+
+    const after = serializeInvoice(invoice);
+
+    await AuditLog.logAction({
+      companyId: req.companyId,
+      userId: req.user._id,
+      userName: req.user.name,
+      userRole: req.user.role,
+      action: 'update',
+      resource: 'invoice',
+      resourceId: invoice._id,
+      resourceName: invoice.invoiceNumber,
+      changes: {
+        before: {
+          status: before.status,
+          paidAmount: before.paidAmount,
+          balanceAmount: before.balanceAmount,
+        },
+        after: {
+          status: after.status,
+          paidAmount: after.paidAmount,
+          balanceAmount: after.balanceAmount,
+        },
+      },
+    });
+
+    return sendSuccess(res, 200, 'Invoice status updated', after);
   } catch (error) {
     return sendError(res, 400, 'Failed to update invoice status', error.message);
   }

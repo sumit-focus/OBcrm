@@ -48,6 +48,8 @@ export const applicationAPI = {
     apiClient.patch(`/applicants/${id}/status`, { status, ...(notes ? { notes } : {}) }),
   updateApplicationStatus: (id: string, status: string, notes?: string) =>
     apiClient.patch(`/applicants/${id}/status`, { status, ...(notes ? { notes } : {}) }),
+  setFinalChoice: (id: string, isFinalChoice = true) =>
+    apiClient.patch(`/applicants/${id}/final-choice`, { isFinalChoice }),
   deleteApplication: (id: string) => apiClient.delete(`/applicants/${id}`),
 };
 
@@ -145,6 +147,7 @@ export const intelligenceAPI = {
 export const invoiceAPI = {
   getInvoices: (params?: Params) => apiClient.get('/invoices', { params }),
   createInvoice: (data: Data) => apiClient.post('/invoices', data),
+  recordPayment: (id: string, data: Data) => apiClient.post(`/invoices/${id}/payments`, data),
   updateStatus: (id: string, status: string, paymentMethod?: string) =>
     apiClient.patch(`/invoices/${id}/status`, {
       status,
@@ -199,8 +202,14 @@ export const transferAPI = {
 };
 
 export const visaAPI = {
-  getAll: (params?: Params) => apiClient.get('/visa', { params }),
+  getAll: (params?: Params) => apiClient.get('/visa-applications', { params }),
   getVisaApplications: (params?: Params) => apiClient.get('/visa-applications', { params }),
+  getDashboard: () => apiClient.get('/visa-applications/dashboard'),
+  getById: (id: string) => apiClient.get(`/visa-applications/${id}`),
+  updateStage: (id: string, data: Data) => apiClient.post(`/visa-applications/${id}/update-stage`, data),
+  requestAdditionalDocs: (id: string, data: Data) =>
+    apiClient.post(`/visa-applications/${id}/request-additional-docs`, data),
+  getTimeline: (id: string) => apiClient.get(`/visa-applications/${id}/timeline`),
 };
 
 export const chatAPI = {
@@ -209,6 +218,9 @@ export const chatAPI = {
   getConversationMessages: (conversationId: string) => apiClient.get(`/chat/conversations/${conversationId}/messages`),
   markConversationSeen: (conversationId: string) => apiClient.post(`/chat/conversations/${conversationId}/seen`),
   startConversation: (participantId: string) => apiClient.post('/chat/conversations', { participantId }),
+  createGroup: (data: Data) => apiClient.post('/chat/groups', data),
+  updateGroup: (conversationId: string, data: Data) =>
+    apiClient.patch(`/chat/groups/${conversationId}`, data),
   sendMessage: (data: Data) => apiClient.post('/chat/messages', data),
 };
 

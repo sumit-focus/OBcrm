@@ -16,6 +16,25 @@ import { invoiceAPI, studentAPI } from '@/services/api';
 import { useAuth } from '@/context/AuthContext';
 
 const defaultItem = () => ({ description: '', amount: '' });
+const defaultPaymentForm = (invoice = null) => ({
+  amount: invoice?.balanceAmount ? String(invoice.balanceAmount) : '',
+  paymentMethod: invoice?.paymentMethod || 'bank_transfer',
+  paidAt: '',
+  reference: '',
+  notes: '',
+  installmentLabel: '',
+});
+
+const getInvoiceDescription = (invoice) => {
+  const itemDescriptions = Array.isArray(invoice?.items)
+    ? invoice.items
+        .map((item) => item?.description)
+        .filter(Boolean)
+        .join(', ')
+    : '';
+
+  return itemDescriptions || invoice?.notes || 'No description recorded';
+};
 
 export default function InvoicesPage() {
   const { user } = useAuth();
@@ -25,15 +44,19 @@ export default function InvoicesPage() {
   const [invoices, setInvoices] = useState([]);
   const [students, setStudents] = useState([]);
   const [saving, setSaving] = useState(false);
+  const [activePaymentInvoiceId, setActivePaymentInvoiceId] = useState('');
+  const [paymentSaving, setPaymentSaving] = useState(false);
+  const [paymentForm, setPaymentForm] = useState(defaultPaymentForm());
   const [form, setForm] = useState({
     studentId: '',
     dueDate: '',
     currency: 'USD',
     taxPercentage: 0,
     items: [defaultItem()],
+    notes: '',
   });
 
-  const isAllowed = ['super_admin', 'admin', 'accountant'].includes(user?.role);
+  const isAllowed = ['super_admin', 'admin', 'accountant', 'head_office_admin', 'tenant_admin'].includes(user?.role);
 
   const subTotal = useMemo(
     () =>
@@ -46,6 +69,35 @@ export default function InvoicesPage() {
   const totalAmount = useMemo(
     () => subTotal + (subTotal * Number(form.taxPercentage || 0)) / 100,
     [form.taxPercentage, subTotal]
+  );
+  const activePaymentInvoice = invoices.find((invoice) => invoice._id === activePaymentInvoiceId);
+
+  const invoiceStats = useMemo(
+    () => [
+      {
+        label: 'Open balance',
+        value: formatCurrency(
+          invoices.reduce((sum, invoice) => sum + Number(invoice.balanceAmount || 0), 0),
+          invoices[0]?.currency || 'USD'
+        ),
+      },
+      {
+        label: 'Collected',
+        value: formatCurrency(
+          invoices.reduce((sum, invoice) => sum + Number(invoice.paidAmount || 0), 0),
+          invoices[0]?.currency || 'USD'
+        ),
+      },
+      {
+        label: 'Partial / installment',
+        value: invoices.filter((invoice) => invoice.status === 'partially-paid').length,
+      },
+      {
+        label: 'Paid in full',
+        value: invoices.filter((invoice) => invoice.status === 'paid').length,
+      },
+    ],
+    [invoices]
   );
 
   const loadInvoices = async () => {
@@ -115,6 +167,7 @@ export default function InvoicesPage() {
         totalAmount,
         currency: form.currency,
         dueDate: form.dueDate,
+        notes: form.notes,
       });
 
       setForm({
@@ -123,6 +176,7 @@ export default function InvoicesPage() {
         currency: 'USD',
         taxPercentage: 0,
         items: [defaultItem()],
+        notes: '',
       });
       setShowCreatePanel(false);
       await loadInvoices();
@@ -140,6 +194,7 @@ export default function InvoicesPage() {
   const markAsPaid = async (invoiceId) => {
     try {
       await invoiceAPI.updateStatus(invoiceId, 'paid', 'bank_transfer');
+      setActivePaymentInvoiceId('');
       await loadInvoices();
     } catch (requestError) {
       setError(
@@ -147,6 +202,48 @@ export default function InvoicesPage() {
           requestError?.message ||
           'Failed to mark invoice as paid.'
       );
+    }
+  };
+
+  const openPaymentPanel = (invoice) => {
+    setActivePaymentInvoiceId((current) => (current === invoice._id ? '' : invoice._id));
+    setPaymentForm(defaultPaymentForm(invoice));
+  };
+
+  const recordPayment = async () => {
+    if (!activePaymentInvoice) {
+      return;
+    }
+
+    const amount = Number(paymentForm.amount || 0);
+    if (!amount || amount <= 0) {
+      setError('Enter a valid payment amount before recording the payment.');
+      return;
+    }
+
+    setPaymentSaving(true);
+    setError('');
+
+    try {
+      await invoiceAPI.recordPayment(activePaymentInvoice._id, {
+        amount,
+        paymentMethod: paymentForm.paymentMethod,
+        paidAt: paymentForm.paidAt || undefined,
+        reference: paymentForm.reference,
+        notes: paymentForm.notes,
+        installmentLabel: paymentForm.installmentLabel,
+      });
+      setActivePaymentInvoiceId('');
+      setPaymentForm(defaultPaymentForm());
+      await loadInvoices();
+    } catch (requestError) {
+      setError(
+        requestError?.response?.data?.message ||
+          requestError?.message ||
+          'Failed to record invoice payment.'
+      );
+    } finally {
+      setPaymentSaving(false);
     }
   };
 
@@ -241,6 +338,22 @@ export default function InvoicesPage() {
                 </label>
               </div>
 
+              <label className="mt-4 block space-y-2">
+                <span className="text-sm font-semibold text-slate-700">Invoice Notes</span>
+                <textarea
+                  className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none"
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      notes: event.target.value,
+                    }))
+                  }
+                  placeholder="Visible accounting context such as service charge, tuition booking, or visa processing fee."
+                  rows={3}
+                  value={form.notes}
+                />
+              </label>
+
               <div className="mt-6 space-y-4">
                 {form.items.map((item, index) => (
                   <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_180px_auto]" key={index}>
@@ -328,72 +441,307 @@ export default function InvoicesPage() {
           {!loading && error ? <ErrorState message={error} onRetry={loadInvoices} /> : null}
 
           {!loading && !error ? (
-            <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-              {invoices.length === 0 ? (
-                <EmptyState
-                  description="Create the first invoice to enable the billing flow from frontend through PDF/email delivery."
-                  title="No invoices yet"
-                />
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[1040px] text-left">
-                    <thead className="border-b border-slate-200 text-xs uppercase tracking-[0.2em] text-slate-500">
-                      <tr>
-                        <th className="pb-3">Invoice</th>
-                        <th className="pb-3">Student</th>
-                        <th className="pb-3">Amount</th>
-                        <th className="pb-3">Due Date</th>
-                        <th className="pb-3">Status</th>
-                        <th className="pb-3 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {invoices.map((invoice) => (
-                        <tr key={invoice._id}>
-                          <td className="py-4 font-semibold text-slate-900">
-                            {invoice.invoiceNumber}
-                          </td>
-                          <td className="py-4 text-sm text-slate-600">
-                            {invoice.studentId?.fullName || 'Unknown student'}
-                          </td>
-                          <td className="py-4 text-sm text-slate-600">
-                            {formatCurrency(invoice.totalAmount, invoice.currency)}
-                          </td>
-                          <td className="py-4 text-sm text-slate-600">
-                            {invoice.dueDate ? formatDate(invoice.dueDate) : 'Not set'}
-                          </td>
-                          <td className="py-4">
-                            <StatusPill tone={invoice.status}>{invoice.status}</StatusPill>
-                          </td>
-                          <td className="py-4">
-                            <div className="flex justify-end gap-2">
-                              <button
-                                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-                                onClick={() => sendInvoice(invoice._id)}
-                                type="button"
-                              >
-                                <Send className="h-4 w-4" />
-                                Send
-                              </button>
-                              {invoice.status !== 'paid' ? (
-                                <button
-                                  className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-100"
-                                  onClick={() => markAsPaid(invoice._id)}
-                                  type="button"
-                                >
-                                  <Wallet className="h-4 w-4" />
-                                  Mark paid
-                                </button>
-                              ) : null}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
+            <>
+              <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                {invoiceStats.map((item) => (
+                  <div
+                    className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"
+                    key={item.label}
+                  >
+                    <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+                      {item.label}
+                    </p>
+                    <p className="mt-3 text-2xl font-semibold text-slate-900">{item.value}</p>
+                  </div>
+                ))}
+              </section>
+
+              <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+                {invoices.length === 0 ? (
+                  <EmptyState
+                    description="Create the first invoice to enable the billing flow from frontend through PDF/email delivery."
+                    title="No invoices yet"
+                  />
+                ) : (
+                  <div className="space-y-6">
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[1480px] text-left">
+                        <thead className="border-b border-slate-200 text-xs uppercase tracking-[0.2em] text-slate-500">
+                          <tr>
+                            <th className="pb-3">Invoice</th>
+                            <th className="pb-3">Description</th>
+                            <th className="pb-3">Student</th>
+                            <th className="pb-3">Total</th>
+                            <th className="pb-3">Paid</th>
+                            <th className="pb-3">Balance</th>
+                            <th className="pb-3">Payment Mode</th>
+                            <th className="pb-3">Due Date</th>
+                            <th className="pb-3">Status</th>
+                            <th className="pb-3 text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {invoices.map((invoice) => (
+                            <tr key={invoice._id}>
+                              <td className="py-4 align-top font-semibold text-slate-900">
+                                <div>{invoice.invoiceNumber}</div>
+                                <div className="mt-1 text-xs font-medium text-slate-500">
+                                  {invoice.payments?.length || 0} payment entries
+                                </div>
+                              </td>
+                              <td className="py-4 align-top text-sm text-slate-600">
+                                <div className="max-w-[320px]">{getInvoiceDescription(invoice)}</div>
+                              </td>
+                              <td className="py-4 align-top text-sm text-slate-600">
+                                {invoice.studentId?.fullName || invoice.studentId?.name || 'Unknown student'}
+                              </td>
+                              <td className="py-4 align-top text-sm text-slate-600">
+                                {formatCurrency(invoice.totalAmount, invoice.currency)}
+                              </td>
+                              <td className="py-4 align-top text-sm text-emerald-700">
+                                {formatCurrency(invoice.paidAmount || 0, invoice.currency)}
+                              </td>
+                              <td className="py-4 align-top text-sm font-semibold text-amber-700">
+                                {formatCurrency(invoice.balanceAmount || 0, invoice.currency)}
+                              </td>
+                              <td className="py-4 align-top text-sm text-slate-600">
+                                {invoice.paymentMethod || 'Not recorded'}
+                              </td>
+                              <td className="py-4 align-top text-sm text-slate-600">
+                                {invoice.dueDate ? formatDate(invoice.dueDate) : 'Not set'}
+                              </td>
+                              <td className="py-4 align-top">
+                                <div className="space-y-2">
+                                  <StatusPill tone={invoice.status}>{invoice.status}</StatusPill>
+                                  {invoice.lastPaymentAt ? (
+                                    <p className="text-xs text-slate-500">
+                                      Last payment {formatDate(invoice.lastPaymentAt)}
+                                    </p>
+                                  ) : null}
+                                </div>
+                              </td>
+                              <td className="py-4 align-top">
+                                <div className="flex flex-wrap justify-end gap-2">
+                                  <button
+                                    className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                                    onClick={() => sendInvoice(invoice._id)}
+                                    type="button"
+                                  >
+                                    <Send className="h-4 w-4" />
+                                    Send
+                                  </button>
+                                  {invoice.status !== 'paid' && invoice.status !== 'void' ? (
+                                    <>
+                                      <button
+                                        className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                                        onClick={() => openPaymentPanel(invoice)}
+                                        type="button"
+                                      >
+                                        <Wallet className="h-4 w-4" />
+                                        Record payment
+                                      </button>
+                                      <button
+                                        className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                                        onClick={() => markAsPaid(invoice._id)}
+                                        type="button"
+                                      >
+                                        <Wallet className="h-4 w-4" />
+                                        Settle balance
+                                      </button>
+                                    </>
+                                  ) : null}
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {activePaymentInvoice ? (
+                      <section className="rounded-3xl border border-slate-200 bg-slate-50 p-5">
+                        <div className="flex flex-wrap items-center justify-between gap-4">
+                          <div>
+                            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+                              Payment Ledger
+                            </p>
+                            <h3 className="mt-2 text-xl font-semibold text-slate-900">
+                              {activePaymentInvoice.invoiceNumber}
+                            </h3>
+                            <p className="mt-1 text-sm text-slate-500">
+                              {getInvoiceDescription(activePaymentInvoice)}
+                            </p>
+                          </div>
+                          <button
+                            className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-white"
+                            onClick={() => setActivePaymentInvoiceId('')}
+                            type="button"
+                          >
+                            Close
+                          </button>
+                        </div>
+
+                        <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+                          <label className="block space-y-2">
+                            <span className="text-sm font-semibold text-slate-700">Amount</span>
+                            <input
+                              className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none"
+                              onChange={(event) =>
+                                setPaymentForm((current) => ({
+                                  ...current,
+                                  amount: event.target.value,
+                                }))
+                              }
+                              type="number"
+                              value={paymentForm.amount}
+                            />
+                          </label>
+                          <label className="block space-y-2">
+                            <span className="text-sm font-semibold text-slate-700">Payment Mode</span>
+                            <select
+                              className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none"
+                              onChange={(event) =>
+                                setPaymentForm((current) => ({
+                                  ...current,
+                                  paymentMethod: event.target.value,
+                                }))
+                              }
+                              value={paymentForm.paymentMethod}
+                            >
+                              <option value="bank_transfer">Bank transfer</option>
+                              <option value="cash">Cash</option>
+                              <option value="card">Card</option>
+                              <option value="online_gateway">Online gateway</option>
+                              <option value="cheque">Cheque</option>
+                              <option value="other">Other</option>
+                            </select>
+                          </label>
+                          <label className="block space-y-2">
+                            <span className="text-sm font-semibold text-slate-700">Paid Date</span>
+                            <input
+                              className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none"
+                              onChange={(event) =>
+                                setPaymentForm((current) => ({
+                                  ...current,
+                                  paidAt: event.target.value,
+                                }))
+                              }
+                              type="date"
+                              value={paymentForm.paidAt}
+                            />
+                          </label>
+                          <label className="block space-y-2">
+                            <span className="text-sm font-semibold text-slate-700">Reference</span>
+                            <input
+                              className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none"
+                              onChange={(event) =>
+                                setPaymentForm((current) => ({
+                                  ...current,
+                                  reference: event.target.value,
+                                }))
+                              }
+                              placeholder="Transaction / voucher no."
+                              value={paymentForm.reference}
+                            />
+                          </label>
+                          <label className="block space-y-2">
+                            <span className="text-sm font-semibold text-slate-700">Installment Label</span>
+                            <input
+                              className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none"
+                              onChange={(event) =>
+                                setPaymentForm((current) => ({
+                                  ...current,
+                                  installmentLabel: event.target.value,
+                                }))
+                              }
+                              placeholder="Installment 1"
+                              value={paymentForm.installmentLabel}
+                            />
+                          </label>
+                        </div>
+
+                        <label className="mt-4 block space-y-2">
+                          <span className="text-sm font-semibold text-slate-700">Notes</span>
+                          <textarea
+                            className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none"
+                            onChange={(event) =>
+                              setPaymentForm((current) => ({
+                                ...current,
+                                notes: event.target.value,
+                              }))
+                            }
+                            placeholder="Optional accounting notes for this installment or payment record."
+                            rows={3}
+                            value={paymentForm.notes}
+                          />
+                        </label>
+
+                        <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
+                          <div className="text-sm text-slate-600">
+                            Balance remaining:{' '}
+                            <span className="font-semibold text-slate-900">
+                              {formatCurrency(
+                                activePaymentInvoice.balanceAmount || 0,
+                                activePaymentInvoice.currency
+                              )}
+                            </span>
+                          </div>
+                          <button
+                            className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+                            disabled={paymentSaving}
+                            onClick={recordPayment}
+                            type="button"
+                          >
+                            {paymentSaving ? 'Saving payment...' : 'Record payment'}
+                          </button>
+                        </div>
+
+                        {activePaymentInvoice.payments?.length ? (
+                          <div className="mt-6 overflow-x-auto">
+                            <table className="w-full min-w-[720px] text-left">
+                              <thead className="border-b border-slate-200 text-xs uppercase tracking-[0.2em] text-slate-500">
+                                <tr>
+                                  <th className="pb-3">Date</th>
+                                  <th className="pb-3">Amount</th>
+                                  <th className="pb-3">Mode</th>
+                                  <th className="pb-3">Reference</th>
+                                  <th className="pb-3">Installment</th>
+                                  <th className="pb-3">Notes</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {activePaymentInvoice.payments.map((payment) => (
+                                  <tr key={payment._id || `${payment.paidAt}-${payment.amount}`}>
+                                    <td className="py-3 text-sm text-slate-600">
+                                      {payment.paidAt ? formatDate(payment.paidAt) : 'Not set'}
+                                    </td>
+                                    <td className="py-3 text-sm font-semibold text-emerald-700">
+                                      {formatCurrency(payment.amount, activePaymentInvoice.currency)}
+                                    </td>
+                                    <td className="py-3 text-sm text-slate-600">
+                                      {payment.paymentMethod || 'Not recorded'}
+                                    </td>
+                                    <td className="py-3 text-sm text-slate-600">
+                                      {payment.reference || 'N/A'}
+                                    </td>
+                                    <td className="py-3 text-sm text-slate-600">
+                                      {payment.installmentLabel || 'One-off'}
+                                    </td>
+                                    <td className="py-3 text-sm text-slate-600">
+                                      {payment.notes || 'No notes'}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        ) : null}
+                      </section>
+                    ) : null}
+                  </div>
+                )}
+              </section>
+            </>
           ) : null}
         </div>
       ) : null}

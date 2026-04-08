@@ -362,6 +362,88 @@ exports.updateApplicationStatus = async (req, res) => {
   }
 };
 
+exports.setFinalChoice = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const shouldBeFinalChoice = req.body?.isFinalChoice !== false;
+
+    const application = await Applicant.findOne(await getScopedApplicationFilter(req, { _id: id }));
+    if (!application) return sendError(res, 404, 'Application not found');
+
+    if (shouldBeFinalChoice) {
+      await Applicant.updateMany(
+        {
+          companyId: application.companyId,
+          studentId: application.studentId,
+          _id: { $ne: application._id },
+        },
+        {
+          $set: {
+            isFinalChoice: false,
+            finalChoiceSelectedAt: null,
+            finalChoiceSelectedBy: null,
+          },
+        }
+      );
+
+      application.isFinalChoice = true;
+      application.finalChoiceSelectedAt = new Date();
+      application.finalChoiceSelectedBy = req.user?._id;
+    } else {
+      application.isFinalChoice = false;
+      application.finalChoiceSelectedAt = null;
+      application.finalChoiceSelectedBy = null;
+    }
+
+    await application.save();
+
+    const student = await Student.findOne({
+      _id: application.studentId,
+      companyId: req.companyId,
+    })
+      .select('fullName')
+      .lean();
+
+    await AuditLog.logAction({
+      companyId: req.companyId,
+      userId: req.user._id,
+      userName: req.user.name,
+      userRole: req.user.role,
+      action: 'update',
+      resource: 'application',
+      resourceId: application._id,
+      resourceName: application.universityName,
+      metadata: {
+        action: shouldBeFinalChoice ? 'set_final_choice' : 'clear_final_choice',
+      },
+    });
+
+    await notifyApplicationStakeholders({
+      application,
+      student,
+      title: shouldBeFinalChoice
+        ? 'Final course selected'
+        : 'Final course selection cleared',
+      message: shouldBeFinalChoice
+        ? `${student?.fullName || 'Student'} final course is now ${application.courseName} at ${application.universityName}.`
+        : `${student?.fullName || 'Student'} final course selection has been cleared.`,
+      metadata: {
+        event: shouldBeFinalChoice ? 'application_final_choice_set' : 'application_final_choice_cleared',
+      },
+      includeAccountTeam: false,
+    });
+
+    return sendSuccess(
+      res,
+      200,
+      shouldBeFinalChoice ? 'Final course selected' : 'Final course selection cleared',
+      await serializeApplication(application)
+    );
+  } catch (error) {
+    return sendError(res, 400, 'Failed to update final course selection', error.message);
+  }
+};
+
 exports.getApplications = async (req, res) => {
   try {
     const applications = await Applicant.find(
@@ -375,6 +457,7 @@ exports.getApplications = async (req, res) => {
       .populate('studentId')
       .populate('countryWorkflowId')
       .populate('assignedOfficer', 'name email role')
+      .populate('finalChoiceSelectedBy', 'name email role')
       .sort({ createdAt: -1 });
     const serializedApplications = await Promise.all(
       applications.map((application) => serializeApplication(application))
