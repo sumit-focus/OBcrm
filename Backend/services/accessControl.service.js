@@ -101,6 +101,17 @@ const resolveModuleKey = (moduleKey) =>
   MODULE_ACTION_ALIASES[String(moduleKey || '').trim().toLowerCase()] ||
   String(moduleKey || '').trim().toLowerCase();
 
+const getResolvedRoleKey = (user) => normalizeRoleKey(user?.primaryRoleKey || user?.role);
+
+const isPlatformRole = (userOrRole) => {
+  const resolvedRoleKey =
+    typeof userOrRole === 'string'
+      ? normalizeRoleKey(userOrRole)
+      : getResolvedRoleKey(userOrRole);
+
+  return ['super_admin', 'super_admin_manager'].includes(resolvedRoleKey);
+};
+
 const resolveRoleAndBundles = async (user) => {
   const normalizedRoleKey = normalizeRoleKey(user.primaryRoleKey || user.role);
   const [roleDoc, permissionBundles] = await Promise.all([
@@ -338,8 +349,10 @@ module.exports = {
   getFieldAccessLevel,
   getManagedUserIds,
   getPermissionMatch,
+  getResolvedRoleKey,
   getUserBranchIds,
   hasPermission,
+  isPlatformRole,
   mergeFiltersWithAnd,
   normalizePermissions,
   resolveModuleKey,

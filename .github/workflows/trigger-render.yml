@@ -1,8 +1,6 @@
 name: trigger-render
 
 on:
-  push:
-    branches: [release/production-launch]
   workflow_dispatch:
 
 jobs:
