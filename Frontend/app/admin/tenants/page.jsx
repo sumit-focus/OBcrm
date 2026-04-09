@@ -1,14 +1,22 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Building2, CheckSquare, Grid3X3, LayoutList, PauseCircle, PlayCircle } from 'lucide-react';
 import {
-  ErrorState,
-  LoadingState,
-  StatusPill,
-} from '@/components/app/shared';
+  Building2,
+  CheckSquare,
+  CreditCard,
+  Grid3X3,
+  LayoutList,
+  PauseCircle,
+  PlayCircle,
+  ShieldCheck,
+  Users,
+} from 'lucide-react';
+import DataTable from '@/components/DataTable';
+import DashboardCards from '@/components/product/DashboardCards';
+import TenantCard from '@/components/product/TenantCard';
+import { ErrorState, LoadingState, StatusPill } from '@/components/app/shared';
 import { useAuth } from '@/context/AuthContext';
 import { superAdminAPI } from '@/services/api';
 import { useTenantStore } from '@/context/AppDataStore';
@@ -49,7 +57,7 @@ export default function SuperAdminTenantsPage() {
   }, [loadTenantsStore]);
 
   useEffect(() => {
-    loadTenants(initialFilters).catch(() => { });
+    loadTenants(initialFilters).catch(() => {});
   }, [initialFilters, loadTenants]);
 
   const error = actionError || storeError;
@@ -63,6 +71,18 @@ export default function SuperAdminTenantsPage() {
   );
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+
+  const stats = useMemo(
+    () => ({
+      total: tenants.length,
+      active: tenants.filter((tenant) => tenant.status === 'active').length,
+      trial: tenants.filter((tenant) => tenant.status === 'trial').length,
+      atRisk: tenants.filter((tenant) =>
+        ['past_due', 'suspended', 'cancelled'].includes(String(tenant.billingStatus || tenant.status || '').toLowerCase())
+      ).length,
+    }),
+    [tenants]
+  );
 
   const handleFilterChange = (field, value) => {
     setFilters((current) => ({
@@ -92,8 +112,8 @@ export default function SuperAdminTenantsPage() {
     } catch (requestError) {
       setActionError(
         requestError?.response?.data?.message ||
-        requestError?.message ||
-        'Failed to impersonate tenant.'
+          requestError?.message ||
+          'Failed to impersonate tenant.'
       );
     } finally {
       setBusyId('');
@@ -109,8 +129,8 @@ export default function SuperAdminTenantsPage() {
     } catch (requestError) {
       setActionError(
         requestError?.response?.data?.message ||
-        requestError?.message ||
-        'Failed to update tenant status.'
+          requestError?.message ||
+          'Failed to update tenant status.'
       );
     } finally {
       setBusyId('');
@@ -135,8 +155,8 @@ export default function SuperAdminTenantsPage() {
     } catch (requestError) {
       setActionError(
         requestError?.response?.data?.message ||
-        requestError?.message ||
-        'Failed to apply bulk tenant update.'
+          requestError?.message ||
+          'Failed to apply bulk tenant update.'
       );
     } finally {
       setBulkBusy(false);
@@ -159,10 +179,43 @@ export default function SuperAdminTenantsPage() {
     <div className="space-y-8">
       {error ? <ErrorState message={error} onRetry={() => loadTenants(filters)} /> : null}
 
+      <DashboardCards
+        items={[
+          {
+            label: 'Tenants',
+            value: stats.total,
+            helper: 'Visible under current platform filters',
+            icon: Building2,
+            tone: 'slate',
+          },
+          {
+            label: 'Active',
+            value: stats.active,
+            helper: 'Healthy production workspaces',
+            icon: ShieldCheck,
+            tone: 'emerald',
+          },
+          {
+            label: 'Trial',
+            value: stats.trial,
+            helper: 'Tenants in activation runway',
+            icon: Users,
+            tone: 'sky',
+          },
+          {
+            label: 'At risk',
+            value: stats.atRisk,
+            helper: 'Billing or lifecycle attention required',
+            icon: CreditCard,
+            tone: 'amber',
+          },
+        ]}
+      />
+
       <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.25em] text-teal-700">
-            Tenant List
+            Tenant list
           </p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-950">
             Commercial tenant management
@@ -177,10 +230,11 @@ export default function SuperAdminTenantsPage() {
           <button
             type="button"
             onClick={() => setViewMode('grid')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition ${viewMode === 'grid'
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition ${
+              viewMode === 'grid'
                 ? 'bg-slate-900 text-white'
                 : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-              }`}
+            }`}
           >
             <Grid3X3 className="h-4 w-4" />
             Grid
@@ -188,10 +242,11 @@ export default function SuperAdminTenantsPage() {
           <button
             type="button"
             onClick={() => setViewMode('table')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition ${viewMode === 'table'
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition ${
+              viewMode === 'table'
                 ? 'bg-slate-900 text-white'
                 : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-              }`}
+            }`}
           >
             <LayoutList className="h-4 w-4" />
             Table
@@ -289,147 +344,135 @@ export default function SuperAdminTenantsPage() {
       {viewMode === 'grid' ? (
         <section className="grid gap-4 xl:grid-cols-2 2xl:grid-cols-3">
           {tenants.map((tenant) => (
-            <article key={tenant.id} className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="flex items-start justify-between gap-4">
-                <label className="flex items-center gap-3">
-                  <input
-                    type="checkbox"
-                    checked={selectedSet.has(tenant.id)}
-                    onChange={() => toggleSelected(tenant.id)}
-                  />
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 text-white">
-                    <Building2 className="h-5 w-5" />
-                  </div>
-                </label>
-                <StatusPill
-                  tone={
-                    tenant.status === 'active'
-                      ? 'completed'
-                      : tenant.status === 'trial'
-                        ? 'due_today'
-                        : 'overdue'
-                  }
-                >
-                  {tenant.status}
-                </StatusPill>
-              </div>
-              <div className="mt-4">
-                <p className="font-semibold text-slate-900">{tenant.name}</p>
-                <p className="mt-1 text-sm text-slate-500">
-                  {tenant.plan} / {tenant.billingStatus}
-                </p>
-              </div>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                <div className="rounded-2xl bg-slate-50 p-4">
-                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
-                    Users
-                  </p>
-                  <p className="mt-2 text-2xl font-semibold text-slate-900">{tenant.usersCount}</p>
-                </div>
-                <div className="rounded-2xl bg-slate-50 p-4">
-                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
-                    Branches
-                  </p>
-                  <p className="mt-2 text-2xl font-semibold text-slate-900">{tenant.branchCount}</p>
-                </div>
-              </div>
-              <div className="mt-4 flex flex-wrap gap-2">
-                {(tenant.countries || []).slice(0, 4).map((country) => (
-                  <StatusPill key={country} tone="pending">
-                    {country}
-                  </StatusPill>
-                ))}
-              </div>
-              <div className="mt-5 flex flex-wrap gap-2">
-                <Link
-                  href={`/platform/tenants/${tenant.id}`}
-                  className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
-                >
-                  View
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => handleImpersonate(tenant.id)}
-                  disabled={busyId === tenant.id}
-                  className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
-                >
-                  {busyId === tenant.id ? 'Opening...' : 'Impersonate'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateStatus(tenant.id, tenant.status === 'suspended' ? 'active' : 'suspended')
-                  }
-                  disabled={busyId === tenant.id}
-                  className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60"
-                >
-                  {tenant.status === 'suspended' ? 'Activate' : 'Suspend'}
-                </button>
-              </div>
-            </article>
+            <TenantCard
+              key={tenant.id}
+              tenant={tenant}
+              selected={selectedSet.has(tenant.id)}
+              onSelect={() => toggleSelected(tenant.id)}
+              actions={
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleImpersonate(tenant.id)}
+                    disabled={busyId === tenant.id}
+                    className="rounded-2xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
+                  >
+                    {busyId === tenant.id ? 'Opening...' : 'Impersonate'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateStatus(
+                        tenant.id,
+                        tenant.status === 'active' ? 'suspended' : 'active'
+                      )
+                    }
+                    disabled={busyId === tenant.id}
+                    className="rounded-2xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+                  >
+                    {tenant.status === 'active' ? 'Suspend' : 'Activate'}
+                  </button>
+                </>
+              }
+            />
           ))}
         </section>
       ) : (
-        <section className="overflow-x-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-          <table className="w-full min-w-[980px] text-left">
-            <thead className="border-b border-slate-200 text-xs uppercase tracking-[0.2em] text-slate-500">
-              <tr>
-                <th className="pb-3">Select</th>
-                <th className="pb-3">Tenant</th>
-                <th className="pb-3">Plan</th>
-                <th className="pb-3">Billing</th>
-                <th className="pb-3">Users</th>
-                <th className="pb-3">Branches</th>
-                <th className="pb-3">Health</th>
-                <th className="pb-3">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {tenants.map((tenant) => (
-                <tr key={tenant.id}>
-                  <td className="py-4">
-                    <input
-                      type="checkbox"
-                      checked={selectedSet.has(tenant.id)}
-                      onChange={() => toggleSelected(tenant.id)}
-                    />
-                  </td>
-                  <td className="py-4">
-                    <p className="font-semibold text-slate-900">{tenant.name}</p>
-                    <p className="text-sm text-slate-500">{(tenant.countries || []).join(', ')}</p>
-                  </td>
-                  <td className="py-4 text-sm text-slate-600">{tenant.plan}</td>
-                  <td className="py-4">
-                    <StatusPill tone={tenant.billingStatus === 'active' ? 'completed' : 'pending'}>
-                      {tenant.billingStatus}
+        <DataTable
+          title="Tenant registry"
+          description="Sortable platform view of tenant status, billing state, footprint, and owner actions."
+          data={tenants}
+          rowKey={(row) => row.id}
+          searchPlaceholder="Search tenants by name, plan, country, or billing state"
+          searchKeys={[
+            (row) => row.name,
+            (row) => row.plan,
+            (row) => row.billingStatus,
+            (row) => row.status,
+            (row) => (row.countries || []).join(' '),
+          ]}
+          exportFileName="platform-tenants"
+          pageSize={10}
+          columns={[
+            {
+              id: 'tenant',
+              header: 'Tenant',
+              sortValue: (row) => row.name,
+              cell: (row) => (
+                <div>
+                  <p className="font-semibold text-slate-900">{row.name}</p>
+                  <p className="mt-1 text-sm text-slate-500">
+                    {row.plan} / {row.billingStatus}
+                  </p>
+                </div>
+              ),
+            },
+            {
+              id: 'status',
+              header: 'Status',
+              sortValue: (row) => row.status,
+              cell: (row) => <StatusPill tone={row.status === 'active' ? 'completed' : row.status === 'trial' ? 'due_today' : 'overdue'}>{row.status}</StatusPill>,
+            },
+            {
+              id: 'footprint',
+              header: 'Footprint',
+              sortValue: (row) => Number(row.usersCount || 0),
+              cell: (row) => (
+                <div className="space-y-1 text-sm text-slate-600">
+                  <div>{row.usersCount || 0} users</div>
+                  <div>{row.branchCount || 0} branches</div>
+                </div>
+              ),
+            },
+            {
+              id: 'countries',
+              header: 'Countries',
+              sortValue: (row) => (row.countries || []).join(', '),
+              cell: (row) => (
+                <div className="flex flex-wrap gap-2">
+                  {(row.countries || []).slice(0, 3).map((country) => (
+                    <StatusPill key={`${row.id}-${country}`} tone="pending">
+                      {country}
                     </StatusPill>
-                  </td>
-                  <td className="py-4 text-sm text-slate-600">{tenant.usersCount}</td>
-                  <td className="py-4 text-sm text-slate-600">{tenant.branchCount}</td>
-                  <td className="py-4 text-sm text-slate-600">{tenant.healthScore}/100</td>
-                  <td className="py-4">
-                    <div className="flex flex-wrap gap-2">
-                      <Link
-                        href={`/platform/tenants/${tenant.id}`}
-                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
-                      >
-                        View
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => handleImpersonate(tenant.id)}
-                        disabled={busyId === tenant.id}
-                        className="rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
-                      >
-                        {busyId === tenant.id ? 'Opening...' : 'Impersonate'}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
+                  ))}
+                </div>
+              ),
+            },
+            {
+              id: 'actions',
+              header: 'Actions',
+              sortable: false,
+              cell: (row) => (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleSelected(row.id)}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                  >
+                    {selectedSet.has(row.id) ? 'Unselect' : 'Select'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleImpersonate(row.id)}
+                    disabled={busyId === row.id}
+                    className="rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
+                  >
+                    Impersonate
+                  </button>
+                </div>
+              ),
+            },
+          ]}
+          actions={
+            <button
+              type="button"
+              onClick={() => loadTenants(filters)}
+              className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+            >
+              Refresh
+            </button>
+          }
+        />
       )}
     </div>
   );

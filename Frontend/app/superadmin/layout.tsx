@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import PlatformShell from '@/components/admin/platform-shell-core';
 
 export const metadata: Metadata = {
   title: 'Super Admin Dashboard',
@@ -10,9 +11,5 @@ export default function SuperAdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return (
-    <div className="min-h-screen bg-gray-50">
-      {children}
-    </div>
-  );
+  return <PlatformShell>{children}</PlatformShell>;
 }

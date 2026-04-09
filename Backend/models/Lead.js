@@ -314,7 +314,7 @@ const leadSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: PIPELINE_STATUSES,
+      trim: true,
       default: 'new',
       index: true,
     },
@@ -336,7 +336,7 @@ const leadSchema = new mongoose.Schema(
     },
     pipelineStage: {
       type: String,
-      enum: PIPELINE_STATUSES,
+      trim: true,
       default: 'new',
       index: true,
     },
@@ -556,17 +556,24 @@ leadSchema.pre('save', function syncLegacyFields(next) {
     this.interestedCountry = this.preferredCountries[0];
   }
 
-  const normalizedPipelineStage = String(
-    this.pipelineStage || this.status || 'new'
-  )
+  const nextStageSource =
+    (this.isModified('pipelineStage') ? this.pipelineStage : undefined) ||
+    (this.isModified('status') ? this.status : undefined) ||
+    (this.isModified('currentStage') ? this.currentStage : undefined) ||
+    this.pipelineStage ||
+    this.status ||
+    this.currentStage ||
+    'new';
+
+  const normalizedPipelineStage = String(nextStageSource)
     .trim()
     .toLowerCase()
     .replace(/\s+/g, '_')
     .replace(/-/g, '_');
 
-  const safePipelineStage = PIPELINE_STATUSES.includes(normalizedPipelineStage)
-    ? normalizedPipelineStage
-    : 'new';
+  // Keep legacy stage ordering for built-in stages, but do not collapse
+  // tenant-configured workflow keys back to "new".
+  const safePipelineStage = normalizedPipelineStage || 'new';
 
   this.pipelineStage = safePipelineStage;
   this.status = safePipelineStage;

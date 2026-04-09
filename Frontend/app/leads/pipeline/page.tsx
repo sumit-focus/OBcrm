@@ -1,17 +1,12 @@
-// @ts-nocheck
 'use client';
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { RefreshCw, Sparkles } from 'lucide-react';
 import AppShell from '@/components/app/app-shell';
-import {
-  CATEGORY_STYLES,
-  ErrorState,
-  LEAD_STAGES,
-  LoadingState,
-  StatusPill,
-  formatDate,
-} from '@/components/app/shared.js';
+import PipelineBoard from '@/components/product/PipelineBoard';
+import DashboardCards from '@/components/product/DashboardCards';
+import { ErrorState, LoadingState } from '@/components/app/shared.js';
 import { leadAPI } from '@/services/api';
 import {
   getSelectedBranchId,
@@ -21,10 +16,8 @@ import {
 export default function PipelinePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [pipeline, setPipeline] = useState({});
-  const [stages, setStages] = useState(LEAD_STAGES);
-  const [dragging, setDragging] = useState(null);
-  const [dragOver, setDragOver] = useState('');
+  const [pipeline, setPipeline] = useState<any>({});
+  const [stages, setStages] = useState<any[]>([]);
   const [updatingLeadId, setUpdatingLeadId] = useState('');
   const [selectedBranchId, setSelectedBranchId] = useState('');
 
@@ -35,7 +28,7 @@ export default function PipelinePage() {
     try {
       const response = await leadAPI.getPipeline(branchId ? { branchId } : {});
       setPipeline(response.data?.data?.pipeline || {});
-      setStages(response.data?.data?.stages || LEAD_STAGES);
+      setStages(response.data?.data?.stages || []);
     } catch (requestError: any) {
       setError(
         requestError?.response?.data?.message ||
@@ -52,7 +45,7 @@ export default function PipelinePage() {
     setSelectedBranchId(initialBranchId);
     loadPipeline(initialBranchId);
 
-    const handleBranchChange = (event) => {
+    const handleBranchChange = (event: any) => {
       const branchId = event?.detail?.branchId || '';
       setSelectedBranchId(branchId);
       loadPipeline(branchId);
@@ -67,50 +60,99 @@ export default function PipelinePage() {
   const totalLeads = useMemo(
     () =>
       Object.values(pipeline).reduce(
-        (count, stage) => count + (stage?.count || 0),
+        (count: number, stage: any) => count + (stage?.count || 0),
         0
       ),
     [pipeline]
   );
 
-  const handleDrop = async (targetStage) => {
-    if (!dragging || dragging.fromStage === targetStage) {
-      setDragging(null);
-      setDragOver('');
-      return;
-    }
+  const multiAssignedCount = useMemo(
+    () =>
+      Object.values(pipeline).reduce((count: number, stage: any) => {
+        return (
+          count +
+          (stage?.leads || []).filter((lead: any) => (lead?.assigneeIds || []).length > 1).length
+        );
+      }, 0),
+    [pipeline]
+  );
 
-    const { lead, fromStage } = dragging;
-    setDragging(null);
-    setDragOver('');
-    setUpdatingLeadId(lead._id);
+  const boardStages = useMemo(
+    () =>
+      stages.map((stage) => ({
+        id: stage.key,
+        label: stage.label,
+        description: `${pipeline?.[stage.key]?.count || 0} records in stage`,
+        color: stage.color || '#113a63',
+      })),
+    [pipeline, stages]
+  );
 
-    setPipeline((current) => {
-      const nextState = { ...current };
-      nextState[fromStage] = {
-        ...(current[fromStage] || {}),
-        leads:
-          current[fromStage]?.leads?.filter((item) => item._id !== lead._id) || [],
-        count: Math.max((current[fromStage]?.count || 1) - 1, 0),
-      };
-              nextState[targetStage] = {
-                ...(current[targetStage] || {}),
-                leads: [{ ...lead, status: targetStage }, ...(current[targetStage]?.leads || [])],
-                count: (current[targetStage]?.count || 0) + 1,
-              };
+  const itemsByStage = useMemo(() => {
+    const nextItems: Record<string, any[]> = {};
 
-      return nextState;
+    stages.forEach((stage) => {
+      nextItems[stage.key] = (pipeline?.[stage.key]?.leads || []).map((lead: any) => ({
+        id: String(lead._id),
+        title:
+          lead?.fullName ||
+          `${lead?.firstName || ''} ${lead?.lastName || ''}`.trim() ||
+          'Unnamed lead',
+        subtitle: lead?.email || lead?.phone || 'No contact info',
+        contact: lead?.phone || lead?.email || 'No contact info',
+        owner:
+          lead?.assignedCounsellor?.name ||
+          lead?.primaryAssigneeId?.name ||
+          'Unassigned owner',
+        assignees: Array.from(
+          new Set(
+            [
+              lead?.assignedCounsellor?.name,
+              lead?.primaryAssigneeId?.name,
+              ...(lead?.assigneeIds || []).map((assignee: any) => assignee?.name || assignee),
+            ].filter(Boolean)
+          )
+        ),
+        score: Number(lead?.leadScore || 0),
+        nextAction: lead?.nextFollowUp
+          ? `Next follow-up ${new Date(lead.nextFollowUp).toLocaleDateString()}`
+          : 'Next follow-up not scheduled',
+        history: lead?.stageHistory?.length
+          ? `${lead.stageHistory.length} stage updates tracked`
+          : `Last touched ${new Date(lead?.updatedAt || lead?.createdAt || Date.now()).toLocaleDateString()}`,
+        href: `/tenant/leads/${lead._id}`,
+        tone: stage.key,
+        tags: [
+          lead?.leadCategory,
+          lead?.source,
+          lead?.branchName || lead?.branchId?.name,
+        ].filter(Boolean),
+      }));
     });
 
+    return nextItems;
+  }, [pipeline, stages]);
+
+  const handleMove = async ({
+    itemId,
+    destinationStageId,
+  }: {
+    itemId: string;
+    sourceStageId: string;
+    destinationStageId: string;
+    destinationIndex: number;
+  }) => {
+    setUpdatingLeadId(itemId);
+
     try {
-      await leadAPI.updateStatus(lead._id, targetStage);
+      await leadAPI.updateStatus(itemId, destinationStageId);
+      await loadPipeline(selectedBranchId);
     } catch (requestError: any) {
       setError(
         requestError?.response?.data?.message ||
           requestError?.message ||
           'Failed to move the lead to the new stage.'
       );
-      await loadPipeline();
     } finally {
       setUpdatingLeadId('');
     }
@@ -119,127 +161,92 @@ export default function PipelinePage() {
   return (
     <AppShell
       title="Lead Pipeline"
-      description="Drag and drop leads across the actual production stages backed by the deployed status update endpoint."
+      description="A premium multi-stage funnel with drag and drop progression, branch-aware visibility, multi-assignee context, and stage history awareness."
       actions={
         <>
           <button
-            className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-            onClick={loadPipeline}
+            className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+            onClick={() => loadPipeline(selectedBranchId)}
             type="button"
           >
+            <RefreshCw className="h-4 w-4" />
             Refresh board
           </button>
           <Link
-            className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
+            className="inline-flex items-center gap-2 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
             href="/tenant/leads/create"
           >
+            <Sparkles className="h-4 w-4" />
             Create lead
           </Link>
         </>
       }
     >
       {loading ? <LoadingState label="Loading production pipeline..." /> : null}
-      {!loading && error ? <ErrorState message={error} onRetry={loadPipeline} /> : null}
+      {!loading && error ? <ErrorState message={error} onRetry={() => loadPipeline(selectedBranchId)} /> : null}
 
       {!loading && !error ? (
         <div className="space-y-6">
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
-              Pipeline Summary
-            </p>
-            <h3 className="mt-2 text-2xl font-semibold text-slate-900">
-              {totalLeads} leads across {stages.length} stages
-            </h3>
-          </div>
+          <DashboardCards
+            items={[
+              {
+                label: 'Visible leads',
+                value: totalLeads.toLocaleString(),
+                helper: selectedBranchId ? 'Filtered to the active branch scope' : 'Across the accessible tenant workspace',
+                icon: Sparkles,
+                tone: 'slate',
+              },
+              {
+                label: 'Pipeline stages',
+                value: stages.length.toLocaleString(),
+                helper: 'Lead to visa progression lanes',
+                icon: RefreshCw,
+                tone: 'sky',
+              },
+              {
+                label: 'Multi-assignee',
+                value: multiAssignedCount.toLocaleString(),
+                helper: 'Records with more than one owner or collaborator',
+                icon: Sparkles,
+                tone: 'amber',
+              },
+              {
+                label: 'Branch scope',
+                value: selectedBranchId ? 'Branch' : 'Tenant',
+                helper: selectedBranchId || 'All accessible branches',
+                icon: RefreshCw,
+                tone: 'indigo',
+              },
+            ]}
+          />
 
-          <div className="overflow-x-auto">
-            <div
-              className="flex gap-4 pb-3"
-              style={{ minWidth: `${stages.length * 280}px` }}
-            >
-              {stages.map((stage) => {
-                const stageData = pipeline[stage.key] || { count: 0, leads: [] };
-                const isDragTarget = dragOver === stage.key;
-
-                return (
-                  <section
-                    className={`w-[260px] flex-shrink-0 rounded-[2rem] border p-4 shadow-sm transition ${
-                      isDragTarget
-                        ? 'border-teal-400 bg-teal-50'
-                        : 'border-slate-200 bg-white'
-                    }`}
-                    key={stage.key}
-                    onDragLeave={() => setDragOver('')}
-                    onDragOver={(event) => {
-                      event.preventDefault();
-                      setDragOver(stage.key);
-                    }}
-                    onDrop={(event) => {
-                      event.preventDefault();
-                      handleDrop(stage.key);
-                    }}
-                  >
-                    <div className="flex items-center justify-between gap-3 pb-3">
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
-                          {stage.label}
-                        </p>
-                        <p className="mt-2 text-2xl font-semibold text-slate-900">
-                          {stageData.count || 0}
-                        </p>
-                      </div>
-                      <StatusPill tone={stage.key}>{stage.label}</StatusPill>
-                    </div>
-
-                    <div className="space-y-3">
-                      {stageData.leads?.map((lead) => (
-                        <article
-                          className={`cursor-grab rounded-3xl border border-slate-200 bg-slate-50 p-4 transition ${
-                            updatingLeadId === lead._id ? 'opacity-50' : 'hover:border-slate-300'
-                          }`}
-                          draggable
-                          key={lead._id}
-                          onDragStart={() => setDragging({ lead, fromStage: stage.key })}
-                        >
-                          <div className="flex items-start justify-between gap-3">
-                            <div>
-                              <p className="font-semibold text-slate-900">
-                                {lead.firstName} {lead.lastName}
-                              </p>
-                              <p className="mt-1 text-sm text-slate-500">{lead.email}</p>
-                            </div>
-                            <span
-                              className={`inline-flex rounded-full px-2 py-1 text-xs font-semibold ${
-                                CATEGORY_STYLES[lead.leadCategory] ||
-                                'bg-slate-100 text-slate-700'
-                              }`}
-                            >
-                              {lead.leadScore || 0}
-                            </span>
-                          </div>
-
-                          <div className="mt-4 space-y-2 text-sm text-slate-500">
-                            <p>{lead.phone || 'No phone'}</p>
-                            <p>{lead.assignedCounsellor?.name || 'Unassigned counsellor'}</p>
-                            <p>
-                              Next follow-up:{' '}
-                              {lead.nextFollowUp ? formatDate(lead.nextFollowUp) : 'Not set'}
-                            </p>
-                          </div>
-                        </article>
-                      ))}
-
-                      {!stageData.leads?.length ? (
-                        <div className="rounded-3xl border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center text-sm text-slate-400">
-                          Drop a lead here
-                        </div>
-                      ) : null}
-                    </div>
-                  </section>
-                );
-              })}
+          <section className="rounded-[1.9rem] border border-slate-200/90 bg-white/95 p-6 shadow-[0_24px_80px_rgba(15,23,42,0.08)]">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <p className="text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-sky-700">
+                  Funnel system
+                </p>
+                <h2 className="mt-2 text-xl font-semibold text-slate-950">
+                  Drag leads from inquiry to success
+                </h2>
+                <p className="mt-2 text-sm leading-6 text-slate-500">
+                  Move cards between stages to update the live backend status while preserving tenant isolation and role-based visibility.
+                </p>
+              </div>
+              <div className="rounded-full bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700">
+                {totalLeads} records in motion
+              </div>
             </div>
-          </div>
+
+            <div className="mt-6">
+              <PipelineBoard
+                stages={boardStages}
+                itemsByStage={itemsByStage}
+                onMove={handleMove}
+                loadingCardId={updatingLeadId}
+              />
+            </div>
+          </section>
         </div>
       ) : null}
     </AppShell>

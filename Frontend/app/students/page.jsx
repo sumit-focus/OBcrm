@@ -1,34 +1,39 @@
 'use client';
-/* eslint-disable react-hooks/exhaustive-deps */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import AppShell from '@/components/app/app-shell';
+import DataTable from '@/components/DataTable';
 import {
-  EmptyState,
   ErrorState,
   LoadingState,
+  MetricCard,
   StatusPill,
 } from '@/components/app/shared';
 import { studentAPI } from '@/services/api';
+import { GraduationCap, RefreshCw, UserRound, Users2 } from 'lucide-react';
+
+const STATUS_OPTIONS = [
+  'prospect',
+  'counseling',
+  'document-collection',
+  'application',
+  'enrolled',
+  'withdrawn',
+];
 
 export default function StudentsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [students, setStudents] = useState([]);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
 
-  const loadStudents = async (nextPage = page, nextSearch = search) => {
+  const loadStudents = async () => {
     setLoading(true);
     setError('');
 
     try {
-      const response = await studentAPI.getAllStudents(nextPage, 10, nextSearch);
+      const response = await studentAPI.getStudents({ limit: 200 });
       const data = response.data?.data || {};
       setStudents(data.students || []);
-      setTotalPages(data.totalPages || 1);
-      setPage(data.currentPage || nextPage);
     } catch (requestError) {
       setError(
         requestError?.response?.data?.message ||
@@ -40,15 +45,14 @@ export default function StudentsPage() {
     }
   };
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    loadStudents(1, '');
+    loadStudents();
   }, []);
 
   const updateStatus = async (studentId, status) => {
     try {
       await studentAPI.updateStatus(studentId, status);
-      await loadStudents(page, search);
+      await loadStudents();
     } catch (requestError) {
       setError(
         requestError?.response?.data?.message ||
@@ -58,137 +62,158 @@ export default function StudentsPage() {
     }
   };
 
+  const stats = useMemo(
+    () => ({
+      total: students.length,
+      active: students.filter((student) => String(student.status || '').toLowerCase() === 'enrolled').length,
+      application: students.filter((student) => String(student.status || '').toLowerCase() === 'application').length,
+      counseling: students.filter((student) => String(student.status || '').toLowerCase() === 'counseling').length,
+    }),
+    [students]
+  );
+
   return (
     <AppShell
       title="Students"
-      description="Browse student records, refresh status, and keep the production student directory aligned with lead conversions."
+      description="Browse student records, update status quickly, and keep the converted student directory aligned with admissions progress."
       actions={
         <button
-          className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-          onClick={() => loadStudents(1, search)}
+          className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+          onClick={loadStudents}
           type="button"
         >
+          <RefreshCw className="h-4 w-4" />
           Refresh
         </button>
       }
     >
-      <div className="space-y-6">
-        <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex flex-col gap-3 md:flex-row">
-            <input
-              className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-teal-500 focus:bg-white"
-              onChange={(event) => setSearch(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  loadStudents(1, search);
-                }
-              }}
-              placeholder="Search by name, email, or phone"
-              value={search}
-            />
-            <button
-              className="rounded-2xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
-              onClick={() => loadStudents(1, search)}
-              type="button"
-            >
-              Search
-            </button>
-          </div>
-        </section>
+      <div className="space-y-8">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <MetricCard
+            label="Student records"
+            value={stats.total}
+            helper="Tenant-visible student directory"
+            icon={Users2}
+            accent="bg-slate-900"
+          />
+          <MetricCard
+            label="Enrolled"
+            value={stats.active}
+            helper="Active enrolled students"
+            icon={GraduationCap}
+            accent="bg-emerald-600"
+          />
+          <MetricCard
+            label="Applications"
+            value={stats.application}
+            helper="Students in admissions process"
+            icon={UserRound}
+            accent="bg-sky-600"
+          />
+          <MetricCard
+            label="Counseling"
+            value={stats.counseling}
+            helper="Needs next academic action"
+            icon={RefreshCw}
+            accent="bg-amber-500"
+          />
+        </div>
 
         {loading ? <LoadingState label="Loading student directory..." /> : null}
         {!loading && error ? (
-          <ErrorState message={error} onRetry={() => loadStudents(page, search)} />
+          <ErrorState message={error} onRetry={loadStudents} />
         ) : null}
 
         {!loading && !error ? (
-          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-            {students.length === 0 ? (
-              <EmptyState
-                description="No student matched the current filters. Students created from lead conversion will appear here."
-                title="No students found"
-              />
-            ) : (
-              <>
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[960px] text-left">
-                    <thead className="border-b border-slate-200 text-xs uppercase tracking-[0.2em] text-slate-500">
-                      <tr>
-                        <th className="pb-3">Student</th>
-                        <th className="pb-3">Contact</th>
-                        <th className="pb-3">Counsellor</th>
-                        <th className="pb-3">Status</th>
-                        <th className="pb-3">Update</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {students.map((student) => (
-                        <tr key={student._id}>
-                          <td className="py-4">
-                            <div className="font-semibold text-slate-900">
-                              {student.fullName || `${student.firstName || ''} ${student.lastName || ''}`.trim()}
-                            </div>
-                            <div className="text-sm text-slate-500">
-                              {student.source || 'Lead conversion'}
-                            </div>
-                          </td>
-                          <td className="py-4 text-sm text-slate-600">
-                            <div>{student.email || 'No email'}</div>
-                            <div>{student.phone || 'No phone'}</div>
-                          </td>
-                          <td className="py-4 text-sm text-slate-600">
-                            {student.assignedCounselor?.name || 'Unassigned'}
-                          </td>
-                          <td className="py-4">
-                            <StatusPill tone={student.status}>{student.status}</StatusPill>
-                          </td>
-                          <td className="py-4">
-                            <select
-                              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700 outline-none"
-                              onChange={(event) =>
-                                updateStatus(student._id, event.target.value)
-                              }
-                              value={student.status}
-                            >
-                              {['prospect', 'counseling', 'document-collection', 'application', 'enrolled', 'withdrawn'].map((status) => (
-                                <option key={status} value={status}>
-                                  {status}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="mt-6 flex items-center justify-between gap-4 border-t border-slate-200 pt-5">
-                  <p className="text-sm text-slate-500">
-                    Page {page} of {totalPages}
-                  </p>
-                  <div className="flex gap-2">
-                    <button
-                      className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                      disabled={page <= 1}
-                      onClick={() => loadStudents(page - 1, search)}
-                      type="button"
-                    >
-                      Previous
-                    </button>
-                    <button
-                      className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                      disabled={page >= totalPages}
-                      onClick={() => loadStudents(page + 1, search)}
-                      type="button"
-                    >
-                      Next
-                    </button>
+          <DataTable
+            title="Student directory"
+            description="Search by student, counsellor, status, or source and export the current student roster."
+            data={students}
+            rowKey={(row) => row._id}
+            searchPlaceholder="Search by student name, email, phone, counselor, or source"
+            searchKeys={[
+              (row) => row.fullName || `${row.firstName || ''} ${row.lastName || ''}`.trim(),
+              (row) => row.email,
+              (row) => row.phone,
+              (row) => row.assignedCounselor?.name,
+              (row) => row.status,
+              (row) => row.source,
+            ]}
+            exportFileName="tenant-students"
+            pageSize={12}
+            columns={[
+              {
+                id: 'student',
+                header: 'Student',
+                sortValue: (row) => row.fullName || `${row.firstName || ''} ${row.lastName || ''}`.trim(),
+                cell: (row) => (
+                  <div>
+                    <p className="font-semibold text-slate-900">
+                      {row.fullName || `${row.firstName || ''} ${row.lastName || ''}`.trim()}
+                    </p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      {row.source || 'Lead conversion'}
+                    </p>
                   </div>
-                </div>
-              </>
-            )}
-          </section>
+                ),
+              },
+              {
+                id: 'contact',
+                header: 'Contact',
+                sortValue: (row) => row.email || row.phone || '',
+                cell: (row) => (
+                  <div className="space-y-1 text-sm text-slate-600">
+                    <div>{row.email || 'No email'}</div>
+                    <div>{row.phone || 'No phone'}</div>
+                  </div>
+                ),
+              },
+              {
+                id: 'counselor',
+                header: 'Counsellor',
+                sortValue: (row) => row.assignedCounselor?.name || '',
+                cell: (row) => (
+                  <span className="text-sm text-slate-600">
+                    {row.assignedCounselor?.name || 'Unassigned'}
+                  </span>
+                ),
+              },
+              {
+                id: 'status',
+                header: 'Status',
+                sortValue: (row) => row.status || '',
+                cell: (row) => <StatusPill tone={row.status}>{row.status}</StatusPill>,
+              },
+              {
+                id: 'update',
+                header: 'Update',
+                sortable: false,
+                cell: (row) => (
+                  <select
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700 outline-none"
+                    onChange={(event) => updateStatus(row._id, event.target.value)}
+                    value={row.status}
+                  >
+                    {STATUS_OPTIONS.map((status) => (
+                      <option key={status} value={status}>
+                        {status}
+                      </option>
+                    ))}
+                  </select>
+                ),
+              },
+            ]}
+            actions={
+              <button
+                className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                onClick={loadStudents}
+                type="button"
+              >
+                <RefreshCw className="h-4 w-4" />
+                Refresh
+              </button>
+            }
+          />
         ) : null}
       </div>
     </AppShell>

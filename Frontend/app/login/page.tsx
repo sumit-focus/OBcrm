@@ -119,7 +119,7 @@ export default function LoginPage() {
               <span className="text-sm font-semibold text-slate-700 uppercase tracking-[0.05em]">Email Address</span>
               <input
                 autoComplete="email"
-                className="w-full rounded-2xl border border-slate-200/60 bg-slate-50/50 px-5 py-4 text-base text-slate-900 outline-none transition-all duration-200 focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/10 placeholder:text-slate-400"
+                className="w-full rounded-2xl border border-slate-200/60 bg-slate-50/50 px-5 py-4 text-base text-slate-900 outline-none transition-all duration-200 focus:border-[#113a63] focus:bg-white focus:ring-4 focus:ring-[#113a63]/10 placeholder:text-slate-400"
                 name="email"
                 onChange={handleChange}
                 placeholder="Enter your work email"
@@ -132,7 +132,7 @@ export default function LoginPage() {
               <span className="text-sm font-semibold text-slate-700 uppercase tracking-[0.05em]">Password</span>
               <input
                 autoComplete="current-password"
-                className="w-full rounded-2xl border border-slate-200/60 bg-slate-50/50 px-5 py-4 text-base text-slate-900 outline-none transition-all duration-200 focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/10 placeholder:text-slate-400"
+                className="w-full rounded-2xl border border-slate-200/60 bg-slate-50/50 px-5 py-4 text-base text-slate-900 outline-none transition-all duration-200 focus:border-[#113a63] focus:bg-white focus:ring-4 focus:ring-[#113a63]/10 placeholder:text-slate-400"
                 name="password"
                 onChange={handleChange}
                 placeholder="Enter your secure password"

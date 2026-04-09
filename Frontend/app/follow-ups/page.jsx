@@ -4,17 +4,14 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AppShell from '@/components/app/app-shell';
 import {
-  DataTableSurface,
   FilterToolbar,
-  SectionHeader,
 } from '@/components/app/design-system';
+import FollowUpPanel from '@/components/product/FollowUpPanel';
 import {
   EmptyState,
   ErrorState,
   LoadingState,
   MetricCard,
-  StatusPill,
-  formatDateTime,
 } from '@/components/app/shared.js';
 import { CompleteFollowUpModal } from '@/components/leads/follow-up-modals';
 import {
@@ -25,27 +22,6 @@ import { leadAPI } from '@/services/api';
 import { hasPermission } from '@/services/access';
 import { useLeadStore } from '@/src/stores/AppDataStore';
 import { CalendarCheck2, Clock3, RefreshCw, UserRoundCheck } from 'lucide-react';
-
-const getUrgencyState = (item) => {
-  if (item.status === 'overdue') {
-    return { tone: 'overdue', label: 'Overdue' };
-  }
-
-  const scheduledAt = item.scheduledAt ? new Date(item.scheduledAt) : null;
-  if (!scheduledAt || Number.isNaN(scheduledAt.getTime())) {
-    return { tone: 'pending', label: 'Pending' };
-  }
-
-  const now = new Date();
-  const startOfTomorrow = new Date(now);
-  startOfTomorrow.setHours(24, 0, 0, 0);
-
-  if (scheduledAt <= startOfTomorrow) {
-    return { tone: 'due_today', label: 'Due today' };
-  }
-
-  return { tone: 'pending', label: 'Upcoming' };
-};
 
 export default function FollowUpsPage() {
   const {
@@ -257,97 +233,17 @@ export default function FollowUpsPage() {
         {!loadingFollowUps ? (
           <>
           {error ? <ErrorState message={error} onRetry={loadPage} /> : null}
-          <DataTableSurface>
-            <SectionHeader
-              eyebrow="Follow-up Queue"
-              title={`${followUps?.length || 0} follow-ups loaded`}
-              description="Track scheduled touchpoints, reminder status, and completion outcomes in one operational queue."
+          {followUps?.length === 0 ? (
+            <EmptyState
+              title="No follow-ups found"
+              description="Try adjusting your filters or schedule the next follow-up from a lead detail page."
             />
-
-            {followUps?.length === 0 ? (
-              <div className="mt-6">
-                <EmptyState
-                  title="No follow-ups found"
-                  description="Try adjusting your filters or schedule the next follow-up from a lead detail page."
-                />
-              </div>
-            ) : (
-              <div className="ds-table-wrap mt-6">
-                <table className="ds-table min-w-[1100px]">
-                  <thead>
-                    <tr>
-                      <th>Lead</th>
-                      <th>Counsellor</th>
-                      <th>Scheduled</th>
-                      <th>Method</th>
-                      <th>Reminder</th>
-                      <th>Status</th>
-                      <th className="text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {followUps?.map((item) => (
-                      <tr key={item._id}>
-                        <td>
-                          <div className="font-semibold text-slate-900">{item.leadName}</div>
-                          <div className="text-sm text-slate-500">
-                            {item.leadPhone || item.leadEmail || 'No contact info'}
-                          </div>
-                        </td>
-                        <td>
-                          {item.counsellorName || 'Unassigned'}
-                        </td>
-                        <td>
-                          {formatDateTime(item.scheduledAt)}
-                        </td>
-                        <td className="capitalize">
-                          {String(item.method || item.type || 'call').replace(/_/g, ' ')}
-                        </td>
-                        <td>
-                          {item.reminderMeta?.reminderStatus || 'pending'}
-                          {item.reminderMeta?.reminderCount
-                            ? ` (${item.reminderMeta.reminderCount})`
-                            : ''}
-                        </td>
-                        <td>
-                          <div className="flex flex-wrap gap-2">
-                            <StatusPill tone={getUrgencyState(item).tone}>
-                              {getUrgencyState(item).label}
-                            </StatusPill>
-                            <StatusPill tone={item.status}>{item.status}</StatusPill>
-                            {item.outcomeType ? (
-                              <StatusPill tone={item.outcomeType}>
-                                {item.outcomeType.replace(/_/g, ' ')}
-                              </StatusPill>
-                            ) : null}
-                          </div>
-                        </td>
-                        <td className="py-4">
-                          <div className="flex justify-end gap-2">
-                            <Link
-                              href={`/tenant/leads/${item.leadId}`}
-                              className="ds-button-secondary px-3 py-2"
-                            >
-                              View Lead
-                            </Link>
-                            {item.status !== 'completed' ? (
-                              <button
-                                type="button"
-                                onClick={() => setSelectedItem(item)}
-                                className="ds-button-primary px-3 py-2"
-                              >
-                                Mark Done
-                              </button>
-                            ) : null}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </DataTableSurface>
+          ) : (
+            <FollowUpPanel
+              items={followUps}
+              onComplete={(item) => setSelectedItem(item)}
+            />
+          )}
           </>
         ) : null}
       </div>

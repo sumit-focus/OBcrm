@@ -1,19 +1,19 @@
 'use client';
 
 import Link from 'next/link';
-import { type ComponentType, useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
   Building2,
   CreditCard,
-  Receipt,
   ShieldAlert,
   TrendingUp,
   Users,
   Workflow,
 } from 'lucide-react';
-import PlatformShell from '@/components/admin/platform-shell-core';
+import AnalyticsCharts, { type ChartDefinition } from '@/components/product/AnalyticsCharts';
+import DashboardCards from '@/components/product/DashboardCards';
 import {
   EmptyState,
   ErrorState,
@@ -29,18 +29,6 @@ const formatLabel = (value: string) =>
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (character) => character.toUpperCase());
 
-const getHealthTone = (score: number) => {
-  if (score >= 85) {
-    return 'completed';
-  }
-
-  if (score >= 70) {
-    return 'due_today';
-  }
-
-  return 'overdue';
-};
-
 const getBillingTone = (status: string) => {
   const normalized = String(status || '').toLowerCase();
 
@@ -52,48 +40,8 @@ const getBillingTone = (status: string) => {
     return 'due_today';
   }
 
-  if (['past_due', 'overdue', 'cancelled', 'suspended'].includes(normalized)) {
-    return 'overdue';
-  }
-
-  return normalized || 'new';
+  return 'overdue';
 };
-
-const getTopEntries = (record: Record<string, number> = {}, limit = 5) =>
-  Object.entries(record || {})
-    .sort((left, right) => Number(right[1] || 0) - Number(left[1] || 0))
-    .slice(0, limit);
-
-const StatCard = ({
-  label,
-  value,
-  helper,
-  icon: Icon,
-  accent,
-}: {
-  label: string;
-  value: string | number;
-  helper: string;
-  icon: ComponentType<{ className?: string }>;
-  accent: string;
-}) => (
-  <div className="rounded-[1.75rem] border border-slate-200 bg-white p-5 shadow-sm">
-    <div className="flex items-start justify-between gap-4">
-      <div>
-        <p className="text-[0.72rem] font-semibold uppercase tracking-[0.24em] text-slate-500">
-          {label}
-        </p>
-        <p className="mt-4 text-3xl font-semibold tracking-tight text-slate-950">{value}</p>
-        <p className="mt-2 text-sm text-slate-500">{helper}</p>
-      </div>
-      <div
-        className={`flex h-12 w-12 items-center justify-center rounded-2xl text-white shadow-lg ${accent}`}
-      >
-        <Icon className="h-5 w-5" />
-      </div>
-    </div>
-  </div>
-);
 
 export default function PlatformOverviewDashboard() {
   const [loading, setLoading] = useState(true);
@@ -122,13 +70,75 @@ export default function PlatformOverviewDashboard() {
     loadDashboard();
   }, [loadDashboard]);
 
-  const topModuleUsage = useMemo(
-    () => getTopEntries(overview?.moduleUsage || {}, 6),
-    [overview]
-  );
+  const chartDefinitions = useMemo<ChartDefinition[]>(() => {
+    const tenants = overview?.tenants || [];
+    const moduleUsage = overview?.moduleUsage || {};
+    const moduleLabels = Object.keys(moduleUsage).map(formatLabel);
+    const moduleCounts = Object.values(moduleUsage).map((value) => Number(value || 0));
+
+    return [
+      {
+        id: 'tenant-health',
+        title: 'Tenant health scores',
+        description: 'Newest tenant workspaces and their current readiness score.',
+        type: 'bar' as const,
+        data: {
+          labels: tenants.slice(0, 6).map((tenant: any) => tenant.name),
+          datasets: [
+            {
+              label: 'Health score',
+              data: tenants.slice(0, 6).map((tenant: any) => Number(tenant.healthScore || 0)),
+              backgroundColor: '#113a63',
+              borderRadius: 12,
+            },
+          ],
+        },
+      },
+      {
+        id: 'module-adoption',
+        title: 'Module adoption',
+        description: 'Highest-usage workflow modules across all active subscriptions.',
+        type: 'doughnut' as const,
+        data: {
+          labels: moduleLabels,
+          datasets: [
+            {
+              label: 'Enabled count',
+              data: moduleCounts,
+              backgroundColor: ['#113a63', '#1d4ed8', '#3b82f6', '#c49b2a', '#0f172a', '#f59e0b'],
+            },
+          ],
+        },
+      },
+      {
+        id: 'revenue-profile',
+        title: 'Commercial profile',
+        description: 'MRR, ARR, pending cash, and collected revenue from the live overview payload.',
+        type: 'line' as const,
+        data: {
+          labels: ['MRR', 'ARR', 'Pending', 'Collected'],
+          datasets: [
+            {
+              label: 'Revenue',
+              data: [
+                overview?.billingOverview?.mrr || 0,
+                overview?.billingOverview?.arr || 0,
+                overview?.billingOverview?.pendingPayments || 0,
+                overview?.billingOverview?.totalRevenue || 0,
+              ],
+              fill: true,
+              borderColor: '#1d4ed8',
+              backgroundColor: 'rgba(29, 78, 216, 0.12)',
+              tension: 0.35,
+            },
+          ],
+        },
+      },
+    ];
+  }, [overview]);
 
   return (
-    <PlatformShell>
+    <>
       {loading ? <LoadingState label="Loading platform command center..." /> : null}
       {!loading && error ? <ErrorState message={error} onRetry={loadDashboard} /> : null}
 
@@ -137,15 +147,14 @@ export default function PlatformOverviewDashboard() {
           <section className="overflow-hidden rounded-[2rem] border border-slate-200 bg-[radial-gradient(circle_at_top_left,_rgba(15,23,42,0.96),_rgba(15,23,42,0.88)_42%,_rgba(30,41,59,0.96)_100%)] p-8 text-white shadow-[0_32px_80px_rgba(15,23,42,0.28)]">
             <div className="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
               <div className="max-w-3xl">
-                <p className="text-xs font-semibold uppercase tracking-[0.28em] text-teal-200">
+                <p className="text-xs font-semibold uppercase tracking-[0.28em] text-sky-200">
                   Platform Command Center
                 </p>
                 <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">
                   Executive visibility across tenant health, billing pressure, and launch readiness.
                 </h1>
                 <p className="mt-4 max-w-2xl text-sm leading-6 text-slate-300 sm:text-base">
-                  This view now reflects the real super-admin overview payload, so tenant growth,
-                  overdue billing, onboarding risk, and support load stay visible in one place.
+                  This dashboard keeps tenant growth, overdue billing, onboarding risk, and support load visible in one polished owner view.
                 </p>
               </div>
 
@@ -165,76 +174,75 @@ export default function PlatformOverviewDashboard() {
                 </Link>
               </div>
             </div>
-
-            <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-              <StatCard
-                label="Tenants"
-                value={overview.kpis?.totalTenants || 0}
-                helper={`${overview.billingOverview?.activeTenants || 0} active subscriptions`}
-                icon={Building2}
-                accent="bg-slate-900"
-              />
-              <StatCard
-                label="Users"
-                value={overview.kpis?.totalUsers || 0}
-                helper={`${overview.kpis?.totalBranches || 0} active branches`}
-                icon={Users}
-                accent="bg-teal-600"
-              />
-              <StatCard
-                label="MRR"
-                value={formatCurrency(overview.billingOverview?.mrr || 0)}
-                helper={`${formatCurrency(overview.billingOverview?.arr || 0)} ARR run-rate`}
-                icon={TrendingUp}
-                accent="bg-violet-600"
-              />
-              <StatCard
-                label="Collected"
-                value={formatCurrency(overview.billingOverview?.totalRevenue || 0)}
-                helper={`${overview.billingOverview?.totalInvoices || 0} owner invoices tracked`}
-                icon={CreditCard}
-                accent="bg-emerald-600"
-              />
-            </div>
           </section>
 
-          <section className="grid gap-4 xl:grid-cols-4">
-            <StatCard
-              label="Past Due"
-              value={overview.supportTools?.pastDueTenants || 0}
-              helper="Tenants with billing pressure"
-              icon={ShieldAlert}
-              accent="bg-rose-600"
-            />
-            <StatCard
-              label="Low Health"
-              value={overview.supportTools?.lowHealthTenants || 0}
-              helper="Tenants below health score 70"
-              icon={AlertTriangle}
-              accent="bg-amber-500"
-            />
-            <StatCard
-              label="Onboarding Alerts"
-              value={overview.supportTools?.onboardingAlerts || 0}
-              helper="Tenants needing setup intervention"
-              icon={Workflow}
-              accent="bg-sky-600"
-            />
-            <StatCard
-              label="Pending Cash"
-              value={formatCurrency(overview.billingOverview?.pendingPayments || 0)}
-              helper={`${overview.billingOverview?.overdueInvoices || 0} overdue invoices`}
-              icon={Receipt}
-              accent="bg-indigo-600"
-            />
-          </section>
+          <DashboardCards
+            items={[
+              {
+                label: 'Tenants',
+                value: overview.kpis?.totalTenants || 0,
+                helper: `${overview.billingOverview?.activeTenants || 0} active subscriptions`,
+                icon: Building2,
+                tone: 'slate',
+              },
+              {
+                label: 'Users',
+                value: overview.kpis?.totalUsers || 0,
+                helper: `${overview.kpis?.totalBranches || 0} active branches`,
+                icon: Users,
+                tone: 'sky',
+              },
+              {
+                label: 'MRR',
+                value: formatCurrency(overview.billingOverview?.mrr || 0),
+                helper: `${formatCurrency(overview.billingOverview?.arr || 0)} ARR run-rate`,
+                icon: TrendingUp,
+                tone: 'indigo',
+              },
+              {
+                label: 'Past due',
+                value: overview.supportTools?.pastDueTenants || 0,
+                helper: 'Tenants with billing pressure',
+                icon: ShieldAlert,
+                tone: 'amber',
+              },
+            ]}
+          />
 
-          <div className="grid gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(320px,0.75fr)]">
+          <AnalyticsCharts
+            title="Platform analytics"
+            description="Minimal executive charts with current tenant health, adoption, and billing visibility."
+            insights={[
+              {
+                label: 'Collected',
+                value: formatCurrency(overview.billingOverview?.totalRevenue || 0),
+                helper: `${overview.billingOverview?.totalInvoices || 0} tracked invoices`,
+              },
+              {
+                label: 'Pending cash',
+                value: formatCurrency(overview.billingOverview?.pendingPayments || 0),
+                helper: `${overview.billingOverview?.overdueInvoices || 0} overdue invoices`,
+              },
+              {
+                label: 'Low health',
+                value: overview.supportTools?.lowHealthTenants || 0,
+                helper: 'Tenants below health score 70',
+              },
+              {
+                label: 'Onboarding alerts',
+                value: overview.supportTools?.onboardingAlerts || 0,
+                helper: 'Requires launch intervention',
+              },
+            ]}
+            charts={chartDefinitions}
+          />
+
+          <div className="grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
             <section className="rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
-                    Tenant Oversight
+                    Tenant oversight
                   </p>
                   <h2 className="mt-2 text-2xl font-semibold text-slate-950">
                     Production tenants, health, and warning load
@@ -271,9 +279,6 @@ export default function PlatformOverviewDashboard() {
                         <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
                           Footprint
                         </th>
-                        <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                          Warnings
-                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
@@ -288,15 +293,12 @@ export default function PlatformOverviewDashboard() {
                             </div>
                           </td>
                           <td className="px-4 py-4">
-                            <StatusPill tone="new">{formatLabel(tenant.plan || 'custom')}</StatusPill>
+                            <StatusPill tone="pending">{formatLabel(tenant.plan || 'custom')}</StatusPill>
                           </td>
                           <td className="px-4 py-4">
-                            <div className="flex items-center gap-3">
-                              <StatusPill tone={getHealthTone(Number(tenant.healthScore || 0))}>
-                                {tenant.healthScore || 0}
-                              </StatusPill>
-                              <span className="text-sm text-slate-500">health score</span>
-                            </div>
+                            <StatusPill tone={Number(tenant.healthScore || 0) >= 85 ? 'completed' : Number(tenant.healthScore || 0) >= 70 ? 'due_today' : 'overdue'}>
+                              {tenant.healthScore || 0}
+                            </StatusPill>
                           </td>
                           <td className="px-4 py-4">
                             <div className="space-y-2">
@@ -313,22 +315,6 @@ export default function PlatformOverviewDashboard() {
                             <p className="mt-1">{tenant.branchCount || 0} branches</p>
                             <p className="mt-1">{(tenant.countries || []).join(', ') || 'No country set'}</p>
                           </td>
-                          <td className="px-4 py-4">
-                            {tenant.warnings?.length ? (
-                              <div className="space-y-2">
-                                {tenant.warnings.slice(0, 2).map((warning: string) => (
-                                  <p
-                                    key={warning}
-                                    className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800"
-                                  >
-                                    {warning}
-                                  </p>
-                                ))}
-                              </div>
-                            ) : (
-                              <p className="text-sm text-slate-500">No active warnings.</p>
-                            )}
-                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -344,47 +330,52 @@ export default function PlatformOverviewDashboard() {
               )}
             </section>
 
-            <div className="space-y-6">
-              <section className="rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
+            <section className="space-y-6">
+              <div className="rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
                 <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
-                  Module Adoption
+                  Support tools
                 </p>
-                <h2 className="mt-2 text-xl font-semibold text-slate-950">
-                  Most enabled workflow modules
-                </h2>
-
-                {topModuleUsage.length ? (
-                  <div className="mt-5 space-y-3">
-                    {topModuleUsage.map(([moduleName, count]) => (
-                      <div
-                        key={moduleName}
-                        className="rounded-[1.2rem] border border-slate-200 bg-slate-50 px-4 py-3"
-                      >
-                        <div className="flex items-center justify-between gap-4">
-                          <p className="font-semibold text-slate-900">{formatLabel(moduleName)}</p>
-                          <StatusPill tone="completed">{count}</StatusPill>
-                        </div>
+                <div className="mt-4 space-y-3">
+                  <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4">
+                    <div className="flex items-center gap-3">
+                      <AlertTriangle className="h-5 w-5 text-amber-600" />
+                      <div>
+                        <p className="font-semibold text-amber-900">Low health tenants</p>
+                        <p className="text-sm text-amber-700">
+                          {overview.supportTools?.lowHealthTenants || 0} workspaces need executive attention.
+                        </p>
                       </div>
-                    ))}
+                    </div>
                   </div>
-                ) : (
-                  <div className="mt-5">
-                    <EmptyState
-                      title="No module usage yet"
-                      description="Enabled features will appear once subscriptions start using workflow modules."
-                    />
+                  <div className="rounded-2xl border border-sky-200 bg-sky-50 px-4 py-4">
+                    <div className="flex items-center gap-3">
+                      <Workflow className="h-5 w-5 text-sky-600" />
+                      <div>
+                        <p className="font-semibold text-sky-900">Onboarding alerts</p>
+                        <p className="text-sm text-sky-700">
+                          {overview.supportTools?.onboardingAlerts || 0} launch paths need setup intervention.
+                        </p>
+                      </div>
+                    </div>
                   </div>
-                )}
-              </section>
+                  <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-4">
+                    <div className="flex items-center gap-3">
+                      <CreditCard className="h-5 w-5 text-rose-600" />
+                      <div>
+                        <p className="font-semibold text-rose-900">Overdue invoices</p>
+                        <p className="text-sm text-rose-700">
+                          {overview.billingOverview?.overdueInvoices || 0} invoices remain unpaid.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
 
-              <section className="rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
                 <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
-                  Recent Activity
+                  Recent activity
                 </p>
-                <h2 className="mt-2 text-xl font-semibold text-slate-950">
-                  Latest owner and tenant events
-                </h2>
-
                 {overview.recentAuditLogs?.length ? (
                   <div className="mt-5 space-y-3">
                     {overview.recentAuditLogs.slice(0, 6).map((log: any, index: number) => (
@@ -419,11 +410,11 @@ export default function PlatformOverviewDashboard() {
                     />
                   </div>
                 )}
-              </section>
-            </div>
+              </div>
+            </section>
           </div>
         </div>
       ) : null}
-    </PlatformShell>
+    </>
   );
 }

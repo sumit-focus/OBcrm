@@ -4,10 +4,10 @@ export const DEFAULT_BRANDING = {
   companyName: 'Trust Education CRM',
   logo: '',
   favicon: '',
-  primaryColor: '#0f766e',
+  primaryColor: '#113a63',
   secondaryColor: '#0f172a',
-  accentColor: '#14b8a6',
-  fontFamily: 'Inter',
+  accentColor: '#c49b2a',
+  fontFamily: 'var(--font-sans)',
   loginHeading: 'Sign in to your education operations workspace',
   loginSubheading:
     'Manage counselling, applications, billing, and branch operations from one tenant-safe CRM.',
