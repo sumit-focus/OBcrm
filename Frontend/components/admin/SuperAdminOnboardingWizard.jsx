@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, RefreshCcw, Sparkles, Wand2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, RefreshCcw, Sparkles } from 'lucide-react';
 import {
   ErrorState,
   LoadingState,
@@ -97,22 +97,6 @@ const normalizeList = (value = '') =>
     .map((item) => item.trim())
     .filter(Boolean);
 
-const buildPassword = () => {
-  const alphabet =
-    'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*?';
-  const values = new Uint32Array(14);
-
-  if (globalThis.crypto?.getRandomValues) {
-    globalThis.crypto.getRandomValues(values);
-  } else {
-    values.forEach((_, index) => {
-      values[index] = Math.floor(Math.random() * alphabet.length);
-    });
-  }
-
-  return Array.from(values, (value) => alphabet[value % alphabet.length]).join('');
-};
-
 const mergeWorkflowWithRecommendation = (workflow = {}) => ({
   ...createEmptyWorkflow(workflow.country || ''),
   country: workflow.country || '',
@@ -174,7 +158,6 @@ const createInitialForm = () => ({
   adminUser: {
     name: '',
     email: '',
-    password: '',
     phone: '',
     countries: '',
   },
@@ -470,8 +453,7 @@ export default function SuperAdminOnboardingWizard() {
       !form.consultancy.name ||
       !form.consultancy.email ||
       !form.adminUser.name ||
-      !form.adminUser.email ||
-      !form.adminUser.password
+      !form.adminUser.email
     ) {
       setError('Consultancy and admin details are required before activation.');
       return;
@@ -906,22 +888,14 @@ export default function SuperAdminOnboardingWizard() {
               value={form.adminUser.email}
               onChange={(event) => updateSection('adminUser', 'email', event.target.value)}
             />
-            <div className="md:col-span-2 grid gap-4 md:grid-cols-[1fr_auto]">
-              <input
-                className={inputClassName}
-                placeholder="Temporary password"
-                type="text"
-                value={form.adminUser.password}
-                onChange={(event) => updateSection('adminUser', 'password', event.target.value)}
-              />
-              <button
-                type="button"
-                onClick={() => updateSection('adminUser', 'password', buildPassword())}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
-              >
-                <Wand2 className="h-4 w-4" />
-                Generate Password
-              </button>
+            <div className="md:col-span-2 rounded-2xl border border-sky-200 bg-sky-50/80 p-4 text-sm text-slate-700">
+              <p className="font-semibold text-slate-900">Secure invite flow</p>
+              <p className="mt-2 leading-6">
+                The tenant admin password is no longer set from the platform wizard. When the
+                tenant is created, the backend will generate a one-time activation link, send it to
+                this email, and let the tenant admin create the password inside the correct tenant
+                workspace.
+              </p>
             </div>
             <input
               className={inputClassName}

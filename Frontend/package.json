@@ -10,8 +10,12 @@
     "build": "cross-env NODE_OPTIONS=--max-old-space-size=8192 next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "jest",
+    "typecheck": "tsc --noEmit -p tsconfig.ci.json",
+    "test": "npm run test:unit",
+    "test:unit": "jest --runInBand",
+    "test:e2e": "playwright test --config=playwright.release.config.ts",
     "test:watch": "jest --watch",
+    "qa:smoke": "node ./scripts/qa-smoke-check.mjs",
     "lint:fix": "next lint --fix",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,css,md}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,css,md}\"",
@@ -53,6 +57,7 @@
     "zustand": "^5.0.12"
   },
   "devDependencies": {
+    "@playwright/test": "^1.59.1",
     "@testing-library/jest-dom": "^6.4.2",
     "@testing-library/react": "^15.0.2",
     "@types/node": "^20.11.24",

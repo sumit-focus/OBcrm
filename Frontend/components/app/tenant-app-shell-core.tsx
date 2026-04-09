@@ -87,6 +87,7 @@ const NAV_ITEMS = [
   { href: '/tenant/reminders', label: 'Reminders', icon: BellRing, permission: ['followups', 'view'], description: 'Alerts and nudges' },
   { href: '/tenant/students', label: 'Students', icon: GraduationCap, permission: ['leads', 'view'], description: 'Converted record base' },
   { href: '/tenant/applications', label: 'Applications', icon: UserSquare2, permission: ['applications', 'view'], description: 'Admissions progress' },
+  { href: '/tenant/documents', label: 'Documents', icon: FileText, permission: ['applications', 'view'], description: 'Verification and missing docs' },
   { href: '/tenant/courses', label: 'Courses', icon: GraduationCap, roles: TENANT_VISIBLE_ROLES, description: 'Course and destination fit' },
   { href: '/tenant/calendar', label: 'Calendar', icon: CalendarDays, roles: TENANT_VISIBLE_ROLES, description: 'Meetings and due dates' },
   { href: '/tenant/tasks', label: 'Tasks', icon: Clock3, roles: TENANT_VISIBLE_ROLES, description: 'Daily team actions' },
@@ -125,6 +126,7 @@ const PRIMARY_LABELS = new Set([
   'Reminders',
   'Students',
   'Applications',
+  'Documents',
   'Courses',
   'Calendar',
   'Tasks',
@@ -151,10 +153,24 @@ const getWorkspaceMetaCacheKey = (user: any) =>
 
 function QuickActions({ user, onNavigate }: { user: any; onNavigate: (href: string) => void }) {
   const items = [
-    hasPermission(user, 'leads', 'create') ? { label: 'Add Lead', href: '/tenant/leads/create', icon: FilePlus2 } : null,
-    hasPermission(user, 'followups', 'create') ? { label: 'Add Follow-up', href: '/tenant/follow-ups', icon: BellRing } : null,
-    hasPermission(user, 'leads', 'convert') ? { label: 'Student Queue', href: '/tenant/students', icon: GraduationCap } : null,
-    hasPermission(user, 'tasks', 'create') ? { label: 'Create Task', href: '/tenant/tasks', icon: Clock3 } : null,
+    hasPermission(user, 'leads', 'create')
+      ? { label: 'Add lead', href: '/tenant/leads/create', icon: FilePlus2 }
+      : null,
+    hasPermission(user, 'leads', 'assign')
+      ? { label: 'Assign counsellor', href: '/tenant/leads', icon: Users }
+      : null,
+    hasPermission(user, 'followups', 'create')
+      ? { label: 'Schedule follow-up', href: '/tenant/follow-ups', icon: BellRing }
+      : null,
+    hasPermission(user, 'leads', 'edit')
+      ? { label: 'Move pipeline', href: '/tenant/pipeline', icon: Route }
+      : null,
+    hasPermission(user, 'accounting', 'create')
+      ? { label: 'Create invoice', href: '/tenant/cash-received', icon: CreditCard }
+      : null,
+    hasPermission(user, 'documents', 'upload')
+      ? { label: 'Upload docs', href: '/tenant/documents', icon: FileText }
+      : null,
   ].filter(Boolean) as { label: string; href: string; icon: any }[];
 
   if (!items.length) {
@@ -173,7 +189,7 @@ function QuickActions({ user, onNavigate }: { user: any; onNavigate: (href: stri
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
-        <DropdownMenuLabel>Workspace shortcuts</DropdownMenuLabel>
+        <DropdownMenuLabel>Workflow shortcuts</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {items.map((item) => (
           <DropdownMenuItem key={item.href} onClick={() => onNavigate(item.href)} className="gap-3 py-3">

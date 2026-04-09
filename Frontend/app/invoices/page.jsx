@@ -11,7 +11,9 @@ import {
   StatusPill,
   formatCurrency,
   formatDate,
+  formatRoleLabel,
 } from '@/components/app/shared';
+import OperationalWorkspaceHeader from '@/components/workspace/OperationalWorkspaceHeader';
 import { invoiceAPI, studentAPI } from '@/services/api';
 import { useAuth } from '@/context/AuthContext';
 
@@ -71,6 +73,9 @@ export default function InvoicesPage() {
     [form.taxPercentage, subTotal]
   );
   const activePaymentInvoice = invoices.find((invoice) => invoice._id === activePaymentInvoiceId);
+  const pendingInvoicesCount = invoices.filter((invoice) =>
+    ['draft', 'sent', 'partially-paid', 'overdue'].includes(String(invoice.status || ''))
+  ).length;
 
   const invoiceStats = useMemo(
     () => [
@@ -283,6 +288,29 @@ export default function InvoicesPage() {
 
       {isAllowed ? (
         <div className="space-y-6">
+          <OperationalWorkspaceHeader
+            branch={user?.branch?.name || 'All accessible branches'}
+            description="Finance should operate as a live collections desk, not a report page. Keep billing scope, the main action, and the next cash-control move visible at all times."
+            filters={[
+              { label: 'Collections scope', value: 'Open balances and payment ledger' },
+              { label: 'Invoice mode', value: showCreatePanel ? 'Invoice creation open' : 'Queue review' },
+              { label: 'Payment status', value: `${pendingInvoicesCount} pending action` },
+            ]}
+            nextActionDescription="Settle overdue or partially paid invoices first, then record fresh payments so applications do not stall behind finance clearance."
+            nextActionTitle={
+              pendingInvoicesCount
+                ? `Resolve ${pendingInvoicesCount} invoice${pendingInvoicesCount === 1 ? '' : 's'} awaiting action`
+                : 'Create the next invoice or record a payment'
+            }
+            primaryAction={{
+              label: showCreatePanel ? 'Close invoice creator' : 'Create invoice',
+              onClick: () => setShowCreatePanel((current) => !current),
+            }}
+            role={formatRoleLabel(user?.primaryRoleKey || user?.role)}
+            tenant={user?.company?.name || 'Tenant workspace'}
+            title="Accountant Workspace"
+          />
+
           {showCreatePanel ? (
             <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
               <div className="grid gap-4 md:grid-cols-4">

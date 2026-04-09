@@ -1,85 +1,69 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-
-const protectedRoutes = ['/tenant', '/admin', '/platform', '/counselor', '/superadmin'];
-const publicRoutes = ['/login', '/register'];
-
-const decodeTokenPayload = (token?: string | null) => {
-  if (!token) {
-    return null;
-  }
-
-  try {
-    const [, payload = ''] = token.split('.');
-    const normalizedPayload = payload.replace(/-/g, '+').replace(/_/g, '/');
-    return JSON.parse(atob(normalizedPayload));
-  } catch (error) {
-    return null;
-  }
-};
-
-const isPlatformRole = (role: string) =>
-  ['super_admin', 'super_admin_manager'].includes(String(role || '').toLowerCase());
-
-const getWorkspaceDestination = (payload: any) =>
-  isPlatformRole(payload?.primaryRoleKey || payload?.role)
-    ? '/platform/dashboard'
-    : '/tenant/dashboard';
+import {
+  LEGACY_FRONTEND_TOKEN_COOKIE,
+  WORKSPACE_SESSION_COOKIE,
+  getAuthRouteDecision,
+  getWorkspaceDestination,
+  resolveWorkspaceSession,
+} from '@/services/authWorkspace';
 
 export function middleware(request: NextRequest) {
-  const token = request.cookies.get('token')?.value;
-  const payload = decodeTokenPayload(token);
   const { pathname } = request.nextUrl;
+  const workspaceCookieValue =
+    request.cookies.get(WORKSPACE_SESSION_COOKIE)?.value || '';
+  const legacyToken = request.cookies.get(LEGACY_FRONTEND_TOKEN_COOKIE)?.value || '';
+  const session = resolveWorkspaceSession({
+    workspaceCookieValue,
+    legacyToken,
+  });
 
-  const isProtectedRoute = protectedRoutes.some((route) => pathname.startsWith(route));
-  const isPublicRoute = publicRoutes.some((route) => pathname.startsWith(route));
-  const isPlatformRoute = pathname.startsWith('/platform');
-  const isSuperAdminRoute = pathname.startsWith('/superadmin');
-  const isTenantRoute = pathname.startsWith('/tenant');
-  const workspaceDestination = getWorkspaceDestination(payload);
+  const applyCookieUpdates = (response: NextResponse) => {
+    if (session.source === 'legacy-token' && session.workspace) {
+      response.cookies.set(WORKSPACE_SESSION_COOKIE, session.workspace, {
+        path: '/',
+        sameSite: 'lax',
+        secure: request.nextUrl.protocol === 'https:',
+        maxAge: 60 * 60 * 24 * 7,
+      });
+    }
 
-  if (token && !payload) {
-    const response = isProtectedRoute
-      ? NextResponse.redirect(new URL('/login', request.url))
-      : NextResponse.next();
+    if (session.hasInvalidLegacyToken) {
+      response.cookies.delete(LEGACY_FRONTEND_TOKEN_COOKIE);
+      response.cookies.delete(WORKSPACE_SESSION_COOKIE);
+    }
 
-    response.cookies.delete('token');
     return response;
-  }
+  };
 
-  if (isProtectedRoute && !token) {
+  const decision = getAuthRouteDecision({
+    pathname,
+    workspace: session.workspace,
+  });
+
+  if (decision.action === 'redirect' && decision.destination) {
     const url = request.nextUrl.clone();
-    url.pathname = '/login';
-    return NextResponse.redirect(url);
+    url.pathname = decision.destination;
+    return applyCookieUpdates(NextResponse.redirect(url));
   }
 
-  if (isPublicRoute && token) {
+  if (session.hasInvalidLegacyToken) {
+    const fallbackUrl = request.nextUrl.clone();
+    fallbackUrl.pathname = '/login';
+    return applyCookieUpdates(NextResponse.redirect(fallbackUrl));
+  }
+
+  if (!session.isAuthenticated && pathname === '/') {
+    return applyCookieUpdates(NextResponse.next());
+  }
+
+  if (session.isAuthenticated && pathname === '/') {
     const url = request.nextUrl.clone();
-    url.pathname = workspaceDestination;
-    return NextResponse.redirect(url);
+    url.pathname = getWorkspaceDestination(session.workspace);
+    return applyCookieUpdates(NextResponse.redirect(url));
   }
 
-  if (token && payload) {
-    if (isPlatformRoute && !isPlatformRole(payload?.primaryRoleKey || payload?.role)) {
-      const url = request.nextUrl.clone();
-      url.pathname = '/tenant/dashboard';
-      return NextResponse.redirect(url);
-    }
-
-    if (isTenantRoute && isPlatformRole(payload?.primaryRoleKey || payload?.role)) {
-      const url = request.nextUrl.clone();
-      url.pathname = '/platform/dashboard';
-      return NextResponse.redirect(url);
-    }
-
-    if (isSuperAdminRoute && !isPlatformRole(payload?.primaryRoleKey || payload?.role)) {
-      const url = request.nextUrl.clone();
-      url.pathname = '/tenant/dashboard';
-      return NextResponse.redirect(url);
-    }
-  }
-
-  return NextResponse.next();
+  return applyCookieUpdates(NextResponse.next());
 }
 
 export const config = {

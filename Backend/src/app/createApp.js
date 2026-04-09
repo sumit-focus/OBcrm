@@ -7,6 +7,33 @@ const rateLimit = require('express-rate-limit');
 const mongoSanitize = require('express-mongo-sanitize');
 const { buildOriginList, isOriginAllowed } = require('../../utils/origins');
 const { registerRoutes } = require('./registerRoutes');
+const { getRuntimeMetadata } = require('../config/runtimeMetadata');
+
+const buildHealthPayload = ({ nodeEnv, isMongoConnected, isMongoConfigured }) => {
+  const runtime = getRuntimeMetadata();
+  const overallStatus = !isMongoConfigured
+    ? 'warning'
+    : isMongoConnected
+      ? 'healthy'
+      : 'degraded';
+
+  return {
+    status: overallStatus,
+    service: runtime.service,
+    version: runtime.version,
+    commitSha: runtime.commitSha,
+    environment: runtime.environment || nodeEnv,
+    uptime: process.uptime(),
+    timestamp: new Date().toISOString(),
+    checks: {
+      app: 'healthy',
+      database: !isMongoConfigured ? 'warning' : isMongoConnected ? 'healthy' : 'degraded',
+    },
+    mongo: !isMongoConfigured ? 'not_configured' : isMongoConnected ? 'connected' : 'disconnected',
+    renderServiceId: runtime.renderServiceId,
+    renderServiceName: runtime.renderServiceName,
+  };
+};
 
 function createApp({ nodeEnv = process.env.NODE_ENV || 'development' } = {}) {
   const app = express();
@@ -82,15 +109,13 @@ function createApp({ nodeEnv = process.env.NODE_ENV || 'development' } = {}) {
     const mongoose = require('mongoose');
     const isMongoConnected = mongoose.connection.readyState === 1;
     const isMongoConfigured = Boolean(process.env.MONGO_URI);
-
-    const statusCode = !isMongoConfigured ? 200 : isMongoConnected ? 200 : 503;
-
-    res.status(statusCode).json({
-      status: !isMongoConfigured ? 'warning' : isMongoConnected ? 'healthy' : 'degraded',
-      uptime: process.uptime(),
-      timestamp: new Date().toISOString(),
-      mongo: !isMongoConfigured ? 'not_configured' : isMongoConnected ? 'connected' : 'disconnected',
+    const payload = buildHealthPayload({
+      nodeEnv,
+      isMongoConnected,
+      isMongoConfigured,
     });
+
+    res.status(payload.status === 'degraded' ? 503 : 200).json(payload);
   });
 
   // Mirror health check under /api/health for platform probes that expect it
@@ -98,15 +123,13 @@ function createApp({ nodeEnv = process.env.NODE_ENV || 'development' } = {}) {
     const mongoose = require('mongoose');
     const isMongoConnected = mongoose.connection.readyState === 1;
     const isMongoConfigured = Boolean(process.env.MONGO_URI);
-
-    const statusCode = !isMongoConfigured ? 200 : isMongoConnected ? 200 : 503;
-
-    res.status(statusCode).json({
-      status: !isMongoConfigured ? 'warning' : isMongoConnected ? 'healthy' : 'degraded',
-      uptime: process.uptime(),
-      timestamp: new Date().toISOString(),
-      mongo: !isMongoConfigured ? 'not_configured' : isMongoConnected ? 'connected' : 'disconnected',
+    const payload = buildHealthPayload({
+      nodeEnv,
+      isMongoConnected,
+      isMongoConfigured,
     });
+
+    res.status(payload.status === 'degraded' ? 503 : 200).json(payload);
   });
 
   if (!isProduction) {

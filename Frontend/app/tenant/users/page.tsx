@@ -1,5 +1,5 @@
-import { redirect } from 'next/navigation';
+import TenantUsersPage from '@/apps/tenant/pages/TenantUsersPage';
 
 export default function TenantUsersRoute() {
-  redirect('/tenant/settings?panel=users');
+  return <TenantUsersPage />;
 }

@@ -1,7 +1,7 @@
 'use client';
 
-import ApplicationsPage from '@/app/applications/page';
+import TenantApplicationsLookupPage from '@/app/tenant/applications/lookup/page';
 
 export default function TenantApplicationsRoute() {
-  return <ApplicationsPage />;
+  return <TenantApplicationsLookupPage />;
 }

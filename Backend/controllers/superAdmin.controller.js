@@ -17,6 +17,7 @@ const BillingProfile = require('../models/BillingProfile');
 const NotificationTemplate = require('../models/NotificationTemplate');
 const DashboardConfig = require('../models/DashboardConfig');
 const AssignmentRuleConfig = require('../models/AssignmentRuleConfig');
+const SalesAccount = require('../models/SalesAccount');
 const TenantBillingInvoice = require('../models/TenantBillingInvoice');
 const { sendSuccess, sendError } = require('../utils/responseHandler');
 const { buildEffectiveAccess } = require('../services/accessControl.service');
@@ -49,9 +50,40 @@ const {
   updateTenantBillingInvoice,
 } = require('../services/tenantBilling.service');
 const { applyTenantOnboardingConfiguration } = require('../services/tenantOnboarding.service');
+const {
+  buildTemporaryPassword,
+  getLatestTenantAdminInvite,
+  issueTenantAdminInvite,
+  resendTenantAdminInvite,
+} = require('../services/tenantAdminInvite.service');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 const PLATFORM_TEAM_ROLES = ['super_admin', 'super_admin_manager'];
+const PLATFORM_PRIMARY_ROLE_KEYS = [
+  'super_admin',
+  'super_admin_manager',
+  'sales_manager',
+  'sales_rep',
+  'onboarding_manager',
+  'account_manager',
+];
+
+const normalizePlatformPrimaryRoleKey = (value) => {
+  const normalizedValue = String(value || 'super_admin_manager')
+    .trim()
+    .toLowerCase();
+
+  if (normalizedValue === 'super_admin') {
+    return 'super_admin';
+  }
+
+  return PLATFORM_PRIMARY_ROLE_KEYS.includes(normalizedValue)
+    ? normalizedValue
+    : 'super_admin_manager';
+};
+
+const resolvePlatformStoredRole = (primaryRoleKey) =>
+  primaryRoleKey === 'super_admin' ? 'super_admin' : 'super_admin_manager';
 
 const normalizeStatus = (company, subscription) => {
   if (!company?.isActive || company?.isPaused || subscription?.status === 'inactive') {
@@ -315,12 +347,10 @@ exports.listPlatformTeam = async (req, res) => {
 exports.createPlatformTeamUser = async (req, res) => {
   try {
     const { name, email, password } = req.body;
-    const requestedRole =
-      String(req.body.role || req.body.primaryRoleKey || 'super_admin_manager')
-        .trim()
-        .toLowerCase() === 'super_admin'
-        ? 'super_admin'
-        : 'super_admin_manager';
+    const requestedPrimaryRoleKey = normalizePlatformPrimaryRoleKey(
+      req.body.primaryRoleKey || req.body.role
+    );
+    const requestedRole = resolvePlatformStoredRole(requestedPrimaryRoleKey);
 
     if (!name || !email || !password) {
       return sendError(res, 400, 'name, email, and password are required');
@@ -345,7 +375,7 @@ exports.createPlatformTeamUser = async (req, res) => {
       email: String(email).trim().toLowerCase(),
       password,
       role: requestedRole,
-      primaryRoleKey: requestedRole,
+      primaryRoleKey: requestedPrimaryRoleKey,
       permissionBundleIds: Array.isArray(req.body.permissionBundleIds)
         ? req.body.permissionBundleIds
         : [],
@@ -372,6 +402,7 @@ exports.createPlatformTeamUser = async (req, res) => {
         after: {
           email: user.email,
           role: user.role,
+          primaryRoleKey: user.primaryRoleKey,
         },
       },
     });
@@ -403,17 +434,17 @@ exports.updatePlatformTeamUser = async (req, res) => {
 
     const requestedRole =
       typeof req.body.role === 'string' || typeof req.body.primaryRoleKey === 'string'
-        ? String(req.body.role || req.body.primaryRoleKey).trim().toLowerCase()
+        ? normalizePlatformPrimaryRoleKey(req.body.primaryRoleKey || req.body.role)
         : '';
 
     if (requestedRole) {
-      if (!PLATFORM_TEAM_ROLES.includes(requestedRole)) {
+      if (!PLATFORM_PRIMARY_ROLE_KEYS.includes(requestedRole)) {
         return sendError(res, 400, 'Invalid platform team role');
       }
       if (requestedRole === 'super_admin' && !canManagePlatformOwnerRole(req)) {
         return sendError(res, 403, 'Only the platform owner can promote another super admin.');
       }
-      user.role = requestedRole;
+      user.role = resolvePlatformStoredRole(requestedRole);
       user.primaryRoleKey = requestedRole;
     }
 
@@ -706,6 +737,7 @@ exports.getTenantDetail = async (req, res) => {
       billingPlans,
       billingProfile,
       tenantInvoices,
+      adminInvite,
     ] = await Promise.all([
       getEffectiveSubscription(company._id),
       Branch.find({ companyId: company._id, deletedAt: null })
@@ -729,6 +761,7 @@ exports.getTenantDetail = async (req, res) => {
       BillingPlanConfig.find({ isActive: true }).sort({ sortOrder: 1, name: 1 }).lean(),
       BillingProfile.findOne({ companyId: company._id }).lean(),
       getTenantBillingInvoices(company._id, { limit: 50 }),
+      getLatestTenantAdminInvite({ company }),
     ]);
 
     const health = buildHealthState({
@@ -758,6 +791,7 @@ exports.getTenantDetail = async (req, res) => {
       templates,
       billingPlans,
       billingProfile,
+      adminInvite,
       tenantInvoices,
       tenantInvoiceSummary: buildInvoiceSummary(tenantInvoices),
       auditLogs,
@@ -787,6 +821,7 @@ exports.createTenant = async (req, res) => {
     await ensureControlPlaneSeedData();
 
     const {
+      salesAccountId,
       consultancy = {},
       adminUser = {},
       plan = {},
@@ -802,17 +837,32 @@ exports.createTenant = async (req, res) => {
       templateKey,
     } = req.body;
 
+    let linkedSalesAccount = null;
+    if (salesAccountId) {
+      linkedSalesAccount = await SalesAccount.findOne({
+        _id: salesAccountId,
+        companyId: req.companyId,
+      });
+
+      if (!linkedSalesAccount) {
+        return sendError(res, 404, 'Sales account not found for tenant handoff');
+      }
+
+      if (linkedSalesAccount.tenantId) {
+        return sendError(res, 409, 'This sales account is already linked to a tenant');
+      }
+    }
+
     if (
       !consultancy.name ||
       !consultancy.email ||
       !adminUser.name ||
-      !adminUser.email ||
-      !adminUser.password
+      !adminUser.email
     ) {
       return sendError(
         res,
         400,
-        'Consultancy name/email and admin user name/email/password are required'
+        'Consultancy name/email and admin user name/email are required'
       );
     }
 
@@ -927,7 +977,7 @@ exports.createTenant = async (req, res) => {
       branchId: headOfficeBranch._id,
       name: adminUser.name,
       email: adminUser.email,
-      password: adminUser.password,
+      password: buildTemporaryPassword(),
       phone: adminUser.phone || '',
       role: 'head_office_admin',
       primaryRoleKey: 'head_office_admin',
@@ -1030,6 +1080,68 @@ exports.createTenant = async (req, res) => {
       clearAuthContextCache(company._id);
     }
 
+    if (linkedSalesAccount) {
+      linkedSalesAccount.tenantId = company._id;
+      linkedSalesAccount.onboardingStatus = workspaceIsActive
+        ? 'tenant_created'
+        : 'tenant_draft';
+      linkedSalesAccount.billingStatus = linkedSalesAccount.createInitialInvoice
+        ? 'invoice_pending'
+        : linkedSalesAccount.billingStatus || 'pending_setup';
+      linkedSalesAccount.updatedBy = req.user._id;
+      linkedSalesAccount.onboardingPayload = {
+        ...(linkedSalesAccount.onboardingPayload || {}),
+        consultancy: {
+          ...(linkedSalesAccount.onboardingPayload?.consultancy || {}),
+          name: consultancy.name,
+          email: consultancy.email,
+          country: consultancy.country || 'Nepal',
+          currency: consultancy.currency || 'USD',
+          timezone: consultancy.timezone || 'Asia/Kathmandu',
+        },
+        adminUser: {
+          ...(linkedSalesAccount.onboardingPayload?.adminUser || {}),
+          name: adminUser.name,
+          email: adminUser.email,
+          phone: adminUser.phone || '',
+        },
+        plan: {
+          ...(linkedSalesAccount.onboardingPayload?.plan || {}),
+          key: resolvedPlan.key,
+          billingCycle: plan.billingCycle || 'monthly',
+          status: plan.status || 'trial',
+        },
+      };
+
+      if (
+        linkedSalesAccount.createInitialInvoice &&
+        !linkedSalesAccount.tenantBillingInvoiceId &&
+        Number(linkedSalesAccount.contractValue || 0) > 0
+      ) {
+        const createdInvoice = await createTenantBillingInvoice({
+          companyId: company._id,
+          payload: {
+            amount: linkedSalesAccount.contractValue,
+            currency: consultancy.currency || 'USD',
+            dueDate:
+              normalizeDateValue(plan.nextBillingDate) ||
+              new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+            notes: `Initial SaaS onboarding invoice from sales account ${linkedSalesAccount._id}`,
+            planKey: linkedSalesAccount.plan || resolvedPlan.key,
+            planName: linkedSalesAccount.plan || resolvedPlan.name,
+            billingPeriodLabel: 'Initial onboarding invoice',
+          },
+          actorUserId: req.user._id,
+        });
+
+        linkedSalesAccount.tenantBillingInvoiceId = createdInvoice.invoice._id;
+        linkedSalesAccount.billingStatus =
+          createdInvoice.invoice.status === 'paid' ? 'active' : 'invoice_pending';
+      }
+
+      await linkedSalesAccount.save();
+    }
+
     let appliedTemplateSummary = null;
     if (requestedTemplateKey) {
       const template = await Template.findOne({
@@ -1068,6 +1180,37 @@ exports.createTenant = async (req, res) => {
       actorUserId: req.user._id,
     });
 
+    const finalizedCompany = await Company.findById(company._id).lean();
+    const adminInvite = await issueTenantAdminInvite({
+      company: finalizedCompany,
+      user: admin,
+      actor: req.user,
+      source: 'super_admin_tenant_creation',
+    });
+
+    await logOwnerAction(req, {
+      companyId: company._id,
+      action: 'tenant_admin_invite_sent',
+      module: 'tenants',
+      resource: 'tenant_admin_invite',
+      resourceId: adminInvite.invite._id,
+      targetId: admin._id,
+      resourceName: admin.email,
+      changes: {
+        after: {
+          userId: admin._id,
+          email: admin.email,
+          expiresAt: adminInvite.invite.expiresAt,
+          deliveryMode: adminInvite.delivery?.mode || '',
+          deliveryStatus: adminInvite.delivery?.status || 'pending',
+        },
+      },
+      status: adminInvite.deliveryFailed ? 'failure' : 'success',
+      errorMessage: adminInvite.deliveryFailed
+        ? adminInvite.deliveryError?.message || 'Invite delivery failed'
+        : '',
+    });
+
     await logOwnerAction(req, {
       companyId: company._id,
       action: 'tenant_created',
@@ -1083,6 +1226,7 @@ exports.createTenant = async (req, res) => {
             status: plan.status || 'trial',
             billingCycle: plan.billingCycle || 'monthly',
           },
+          salesAccountId: linkedSalesAccount?._id || null,
           templateKey: requestedTemplateKey || null,
           onboardingProfile,
           organizationSetup,
@@ -1106,19 +1250,104 @@ exports.createTenant = async (req, res) => {
 
     const tenantSummary = await buildTenantSummary(await Company.findById(company._id).lean());
 
-    return sendSuccess(res, 201, 'Tenant created successfully', {
+    return sendSuccess(
+      res,
+      201,
+      adminInvite.deliveryFailed
+        ? 'Tenant created, but the tenant admin invite email could not be delivered. Review SMTP and resend the invite from tenant detail.'
+        : 'Tenant created successfully',
+      {
       tenant: tenantSummary,
       admin: {
         id: admin._id,
         name: admin.name,
         email: admin.email,
       },
+      adminInvite: adminInvite.presentation,
+      inviteStatus: adminInvite.sendStatus,
+      inviteReplacementStatus: adminInvite.replacementStatus,
       appliedTemplateSummary,
       aiDashboardConfig,
       onboardingSummary,
-    });
+      }
+    );
   } catch (error) {
     return sendError(res, 500, 'Failed to create tenant', error.message);
+  }
+};
+
+exports.resendTenantInvite = async (req, res) => {
+  try {
+    const company = await Company.findById(req.params.id).lean();
+    if (!company) {
+      return sendError(res, 404, 'Tenant not found');
+    }
+
+    const resendResult = await resendTenantAdminInvite({
+      company,
+      actor: req.user,
+      source: 'super_admin_resend',
+    });
+
+    await logOwnerAction(req, {
+      companyId: company._id,
+      action: 'tenant_admin_invite_resent',
+      module: 'tenants',
+      resource: 'tenant_admin_invite',
+      resourceId: resendResult.invite._id,
+      targetId: resendResult.user?._id || resendResult.invite.userId,
+      resourceName: resendResult.user?.email || resendResult.invite.email,
+      changes: {
+        after: {
+          revokedInviteIds: resendResult.revokedInviteIds,
+          revokedCount: resendResult.revokedCount,
+          expiresAt: resendResult.invite.expiresAt,
+          deliveryMode: resendResult.delivery?.mode || '',
+          deliveryStatus: resendResult.delivery?.status || 'pending',
+          sendStatus: resendResult.sendStatus,
+          replacementStatus: resendResult.replacementStatus,
+        },
+      },
+      status: resendResult.deliveryFailed ? 'failure' : 'success',
+      errorMessage: resendResult.deliveryFailed
+        ? resendResult.deliveryError?.message || 'Invite delivery failed'
+        : '',
+    });
+
+    return sendSuccess(
+      res,
+      200,
+      resendResult.deliveryFailed
+        ? 'A fresh tenant admin invite was issued, but the email could not be delivered. Fix SMTP or resend again after the cooldown window.'
+        : 'Tenant admin invite resent successfully',
+      {
+        adminInvite: resendResult.presentation,
+        status: resendResult.sendStatus,
+        replacementStatus: resendResult.replacementStatus,
+        revokedInviteIds: resendResult.revokedInviteIds,
+        revokedCount: resendResult.revokedCount,
+      }
+    );
+  } catch (error) {
+    if (error.code === 'INVITE_USER_NOT_FOUND') {
+      return sendError(res, 404, error.message);
+    }
+
+    if (error.code === 'INVITE_ALREADY_ACCEPTED') {
+      return sendError(res, 409, error.message);
+    }
+
+    if (['INVITE_RESEND_COOLDOWN', 'INVITE_RESEND_RATE_LIMIT'].includes(error.code)) {
+      return sendError(res, 429, error.message, {
+        code: error.code,
+        status: error.status || 'blocked',
+        canRetryAt: error.canRetryAt || null,
+        retryAfterSeconds: error.retryAfterSeconds || null,
+        recentInviteCount: error.recentInviteCount || null,
+      });
+    }
+
+    return sendError(res, 500, 'Failed to resend tenant admin invite', error.message);
   }
 };
 

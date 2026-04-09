@@ -1,5 +1,12 @@
 'use client';
 
+import {
+  LEGACY_FRONTEND_TOKEN_COOKIE,
+  WORKSPACE_SESSION_COOKIE,
+  getWorkspaceValueFromUser,
+  normalizeWorkspaceValue,
+} from './authWorkspace';
+
 export const STORAGE_KEYS = {
   token: 'token',
   refreshToken: 'refreshToken',
@@ -9,15 +16,16 @@ export const STORAGE_KEYS = {
 
 export const AUTH_EXPIRED_EVENT = 'trust-education:auth-expired';
 
-const FRONTEND_SESSION_COOKIE = 'token';
 const FRONTEND_SESSION_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
 
 const canUseBrowserStorage = () => typeof window !== 'undefined';
 const canUseDocumentCookie = () =>
   typeof document !== 'undefined' && typeof document.cookie === 'string';
 const isJwtValue = (value) => typeof value === 'string' && value.split('.').length === 3;
+const shouldUseSecureCookie = () =>
+  typeof window !== 'undefined' && window.location?.protocol === 'https:';
 
-const getFrontendSessionCookie = () => {
+const getCookieValue = (cookieName) => {
   if (!canUseDocumentCookie()) {
     return null;
   }
@@ -25,43 +33,75 @@ const getFrontendSessionCookie = () => {
   const cookieEntry = document.cookie
     .split(';')
     .map((item) => item.trim())
-    .find((item) => item.startsWith(`${FRONTEND_SESSION_COOKIE}=`));
+    .find((item) => item.startsWith(`${cookieName}=`));
 
   if (!cookieEntry) {
     return null;
   }
 
-  const rawValue = cookieEntry.slice(FRONTEND_SESSION_COOKIE.length + 1);
-  const decodedValue = decodeURIComponent(rawValue || '');
-  return isJwtValue(decodedValue) ? decodedValue : null;
+  const rawValue = cookieEntry.slice(cookieName.length + 1);
+  return decodeURIComponent(rawValue || '');
 };
 
-const setFrontendSessionCookie = (token) => {
-  if (!canUseDocumentCookie() || !isJwtValue(token)) {
-    return;
-  }
-
-  document.cookie = [
-    `${FRONTEND_SESSION_COOKIE}=${encodeURIComponent(token)}`,
-    'Path=/',
-    `Max-Age=${FRONTEND_SESSION_COOKIE_MAX_AGE_SECONDS}`,
-    'SameSite=Lax',
-    'Secure',
-  ].join('; ');
-};
-
-const clearFrontendSessionCookie = () => {
+const setCookieValue = (cookieName, value) => {
   if (!canUseDocumentCookie()) {
     return;
   }
 
-  document.cookie = [
-    `${FRONTEND_SESSION_COOKIE}=`,
+  const cookieParts = [
+    `${cookieName}=${encodeURIComponent(value)}`,
+    'Path=/',
+    `Max-Age=${FRONTEND_SESSION_COOKIE_MAX_AGE_SECONDS}`,
+    'SameSite=Lax',
+  ];
+
+  if (shouldUseSecureCookie()) {
+    cookieParts.push('Secure');
+  }
+
+  document.cookie = cookieParts.join('; ');
+};
+
+const clearCookieValue = (cookieName) => {
+  if (!canUseDocumentCookie()) {
+    return;
+  }
+
+  const cookieParts = [
+    `${cookieName}=`,
     'Path=/',
     'Expires=Thu, 01 Jan 1970 00:00:00 GMT',
     'SameSite=Lax',
-    'Secure',
-  ].join('; ');
+  ];
+
+  if (shouldUseSecureCookie()) {
+    cookieParts.push('Secure');
+  }
+
+  document.cookie = cookieParts.join('; ');
+};
+
+const getLegacyFrontendTokenCookie = () => {
+  const value = getCookieValue(LEGACY_FRONTEND_TOKEN_COOKIE);
+  return isJwtValue(value) ? value : null;
+};
+
+const clearLegacyFrontendTokenCookie = () => {
+  clearCookieValue(LEGACY_FRONTEND_TOKEN_COOKIE);
+};
+
+const getWorkspaceSessionCookie = () =>
+  normalizeWorkspaceValue(getCookieValue(WORKSPACE_SESSION_COOKIE));
+
+const setWorkspaceSessionCookie = (workspaceValue) => {
+  const normalizedWorkspace = normalizeWorkspaceValue(workspaceValue);
+
+  if (!normalizedWorkspace) {
+    clearCookieValue(WORKSPACE_SESSION_COOKIE);
+    return;
+  }
+
+  setCookieValue(WORKSPACE_SESSION_COOKIE, normalizedWorkspace);
 };
 
 export const getStoredToken = () => {
@@ -69,7 +109,19 @@ export const getStoredToken = () => {
     return null;
   }
 
-  return getFrontendSessionCookie();
+  const storedToken = window.localStorage.getItem(STORAGE_KEYS.token);
+  if (isJwtValue(storedToken)) {
+    return storedToken;
+  }
+
+  const legacyCookieToken = getLegacyFrontendTokenCookie();
+  if (legacyCookieToken) {
+    window.localStorage.setItem(STORAGE_KEYS.token, legacyCookieToken);
+    clearLegacyFrontendTokenCookie();
+    return legacyCookieToken;
+  }
+
+  return null;
 };
 
 export const getStoredRefreshToken = () => {
@@ -112,21 +164,31 @@ export const getStoredSession = () => ({
   refreshToken: null,
   user: getStoredUser(),
   tenantId: getStoredTenantId(),
+  workspace: getWorkspaceSessionCookie(),
 });
 
-export const setStoredSession = ({ token, refreshToken, user, tenantId }) => {
+export const setStoredSession = (session = {}) => {
   if (!canUseBrowserStorage()) {
     return;
   }
 
-  if (isJwtValue(token)) {
-    setFrontendSessionCookie(token);
+  const { token, user, tenantId } = session;
+
+  if (typeof token === 'string' && isJwtValue(token)) {
+    window.localStorage.setItem(STORAGE_KEYS.token, token);
+    clearLegacyFrontendTokenCookie();
+  } else if (token === null) {
+    window.localStorage.removeItem(STORAGE_KEYS.token);
   }
 
   if (user) {
     localStorage.setItem(STORAGE_KEYS.user, JSON.stringify(user));
+    setWorkspaceSessionCookie(getWorkspaceValueFromUser(user));
   } else {
     localStorage.removeItem(STORAGE_KEYS.user);
+    if (token === null) {
+      clearCookieValue(WORKSPACE_SESSION_COOKIE);
+    }
   }
 
   const nextTenantId = tenantId || user?.tenantId || user?.companyId;
@@ -142,7 +204,9 @@ export const clearStoredSession = () => {
     return;
   }
 
-  clearFrontendSessionCookie();
+  clearCookieValue(WORKSPACE_SESSION_COOKIE);
+  clearLegacyFrontendTokenCookie();
+  localStorage.removeItem(STORAGE_KEYS.token);
   localStorage.removeItem(STORAGE_KEYS.user);
   localStorage.removeItem(STORAGE_KEYS.tenantId);
 };

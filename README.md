@@ -78,6 +78,10 @@ Create a Render Web Service from this repo with:
 - Root Directory: `Backend`
 - Build Command: `npm install --legacy-peer-deps`
 - Start Command: `npm start`
+
+## Release Controls
+
+Production release automation, rollback behavior, required checks, and operator commands are documented in `PRODUCTION_CONTROL_SYSTEM.md`.
 - Health Check Path: `/health`
 - Runtime: `Node`
 

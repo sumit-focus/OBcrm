@@ -1,8 +1,14 @@
 const { test, expect } = require('@playwright/test');
 
-const baseURL = process.env.BASE_URL || 'http://localhost:3000';
-const ownerEmail = process.env.QA_EMAIL || 'owner@trusteducation.com';
-const ownerPassword = process.env.QA_PASSWORD || 'StrongPassword123!';
+const baseURL = process.env.BASE_URL || process.env.QA_FRONTEND_URL || 'http://localhost:3000';
+const ownerEmail =
+  process.env.QA_SUPERADMIN_EMAIL ||
+  process.env.QA_EMAIL ||
+  'owner@trusteducation.com';
+const ownerPassword =
+  process.env.QA_SUPERADMIN_PASSWORD ||
+  process.env.QA_PASSWORD ||
+  'StrongPassword123!';
 
 function attachRuntimeCapture(page, bucket) {
   page.on('pageerror', (error) => {
@@ -72,6 +78,12 @@ test.describe('release route smoke', () => {
 
     await loginAsOwner(page);
 
+    await page.goto(`${baseURL}/tenant/dashboard`, { waitUntil: 'networkidle' });
+    await page.waitForURL(/\/platform\/dashboard/, { timeout: 30000 });
+    await expect(
+      page.getByRole('heading', { name: /multi-tenant saas overview/i })
+    ).toBeVisible();
+
     await page.goto(`${baseURL}/superadmin/roles`, { waitUntil: 'networkidle' });
     await page.waitForURL(/\/platform\/settings\?panel=roles/, { timeout: 30000 });
     await expect(
@@ -105,6 +117,10 @@ test.describe('release route smoke', () => {
     await expect(impersonateButton).toBeVisible();
     await impersonateButton.click();
 
+    await page.waitForURL(/\/tenant\/dashboard/, { timeout: 30000 });
+    await expect(page.getByText(/operational snapshot for follow-ups/i)).toBeVisible();
+
+    await page.goto(`${baseURL}/platform/dashboard`, { waitUntil: 'networkidle' });
     await page.waitForURL(/\/tenant\/dashboard/, { timeout: 30000 });
     await expect(page.getByText(/operational snapshot for follow-ups/i)).toBeVisible();
 

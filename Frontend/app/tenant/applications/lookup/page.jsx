@@ -16,7 +16,10 @@ import {
   LoadingState,
   StatusPill,
   formatDateTime,
+  formatRoleLabel,
 } from '@/components/app/shared';
+import OperationalWorkspaceHeader from '@/components/workspace/OperationalWorkspaceHeader';
+import { useAuth } from '@/context/AuthContext';
 import { applicationLookupAPI, authAPI } from '@/services/api';
 
 const DEFAULT_FILTERS = {
@@ -49,6 +52,7 @@ const toneFromPriority = (priority = '') => {
 };
 
 export default function TenantApplicationsLookupPage() {
+  const { user } = useAuth();
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [rows, setRows] = useState([]);
   const [drafts, setDrafts] = useState({});
@@ -169,6 +173,15 @@ export default function TenantApplicationsLookupPage() {
       },
     ];
   }, [meta.total, rows]);
+
+  const urgentCases = useMemo(
+    () => rows.filter((row) => row.priority === 'urgent').length,
+    [rows]
+  );
+  const missingDocsCases = useMemo(
+    () => rows.filter((row) => row.missingDocumentsCount > 0).length,
+    [rows]
+  );
 
   const updateDraft = (rowId, key, value) => {
     setDrafts((current) => ({
@@ -295,6 +308,32 @@ export default function TenantApplicationsLookupPage() {
 
       {!loading && !error ? (
         <div className="space-y-6">
+          <OperationalWorkspaceHeader
+            branch={user?.branch?.name || 'All accessible branches'}
+            description="Admissions operations need a working board, not a passive list. This workspace keeps the visible queue, the current filters, and the next action explicit while updates write straight back to the live backend."
+            filters={[
+              { label: 'Search', value: filters.search || 'All scoped applications' },
+              {
+                label: 'Status / Country',
+                value: `${filters.status || 'All statuses'} / ${filters.country || 'All countries'}`,
+              },
+              {
+                label: 'Priority / Officer',
+                value: `${filters.priority || 'All priorities'} / ${filters.officerId || 'All officers'}`,
+              },
+            ]}
+            nextActionDescription="Review urgent cases and missing-document records first, then use bulk actions to stabilize officer ownership and stage drift."
+            nextActionTitle={
+              urgentCases || missingDocsCases
+                ? `${urgentCases} urgent and ${missingDocsCases} document-blocked case${urgentCases + missingDocsCases === 1 ? '' : 's'} in scope`
+                : 'Apply the next stage or ownership update'
+            }
+            primaryAction={{ label: 'Export CSV', onClick: handleExport }}
+            role={formatRoleLabel(user?.primaryRoleKey || user?.role)}
+            tenant={user?.company?.name || 'Tenant workspace'}
+            title="Application Board"
+          />
+
           <SectionCard tone="muted">
             <SectionHeader
               eyebrow="Decision Console"

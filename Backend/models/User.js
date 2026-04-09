@@ -218,6 +218,24 @@ const userSchema = new mongoose.Schema(
 
     twoFactorSecret: String,
 
+    passwordResetTokenHash: {
+      type: String,
+      default: null,
+      select: false,
+    },
+
+    passwordResetExpiresAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+
+    passwordResetRequestedAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+
     // API Keys (for integrations)
     apiKeys: [
       {

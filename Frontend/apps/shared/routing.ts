@@ -1,11 +1,11 @@
-const getRoleKey = (user: any): string =>
-  String(user?.primaryRoleKey || user?.canonicalRole || user?.role || '')
-    .trim()
-    .toLowerCase();
+import {
+  getWorkspaceDestinationFromUser,
+  getWorkspaceValueFromUser,
+  isPlatformWorkspaceUser,
+} from '@/services/authWorkspace';
 
 export const isPlatformUser = (user: any): boolean =>
-  String(user?.workspaceZone || '').trim().toLowerCase() === 'platform' ||
-  ['super_admin', 'super_admin_manager'].includes(getRoleKey(user));
+  isPlatformWorkspaceUser(user);
 
 export const getTenantWorkspaceId = (user: any): string => {
   if (isPlatformUser(user)) {
@@ -19,7 +19,9 @@ export const hasTenantWorkspaceContext = (user: any): boolean =>
   Boolean(getTenantWorkspaceId(user));
 
 export const getDefaultWorkspacePath = (user: any): string =>
-  isPlatformUser(user) ? '/platform/dashboard' : '/tenant/dashboard';
+  getWorkspaceDestinationFromUser(user);
 
 export const getWorkspaceLabel = (user: any): string =>
-  isPlatformUser(user) ? 'Platform Workspace' : 'Tenant Workspace';
+  getWorkspaceValueFromUser(user) === 'platform'
+    ? 'Platform Workspace'
+    : 'Tenant Workspace';

@@ -1,5 +1,5 @@
-import { redirect } from 'next/navigation';
+import TenantBranchOperationsWorkspace from '@/apps/tenant/pages/TenantBranchOperationsWorkspace';
 
 export default function TenantBranchesRoute() {
-  redirect('/tenant/settings?panel=branches');
+  return <TenantBranchOperationsWorkspace />;
 }

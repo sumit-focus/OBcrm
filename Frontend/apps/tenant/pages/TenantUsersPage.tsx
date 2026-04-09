@@ -1,7 +1,7 @@
 'use client';
 
-import OrganizationPage from '@/app/organization/page';
+import TenantUserAccessWorkspace from './TenantUserAccessWorkspace';
 
 export default function TenantUsersPage() {
-  return <OrganizationPage />;
+  return <TenantUserAccessWorkspace />;
 }

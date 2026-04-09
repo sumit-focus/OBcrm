@@ -8,6 +8,7 @@ import {
   AUTH_EXPIRED_EVENT,
   clearStoredSession,
   getStoredSession,
+  getStoredToken,
   setStoredSession,
 } from '@/services/session';
 import { clearStoredWorkspaceSelection } from '@/services/workspace';
@@ -37,7 +38,7 @@ interface LoginPayload {
 interface AuthContextType {
   user: User | null;
   token: string | null;
-  login: (tokenOrPayload: string | LoginPayload, userData?: User | null) => Promise<void>;
+  login: (tokenOrPayload: string | LoginPayload, userData?: User | null) => Promise<User>;
   logout: () => Promise<void>;
   isAuthenticated: boolean;
   isLoading: boolean;
@@ -68,7 +69,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return String(value).split('.').length === 3 ? value : null;
   };
 
-  const applyAuthenticatedUser = (nextUser: User | null, nextToken: string | null = 'session') => {
+  const applyAuthenticatedUser = (
+    nextUser: User | null,
+    nextToken: string | null | undefined = undefined
+  ) => {
     if (!nextUser) {
       clearLocalAuthState();
       return;
@@ -80,7 +84,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user: nextUser,
       tenantId: nextUser?.tenantId || nextUser?.companyId,
     });
-    setToken(nextToken || 'session');
+    setToken(
+      resolvePersistedToken(nextToken || null) ||
+        (typeof nextToken === 'undefined' ? getStoredToken() : null)
+    );
     setUser(nextUser);
   };
 
@@ -126,8 +133,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     hydrateSession();
 
-    const handleAuthExpired = () => {
+    const handleAuthExpired = (event: Event) => {
       clearLocalAuthState();
+      const nextEvent = event as CustomEvent<{ reason?: string }>;
+      const nextUrl = nextEvent?.detail?.reason
+        ? `/session-expired?reason=${encodeURIComponent(nextEvent.detail.reason)}`
+        : '/session-expired';
+      router.replace(nextUrl);
     };
 
     window.addEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
@@ -136,7 +148,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isMounted = false;
       window.removeEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
     };
-  }, []);
+  }, [router]);
 
   const login = async (
     tokenOrPayload: string | LoginPayload,
@@ -165,7 +177,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw new Error('Authentication session could not be restored.');
       }
 
-      applyAuthenticatedUser(nextUser, bearerToken || 'session');
+      applyAuthenticatedUser(nextUser, bearerToken);
+      return nextUser;
     } catch (error) {
       delete apiClient.defaults.headers.common.Authorization;
       clearLocalAuthState();

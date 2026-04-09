@@ -23,6 +23,11 @@ router.post(
 router.get('/tenants', checkPlatformControlAccess('view'), controller.listTenants);
 router.post('/tenants', checkPlatformControlAccess('manage'), controller.createTenant);
 router.get('/tenants/:id', checkPlatformControlAccess('view'), controller.getTenantDetail);
+router.post(
+  '/tenants/:id/admin-invite/resend',
+  checkPlatformControlAccess('manage'),
+  controller.resendTenantInvite
+);
 router.patch('/tenants/:id/status', checkPlatformControlAccess('manage'), controller.updateTenantStatus);
 router.put(
   '/tenants/:id/subscription',

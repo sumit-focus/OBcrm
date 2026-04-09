@@ -1,8 +1,11 @@
 const bcrypt = require('bcrypt');
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const User = require('../models/User');
 const Company = require('../models/Company');
 const Branch = require('../models/Branch');
+const AuditLog = require('../models/AuditLog');
 const { sendSuccess, sendError } = require('../utils/responseHandler');
 const { serializeAuthUser, serializeCompactUser } = require('../src/modules/auth/auth.presenter');
 const {
@@ -15,6 +18,11 @@ const {
   getDefaultRoleKey,
 } = require('../services/tenantProvisioning.service');
 const { getEffectiveSubscription } = require('../services/subscription.service');
+const {
+  acceptTenantAdminInvite,
+  buildTenantLoginUrl,
+  getInviteValidationPayload,
+} = require('../services/tenantAdminInvite.service');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
@@ -22,6 +30,16 @@ if (!JWT_SECRET) {
   process.exit(1);
 }
 const TOKEN_EXPIRES = '7d';
+const PASSWORD_RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
+
+const buildPasswordResetTokenHash = (token) =>
+  crypto.createHash('sha256').update(String(token || '')).digest('hex');
+
+const buildPasswordResetResponse = ({ token, frontendBaseUrl }) => ({
+  resetToken: token,
+  resetUrl: `${frontendBaseUrl.replace(/\/+$/, '')}/reset-password?token=${encodeURIComponent(token)}`,
+  expiresInMinutes: Math.round(PASSWORD_RESET_TOKEN_TTL_MS / (60 * 1000)),
+});
 
 // ==================== COMPANY REGISTRATION ====================
 exports.registerCompany = async (req, res) => {
@@ -191,15 +209,32 @@ exports.register = async (req, res) => {
 // ==================== LOGIN ====================
 exports.login = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    const companyId = String(req.body?.companyId || '').trim();
     if (!email || !password) {
       return sendError(res, 400, 'Email and password are required');
     }
 
-    const user = await User.findOne({ email }).select('+password');
-    if (!user) {
+    const lookupQuery = {
+      email,
+      ...(mongoose.Types.ObjectId.isValid(companyId) ? { companyId } : {}),
+    };
+    const matchedUsers = await User.find(lookupQuery).select('+password').limit(companyId ? 1 : 2);
+
+    if (!matchedUsers.length) {
       return sendError(res, 401, 'Invalid credentials');
     }
+
+    if (!companyId && matchedUsers.length > 1) {
+      return sendError(
+        res,
+        409,
+        'Multiple tenant accounts use this email. Reopen your tenant invite link or use the tenant-specific login link.'
+      );
+    }
+
+    const user = matchedUsers[0];
 
     const company = await Company.findById(user.companyId);
     if (!company) {
@@ -258,6 +293,234 @@ exports.logout = async (req, res) => {
     sendSuccess(res, 200, 'Logout successful');
   } catch (error) {
     sendError(res, 500, 'Logout failed', error.message);
+  }
+};
+
+// ==================== INVITE ACTIVATION ====================
+exports.validateTenantAdminInvite = async (req, res) => {
+  try {
+    const token = String(req.body?.token || '').trim();
+    const result = await getInviteValidationPayload(token);
+
+    if (result.state !== 'valid') {
+      const statusCode = ['expired', 'used', 'replaced'].includes(result.state) ? 410 : 400;
+      return sendError(res, statusCode, result.reason, {
+        ...(result.payload || {}),
+        state: result.state,
+      });
+    }
+
+    return sendSuccess(res, 200, 'Invite validated successfully', result.payload);
+  } catch (error) {
+    return sendError(res, 500, 'Failed to validate invite', error.message);
+  }
+};
+
+exports.acceptTenantAdminInvite = async (req, res) => {
+  try {
+    const token = String(req.body?.token || '').trim();
+    const password = String(req.body?.password || '');
+
+    if (!token || !password) {
+      return sendError(res, 400, 'Invite token and password are required');
+    }
+
+    if (password.length < 8) {
+      return sendError(res, 400, 'Password must be at least 8 characters');
+    }
+
+    const inviteResult = await acceptTenantAdminInvite({
+      token,
+      password,
+    });
+
+    if (inviteResult.state !== 'accepted') {
+      const statusCode = ['expired', 'used', 'replaced'].includes(inviteResult.state) ? 410 : 400;
+      return sendError(res, statusCode, inviteResult.reason, {
+        ...(inviteResult.payload || {}),
+        state: inviteResult.state,
+      });
+    }
+
+    const { user, company } = inviteResult;
+
+    await AuditLog.logAction(
+      {
+        companyId: company._id,
+        branchId: user.branchId || null,
+        userId: user._id,
+        userName: user.name,
+        userEmail: user.email,
+        userRole: user.role,
+        action: 'tenant_admin_invite_accepted',
+        actionType: 'auth_invite',
+        module: 'auth',
+        resource: 'tenant_admin_invite',
+        resourceId: inviteResult.invite._id,
+        targetId: user._id,
+        resourceName: company.name,
+        changes: {
+          after: {
+            acceptedAt: inviteResult.invite.usedAt,
+          },
+        },
+        status: 'success',
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      },
+      {
+        loginUrl: buildTenantLoginUrl({ companyId: company._id }),
+      }
+    );
+
+    if (!company.isActive || company.isPaused) {
+      clearAuthSessionCookie(res);
+      return sendSuccess(
+        res,
+        200,
+        'Password set successfully. This tenant workspace is not active yet.',
+        {
+          requiresActivation: true,
+          loginUrl: buildTenantLoginUrl({ companyId: company._id }),
+          companyId: company._id,
+          tenantName: company.name,
+          supportEmail: company?.settings?.supportEmail || company?.email || '',
+          workspaceState:
+            String(company.pauseReason || '').trim().toLowerCase() ===
+            'awaiting platform activation'
+              ? 'awaiting_activation'
+              : 'inactive',
+          pauseReason: company.pauseReason || '',
+        }
+      );
+    }
+
+    await ensureCompanySaaSSetup(user.companyId);
+    const subscription = await getEffectiveSubscription(user.companyId, {
+      includeUsage: false,
+    });
+    const fullUser = await User.findById(user._id).select('-password');
+    const serializedUser = await serializeAuthUser(fullUser, company, {
+      subscription,
+    });
+
+    const sessionToken = jwt.sign(
+      {
+        userId: user._id,
+        companyId: user.companyId,
+        role: user.role,
+        primaryRoleKey: fullUser.primaryRoleKey || user.role,
+        email: user.email,
+      },
+      JWT_SECRET,
+      { expiresIn: TOKEN_EXPIRES }
+    );
+
+    setAuthSessionCookie(res, sessionToken);
+
+    return sendSuccess(res, 200, 'Invite accepted successfully', {
+      token: sessionToken,
+      user: serializedUser,
+      redirectPath: '/tenant/dashboard',
+      invite: {
+        companyId: company._id,
+        tenantName: company.name,
+        acceptedAt: inviteResult.invite.usedAt,
+      },
+    });
+  } catch (error) {
+    return sendError(res, 500, 'Failed to accept invite', error.message);
+  }
+};
+
+// ==================== PASSWORD RECOVERY ====================
+exports.requestPasswordReset = async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    if (!email) {
+      return sendError(res, 400, 'Email is required');
+    }
+
+    const user = await User.findOne({ email }).select('+passwordResetTokenHash +passwordResetExpiresAt');
+    if (!user || !user.isActive) {
+      return sendSuccess(
+        res,
+        200,
+        'If that account exists, a reset link has been prepared.'
+      );
+    }
+
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const tokenHash = buildPasswordResetTokenHash(rawToken);
+    const expiresAt = new Date(Date.now() + PASSWORD_RESET_TOKEN_TTL_MS);
+
+    user.passwordResetTokenHash = tokenHash;
+    user.passwordResetExpiresAt = expiresAt;
+    user.passwordResetRequestedAt = new Date();
+    await user.save();
+
+    const frontendBaseUrl =
+      process.env.FRONTEND_URL ||
+      String(process.env.FRONTEND_URLS || '')
+        .split(',')
+        .map((value) => String(value || '').trim())
+        .find(Boolean) ||
+      'http://localhost:3000';
+
+    const payload = {
+      message: 'If that account exists, a reset link has been prepared.',
+    };
+
+    if ((process.env.NODE_ENV || 'development') !== 'production') {
+      payload.recovery = buildPasswordResetResponse({
+        token: rawToken,
+        frontendBaseUrl,
+      });
+    }
+
+    return sendSuccess(res, 200, payload.message, payload);
+  } catch (error) {
+    return sendError(res, 500, 'Failed to prepare the password reset flow', error.message);
+  }
+};
+
+exports.resetPassword = async (req, res) => {
+  try {
+    const token = String(req.body?.token || '').trim();
+    const password = String(req.body?.password || '');
+
+    if (!token || !password) {
+      return sendError(res, 400, 'Reset token and password are required');
+    }
+
+    if (password.length < 8) {
+      return sendError(res, 400, 'Password must be at least 8 characters');
+    }
+
+    const tokenHash = buildPasswordResetTokenHash(token);
+    const user = await User.findOne({
+      passwordResetTokenHash: tokenHash,
+      passwordResetExpiresAt: { $gt: new Date() },
+      isActive: true,
+    }).select('+passwordResetTokenHash +passwordResetExpiresAt +password');
+
+    if (!user) {
+      return sendError(res, 400, 'The reset link is invalid or has expired');
+    }
+
+    user.password = password;
+    user.passwordResetTokenHash = null;
+    user.passwordResetExpiresAt = null;
+    user.passwordResetRequestedAt = null;
+    user.loginAttempts = 0;
+    user.lockUntil = null;
+    await user.save();
+
+    clearAuthSessionCookie(res);
+
+    return sendSuccess(res, 200, 'Password reset successful');
+  } catch (error) {
+    return sendError(res, 500, 'Failed to reset password', error.message);
   }
 };
 

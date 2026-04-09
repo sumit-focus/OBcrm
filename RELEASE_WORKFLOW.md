@@ -1,28 +1,12 @@
 # Trust CRM/ERP Release Workflow
 
-## Core Rule
+The authoritative production release design now lives in `PRODUCTION_CONTROL_SYSTEM.md`.
 
-main = production-stable only. Never push untested changes.
+Short version:
 
-## Feature Workflow
-
-1. `git checkout -b blackboxai/[feature-name]`
-2. Implement + test locally (npm run lint && npx tsc --noEmit && npm run build)
-3. git commit -m 'feat: ...' or 'fix: ...'
-4. git push origin [branch]
-5. Vercel auto-deploys preview. Test it.
-6. If preview green + manual test pass, create PR to main.
-7. Merge after review/CI pass.
-
-## Pre-Merge Checklist
-
-- [ ] lint clean
-- [ ] TS noEmit
-- [ ] npm run build succeeds
-- [ ] Vercel preview 200 on key pages
-- [ ] No console errors
-- [ ] Backend API calls work
-
-## Emergency
-
-Direct main push only if critical security/hotfix + preview tested on feature branch first.
+1. Work on `feature/*` or `fix/*`.
+2. Promote candidates through `release/*`.
+3. Use `release/staging` for persistent backend preview proof.
+4. Merge to `main` only after required checks pass.
+5. Let `deploy-production.yml` verify health + smoke before the release is considered healthy.
+6. If production verification fails, `rollback-or-fail.yml` restores the latest stable `prod-*` tag.

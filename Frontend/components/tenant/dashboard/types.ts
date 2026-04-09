@@ -80,6 +80,12 @@ export type LeadItem = {
   leadSource?: string;
   source?: string;
   sourceName?: string;
+  assignedCounsellor?: { name?: string };
+  createdAt?: string;
+  convertedToStudent?: boolean;
+  followUps?: Array<{ status?: string }>;
+  branchName?: string;
+  branchId?: { name?: string } | string;
 };
 
 export type PipelineData = {
@@ -109,6 +115,7 @@ export type BranchPerformanceItem = {
   branchName: string;
   leads: number;
   converted: number;
+  overdueFollowUps?: number;
 };
 
 export type TenantDashboardData = {

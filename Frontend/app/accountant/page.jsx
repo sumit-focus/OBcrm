@@ -1,5 +1,5 @@
-import { redirect } from 'next/navigation';
+import InvoicesPage from '@/app/invoices/page';
 
 export default function AccountantPage() {
-  redirect('/tenant/dashboard');
+  return <InvoicesPage />;
 }

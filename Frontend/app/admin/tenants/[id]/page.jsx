@@ -3,7 +3,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { AlertTriangle, BadgeCheck, CreditCard, Globe2, Sparkles, Users } from 'lucide-react';
+import {
+  AlertTriangle,
+  BadgeCheck,
+  CreditCard,
+  Globe2,
+  Send,
+  ShieldAlert,
+  Sparkles,
+  Users,
+} from 'lucide-react';
 import {
   ErrorState,
   LoadingState,
@@ -56,6 +65,7 @@ export default function SuperAdminTenantDetailPage() {
   const { login } = useAuth();
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [actionNotice, setActionNotice] = useState('');
   const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'overview');
   const [selectedTemplateKey, setSelectedTemplateKey] = useState('');
   const [manualInvoiceForm, setManualInvoiceForm] = useState({
@@ -145,6 +155,60 @@ export default function SuperAdminTenantDetailPage() {
   }, [loadDetail]);
 
   const error = actionError || storeError;
+  const adminInvite = detail?.adminInvite || null;
+  const inviteStatusLabel =
+    {
+      pending: 'Pending',
+      delivery_failed: 'Delivery failed',
+      expired: 'Expired',
+      used: 'Accepted',
+      replaced: 'Replaced',
+      missing: 'Missing',
+    }[adminInvite?.state] || 'Unknown';
+  const inviteTone =
+    adminInvite?.state === 'used'
+      ? 'completed'
+      : adminInvite?.state === 'pending'
+        ? 'due_today'
+        : adminInvite?.state === 'delivery_failed'
+          ? 'overdue'
+          : adminInvite?.state === 'expired'
+            ? 'overdue'
+            : adminInvite?.state === 'replaced'
+              ? 'pending'
+              : 'pending';
+  const resendEligibility = adminInvite?.resendEligibility || null;
+  const deliveryErrorSummary =
+    adminInvite?.deliveryErrorSummary ||
+    adminInvite?.delivery?.errorMessageSafe ||
+    adminInvite?.delivery?.errorMessage ||
+    '';
+  const resendDisabled =
+    saving || adminInvite?.state === 'used' || resendEligibility?.canResendNow === false;
+  const resendStatusLabel =
+    resendEligibility?.state === 'cooldown_active'
+      ? 'Cooldown active'
+      : resendEligibility?.state === 'daily_limit_reached'
+        ? 'Daily limit reached'
+        : resendEligibility?.state === 'invite_already_used'
+          ? 'Invite already accepted'
+          : 'Can resend now';
+  const resendStatusTone =
+    resendEligibility?.state === 'can_resend_now' ? 'completed' : 'pending';
+  const resendGuidance =
+    resendEligibility?.state === 'cooldown_active'
+      ? `A fresh invite was just sent. Resend unlocks after ${
+          resendEligibility?.canRetryAt
+            ? formatDateTime(resendEligibility.canRetryAt)
+            : 'the cooldown window'
+        }.`
+      : resendEligibility?.state === 'daily_limit_reached'
+        ? `This tenant admin invite hit the 24-hour safety limit of ${
+            resendEligibility?.dailyLimit || 0
+          } sends.`
+        : adminInvite?.state === 'used'
+          ? 'This invite has already been accepted. Use password recovery if access needs to be restored.'
+          : 'A fresh secure invite can be sent now. Older pending invites are revoked automatically.';
 
   const metrics = useMemo(
     () => [
@@ -327,12 +391,38 @@ export default function SuperAdminTenantDetailPage() {
     }
   };
 
+  const handleResendInvite = async () => {
+    setSaving(true);
+    setActionError('');
+    setActionNotice('');
+    try {
+      const response = await superAdminAPI.resendTenantInvite(id);
+      setActionNotice(
+        response?.data?.message || 'Tenant admin invite resend completed.'
+      );
+      await loadDetail();
+    } catch (requestError) {
+      setActionError(
+        requestError?.response?.data?.message ||
+          requestError?.message ||
+          'Failed to resend the tenant admin invite.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (loadingTenantDetail) {
     return <LoadingState label="Loading tenant workspace..." />;
   }
 
   return (
     <div className="space-y-8">
+      {actionNotice ? (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          {actionNotice}
+        </div>
+      ) : null}
       {error ? <ErrorState message={error} onRetry={loadDetail} /> : null}
 
       <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -906,6 +996,118 @@ export default function SuperAdminTenantDetailPage() {
         </section>
 
         <aside className="space-y-6">
+          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Tenant Admin Invite</p>
+                <p className="mt-2 text-lg font-semibold text-slate-950">
+                  {detail?.tenant?.adminContact?.email || adminInvite?.email || 'No tenant admin email'}
+                </p>
+              </div>
+              <ShieldAlert className="h-8 w-8 text-slate-400" />
+            </div>
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              <StatusPill tone={inviteTone}>{inviteStatusLabel}</StatusPill>
+              {adminInvite?.delivery?.status ? (
+                <StatusPill
+                  tone={adminInvite.delivery.status === 'sent' ? 'completed' : 'overdue'}
+                >
+                  Delivery {adminInvite.delivery.status}
+                </StatusPill>
+              ) : null}
+              {adminInvite?.workspaceState ? (
+                <StatusPill
+                  tone={adminInvite.workspaceState === 'active' ? 'completed' : 'pending'}
+                >
+                  Workspace {adminInvite.workspaceState.replace(/_/g, ' ')}
+                </StatusPill>
+              ) : null}
+              {resendEligibility ? (
+                <StatusPill tone={resendStatusTone}>{resendStatusLabel}</StatusPill>
+              ) : null}
+            </div>
+
+            <div className="mt-4 space-y-2 text-sm text-slate-600">
+              <p>
+                Last sent:{' '}
+                <span className="font-semibold text-slate-900">
+                  {adminInvite?.lastSentAt ? formatDateTime(adminInvite.lastSentAt) : 'Not sent yet'}
+                </span>
+              </p>
+              <p>
+                Expires:{' '}
+                <span className="font-semibold text-slate-900">
+                  {adminInvite?.expiresAt ? formatDateTime(adminInvite.expiresAt) : 'Not available'}
+                </span>
+              </p>
+              <p>
+                Login link:{' '}
+                <span className="font-semibold text-slate-900 break-all">
+                  {adminInvite?.loginUrl || '/login'}
+                </span>
+              </p>
+              {detail?.tenant?.pauseReason ? (
+                <p>
+                  Workspace note:{' '}
+                  <span className="font-semibold text-slate-900">
+                    {detail.tenant.pauseReason}
+                  </span>
+                </p>
+              ) : null}
+            </div>
+
+            {adminInvite?.inviteUrl ? (
+              <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500">
+                Preview activation link available in non-production mode for verification:
+                <div className="mt-2 break-all font-medium text-slate-700">{adminInvite.inviteUrl}</div>
+              </div>
+            ) : null}
+
+            <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 text-sm text-slate-600">
+              <p className="font-semibold text-slate-900">Resend readiness</p>
+              <p className="mt-2 leading-6">{resendGuidance}</p>
+              {resendEligibility?.recentInviteCount ? (
+                <p className="mt-2 leading-6">
+                  Sends in the last 24 hours:{' '}
+                  <span className="font-semibold text-slate-900">
+                    {resendEligibility.recentInviteCount}
+                  </span>
+                  {resendEligibility?.dailyLimit ? ` / ${resendEligibility.dailyLimit}` : ''}
+                </p>
+              ) : null}
+            </div>
+
+            {deliveryErrorSummary ? (
+              <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4 text-sm text-amber-900">
+                <p className="font-semibold">Last delivery issue</p>
+                <p className="mt-2 leading-6">{deliveryErrorSummary}</p>
+                <p className="mt-2 leading-6 text-amber-800">
+                  The invite record still exists. After SMTP is healthy and resend is eligible, send
+                  a fresh invite instead of reusing an older link.
+                </p>
+              </div>
+            ) : null}
+
+            <button
+              type="button"
+              onClick={handleResendInvite}
+              disabled={resendDisabled}
+              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
+            >
+              <Send className="h-4 w-4" />
+              {saving ? 'Resending...' : 'Resend invite'}
+            </button>
+
+            {adminInvite?.state === 'used' || resendEligibility?.canResendNow === false ? (
+              <p className="mt-3 text-sm text-slate-500">
+                {adminInvite?.state === 'used'
+                  ? 'This invite has already been accepted. If the tenant admin needs access recovery, use the password reset flow instead of sending a new activation invite.'
+                  : resendGuidance}
+              </p>
+            ) : null}
+          </section>
+
           <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Health Score</p>
             <div className="mt-4 flex items-center justify-between gap-3">

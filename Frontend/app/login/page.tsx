@@ -1,31 +1,87 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
-import { useRouter } from 'next/navigation';
-import { AlertCircle, ArrowRight, Building2, KeyRound } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { AlertCircle, ArrowRight, Building2, KeyRound, ShieldCheck } from 'lucide-react';
+import PortalShell from '@/components/portal/PortalShell';
 import { useAuth } from '@/context/AuthContext';
-import { authAPI } from '@/services/api';
+import { authAPI, publicAPI } from '@/services/api';
 import { getApiErrorMessage } from '@/services/apiUtils';
+import { normalizeBranding } from '@/services/branding';
 import { getDefaultWorkspacePath } from '@/apps/shared/routing';
 
 const initialForm = {
   email: '',
   password: '',
+  companyId: '',
 };
 
 export default function LoginPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { isAuthenticated, isLoading, login, user } = useAuth();
-  const [form, setForm] = useState(initialForm);
+  const presetCompanyId = useMemo(() => searchParams.get('companyId') || '', [searchParams]);
+  const presetEmail = useMemo(() => searchParams.get('email') || '', [searchParams]);
+  const [form, setForm] = useState({
+    ...initialForm,
+    email: presetEmail,
+    companyId: presetCompanyId,
+  });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [branding, setBranding] = useState<any>(null);
+
+  const normalizedCompanyId = useMemo(() => form.companyId.trim(), [form.companyId]);
+  const showInactiveWorkspaceState =
+    Boolean(normalizedCompanyId) && /company is inactive/i.test(error);
 
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
       router.replace(getDefaultWorkspacePath(user));
     }
   }, [isAuthenticated, isLoading, router, user]);
+
+  useEffect(() => {
+    if (!presetCompanyId && !presetEmail) {
+      return;
+    }
+
+    setForm((current) => ({
+      ...current,
+      email: current.email || presetEmail,
+      companyId: current.companyId || presetCompanyId,
+    }));
+  }, [presetCompanyId, presetEmail]);
+
+  useEffect(() => {
+    if (!/^[a-f\d]{24}$/i.test(normalizedCompanyId)) {
+      setBranding(null);
+      return;
+    }
+
+    let active = true;
+
+    publicAPI
+      .getBranding({ companyId: normalizedCompanyId })
+      .then((response) => {
+        if (!active) {
+          return;
+        }
+
+        setBranding(normalizeBranding(response.data?.data?.branding || {}));
+      })
+      .catch(() => {
+        if (active) {
+          setBranding(null);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [normalizedCompanyId]);
 
   const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = event.target;
@@ -40,26 +96,21 @@ export default function LoginPage() {
     setSubmitting(true);
     setError('');
 
-    console.log('LOGIN REQUEST START');
-
     try {
       const response = await authAPI.login({
         email: form.email.trim(),
         password: form.password,
+        ...(normalizedCompanyId ? { companyId: normalizedCompanyId } : {}),
       });
 
-      console.log('LOGIN RESPONSE', response.data);
-
       const payload = response?.data?.data || {};
-      const loggedInUser = payload?.user || null;
-
-      await login(payload);
-      router.replace(getDefaultWorkspacePath(loggedInUser));
+      const authenticatedUser = await login(payload);
+      router.replace(getDefaultWorkspacePath(authenticatedUser));
     } catch (requestError: unknown) {
       if (axios.isAxiosError(requestError)) {
-        console.error('LOGIN ERROR', requestError.response?.data || requestError.message);
+        console.error(requestError.response?.data || requestError.message);
       } else {
-        console.error('LOGIN ERROR', requestError);
+        console.error(requestError);
       }
 
       setError(getApiErrorMessage(requestError, 'Login failed. Please try again.'));
@@ -69,108 +120,140 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-slate-100 px-4 py-8 sm:py-12">
-      <div className="mx-auto grid min-h-[calc(100vh-4rem)] max-w-7xl items-center gap-8 lg:grid-cols-[1.1fr_0.9fr]">
-        <section className="hidden rounded-[2.5rem] border border-slate-200/60 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-12 text-white shadow-[0_32px_96px_rgba(15,23,42,0.28)] lg:block">
-          <div className="inline-flex items-center gap-3 rounded-full border border-white/20 bg-white/8 backdrop-blur-sm px-5 py-3 text-xs font-semibold uppercase tracking-[0.3em] text-slate-200">
-            <Building2 className="h-5 w-5" />
-            Trust Education CRM
-          </div>
-          <h1 className="mt-10 max-w-lg text-5xl font-light tracking-[-0.06em] leading-[1.1] text-white">
-            Enterprise Education Management
-          </h1>
-          <p className="mt-6 max-w-xl text-lg leading-8 text-slate-300/90 font-light">
-            Streamline your counselling workflow, student progression, and operational excellence with our trusted CRM platform.
-          </p>
-          <div className="mt-12 space-y-4">
-            {[
-              ['Complete Student Lifecycle', 'From lead acquisition to enrollment and beyond'],
-              ['Multi-Tenant Architecture', 'Secure data isolation with unified oversight'],
-              ['Role-Based Access Control', 'Precision permissions for every team member'],
-              ['Real-Time Analytics', 'Actionable insights for strategic decisions'],
-            ].map(([title, detail]) => (
-              <div key={title} className="flex items-start gap-4 rounded-2xl border border-white/10 bg-white/5 backdrop-blur-sm p-5">
-                <div className="mt-1 h-2 w-2 rounded-full bg-emerald-400" />
-                <div>
-                  <p className="text-base font-medium text-white">{title}</p>
-                  <p className="mt-1 text-sm leading-6 text-slate-300/80">{detail}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="mx-auto w-full max-w-lg rounded-[2.5rem] border border-slate-200/60 bg-white/95 backdrop-blur-sm p-10 shadow-[0_32px_96px_rgba(15,23,42,0.12)] sm:p-12">
-          <div className="text-center mb-8">
-            <div className="inline-flex items-center gap-3 rounded-full bg-slate-100 px-4 py-2 text-xs font-semibold uppercase tracking-[0.24em] text-slate-600">
-              <KeyRound className="h-4 w-4" />
-              Secure Portal
+    <PortalShell
+      branding={branding}
+      eyebrow="Secure Workspace Login"
+      title="Run the tenant workspace with confidence"
+      description="Access your live operating workspace for counselling, applications, documents, billing, and tenant-safe execution."
+      aside={
+        <div className="grid gap-4 sm:grid-cols-2">
+          {[
+            ['Tenant-safe authentication', 'Every session stays scoped to the correct company and workspace boundary.'],
+            ['Invite-aware sign-in', 'Tenant-specific invite links can preselect the exact tenant context when duplicate emails exist.'],
+            ['HttpOnly session cookies', 'Authentication stays server-backed and works with secure tenant redirects.'],
+            ['Operational routing', 'Once signed in, you land in the correct tenant or platform workspace automatically.'],
+          ].map(([title, detail]) => (
+            <div key={title} className="rounded-[1.4rem] border border-white/10 bg-white/8 p-4">
+              <p className="text-sm font-semibold text-white">{title}</p>
+              <p className="mt-2 text-sm leading-6 text-slate-100/80">{detail}</p>
             </div>
-            <h2 className="mt-6 text-4xl font-light tracking-[-0.04em] text-slate-900">
-              Welcome Back
-            </h2>
-            <p className="mt-4 text-base leading-7 text-slate-600 font-light">
-              Access your workspace with your company credentials
+          ))}
+        </div>
+      }
+    >
+      <div className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold uppercase tracking-[0.22em] text-slate-600">
+        <KeyRound className="h-4 w-4" />
+        Workspace Access
+      </div>
+
+      <form className="mt-6 space-y-5" onSubmit={handleSubmit}>
+        {branding ? (
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 text-sm text-slate-600">
+            <div className="flex items-start gap-3">
+              <Building2 className="mt-0.5 h-4 w-4 flex-shrink-0 text-slate-500" />
+              <div>
+                <p className="font-semibold text-slate-900">
+                  Tenant workspace detected: {branding.companyName}
+                </p>
+                <p className="mt-1 leading-6">
+                  This login session will be scoped to the tenant from your invite or tenant-specific
+                  access link.
+                </p>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        <label className="block space-y-2">
+          <span className="text-sm font-semibold text-slate-700">Email</span>
+          <input
+            autoComplete="email"
+            className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white"
+            name="email"
+            onChange={handleChange}
+            placeholder="you@company.com"
+            type="email"
+            value={form.email}
+          />
+        </label>
+
+        <label className="block space-y-2">
+          <span className="text-sm font-semibold text-slate-700">Password</span>
+          <input
+            autoComplete="current-password"
+            className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white"
+            name="password"
+            onChange={handleChange}
+            placeholder="Enter your secure password"
+            type="password"
+            value={form.password}
+          />
+        </label>
+
+        <label className="block space-y-2">
+          <span className="text-sm font-semibold text-slate-700">Tenant ID (optional)</span>
+          <input
+            className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white"
+            name="companyId"
+            onChange={handleChange}
+            placeholder="Paste companyId if your invite prefilled it"
+            value={form.companyId}
+          />
+        </label>
+
+        {error ? (
+          <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+            <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+            <span>{error}</span>
+          </div>
+        ) : null}
+
+        {showInactiveWorkspaceState ? (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4 text-sm text-amber-900">
+            <p className="font-semibold">
+              {branding?.companyName || 'This tenant workspace'} is waiting for activation
+            </p>
+            <p className="mt-2 leading-6">
+              Your account may already be set up, but dashboard access is still blocked until the
+              platform owner activates this workspace. If you reached this page from an invite,
+              keep this tenant-specific login link and try again after activation.
+            </p>
+            <p className="mt-2 leading-6">
+              Need help? Contact{' '}
+              <span className="font-semibold">
+                {branding?.supportEmail || 'your platform support team'}
+              </span>
+              .
             </p>
           </div>
+        ) : null}
 
-          <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
-            <label className="block space-y-3">
-              <span className="text-sm font-semibold text-slate-700 uppercase tracking-[0.05em]">Email Address</span>
-              <input
-                autoComplete="email"
-                className="w-full rounded-2xl border border-slate-200/60 bg-slate-50/50 px-5 py-4 text-base text-slate-900 outline-none transition-all duration-200 focus:border-[#113a63] focus:bg-white focus:ring-4 focus:ring-[#113a63]/10 placeholder:text-slate-400"
-                name="email"
-                onChange={handleChange}
-                placeholder="Enter your work email"
-                type="email"
-                value={form.email}
-              />
-            </label>
+        {normalizedCompanyId ? (
+          <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+            <ShieldCheck className="mt-0.5 h-4 w-4 flex-shrink-0" />
+            <span>
+              Tenant-specific sign-in is enabled for this session. If the same email exists in more
+              than one tenant, the login will stay pinned to this tenant only.
+            </span>
+          </div>
+        ) : null}
 
-            <label className="block space-y-3">
-              <span className="text-sm font-semibold text-slate-700 uppercase tracking-[0.05em]">Password</span>
-              <input
-                autoComplete="current-password"
-                className="w-full rounded-2xl border border-slate-200/60 bg-slate-50/50 px-5 py-4 text-base text-slate-900 outline-none transition-all duration-200 focus:border-[#113a63] focus:bg-white focus:ring-4 focus:ring-[#113a63]/10 placeholder:text-slate-400"
-                name="password"
-                onChange={handleChange}
-                placeholder="Enter your secure password"
-                type="password"
-                value={form.password}
-              />
-            </label>
+        <button
+          className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-950 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+          disabled={submitting || !form.email.trim() || !form.password}
+          type="submit"
+        >
+          {submitting ? 'Authenticating...' : 'Access workspace'}
+          {!submitting ? <ArrowRight className="h-4 w-4" /> : null}
+        </button>
 
-            {error ? (
-              <div className="flex items-start gap-4 rounded-2xl border border-rose-200/60 bg-rose-50/80 backdrop-blur-sm px-5 py-4 text-sm text-rose-800 shadow-sm">
-                <AlertCircle className="mt-0.5 h-5 w-5 flex-shrink-0 text-rose-600" />
-                <div>
-                  <p className="font-semibold text-rose-900">Authentication Failed</p>
-                  <p className="mt-1 text-rose-700">{error}</p>
-                </div>
-              </div>
-            ) : null}
-
-            <button
-              className="inline-flex w-full items-center justify-center gap-3 rounded-2xl bg-gradient-to-r from-slate-900 to-slate-800 px-6 py-4 text-base font-semibold text-white shadow-lg transition-all duration-200 hover:from-slate-800 hover:to-slate-700 hover:shadow-xl focus:outline-none focus:ring-4 focus:ring-slate-500/20 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:from-slate-900 disabled:hover:to-slate-800"
-              disabled={submitting || !form.email.trim() || !form.password}
-              type="submit"
-            >
-              {submitting ? (
-                <>
-                  <div className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                  Authenticating...
-                </>
-              ) : (
-                <>
-                  Access Workspace
-                  <ArrowRight className="h-5 w-5" />
-                </>
-              )}
-            </button>
-          </form>
-        </section>
-      </div>
-    </div>
+        <div className="flex items-center justify-between gap-3 text-sm text-slate-500">
+          <span>Need access recovery?</span>
+          <Link className="font-semibold text-sky-700 hover:text-sky-800" href="/forgot-password">
+            Forgot password
+          </Link>
+        </div>
+      </form>
+    </PortalShell>
   );
 }

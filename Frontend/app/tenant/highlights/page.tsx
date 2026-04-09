@@ -1,14 +1,5 @@
-'use client';
-
-import TenantModulePlaceholderPage from '@/components/tenant/TenantModulePlaceholderPage';
+import { redirect } from 'next/navigation';
 
 export default function TenantHighlightsRoute() {
-  return (
-    <TenantModulePlaceholderPage
-      title="Highlights"
-      description="Review notable updates, campaign highlights, and priority notices inside the tenant workspace."
-      ctaHref="/tenant/dashboard"
-      ctaLabel="Open dashboard"
-    />
-  );
+  redirect('/tenant/dashboard');
 }

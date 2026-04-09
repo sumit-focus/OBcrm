@@ -6,6 +6,7 @@ const {
 } = require('./services/followUpReminder.service');
 const { loadEnv } = require('./src/config/loadEnv');
 const { createApp } = require('./src/app/createApp');
+const EmailService = require('./utils/EmailService');
 
 const { NODE_ENV, PORT } = loadEnv();
 const mongoTarget =
@@ -41,13 +42,8 @@ const errorHandler = require('./middleware/errorHandler');
 app.use(tracer.middleware());
 app.use(errorHandler);
 
-const server = app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT} [${NODE_ENV}]`);
-  console.log(`Allowed web origins: ${allowedOrigins.join(', ')}`);
-  console.log(`MongoDB target host: ${mongoTarget}`);
-});
-
-const io = initSocket(server);
+let server = null;
+let io = null;
 
 let isShuttingDown = false;
 const isMongoConfigured = Boolean(process.env.MONGO_URI);
@@ -128,8 +124,6 @@ mongoose.connection.on('disconnected', () => {
   scheduleMongoReconnect();
 });
 
-void connectMongo();
-
 const shutdown = (signal) => {
   isShuttingDown = true;
   console.log(`\n${signal} received. Closing server gracefully...`);
@@ -139,17 +133,48 @@ const shutdown = (signal) => {
     mongoRetryHandle = null;
   }
 
-  io.close();
+  if (io) {
+    io.close();
+  }
   stopReminderScheduler();
   stopReminderSchedulers();
-  server.close(() => {
-    console.log('HTTP server closed.');
-    mongoose.connection.close(false, () => {
-      console.log('MongoDB connection closed.');
-      process.exit(0);
+  if (server) {
+    server.close(() => {
+      console.log('HTTP server closed.');
+      mongoose.connection.close(false, () => {
+        console.log('MongoDB connection closed.');
+        process.exit(0);
+      });
     });
+    return;
+  }
+
+  mongoose.connection.close(false, () => {
+    console.log('MongoDB connection closed.');
+    process.exit(0);
   });
 };
 
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
+
+const startServer = async () => {
+  await EmailService.reportStartupStatus({
+    failOnError: NODE_ENV === 'production',
+    verifySmtp: NODE_ENV === 'production',
+  });
+
+  server = app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT} [${NODE_ENV}]`);
+    console.log(`Allowed web origins: ${allowedOrigins.join(', ')}`);
+    console.log(`MongoDB target host: ${mongoTarget}`);
+  });
+
+  io = initSocket(server);
+  void connectMongo();
+};
+
+startServer().catch((error) => {
+  console.error('Email startup check failed:', error.message);
+  process.exit(1);
+});

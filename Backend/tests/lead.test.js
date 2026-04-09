@@ -179,6 +179,49 @@ describe('Auth Session Flow', () => {
   });
 });
 
+describe('Platform Workspace Access Flow', () => {
+  it('restores the superadmin into the platform workspace and blocks tenant routes until impersonation', async () => {
+    const superAdminProfile = await request(app)
+      .get('/api/auth/me')
+      .set(auth(superAdminToken));
+
+    expect(superAdminProfile.statusCode).toBe(200);
+    expect(superAdminProfile.body.data.primaryRoleKey).toBe('super_admin');
+    expect(superAdminProfile.body.data.workspaceZone).toBe('platform');
+
+    const platformOverview = await request(app)
+      .get('/api/super-admin/overview')
+      .set(auth(superAdminToken));
+
+    expect(platformOverview.statusCode).toBe(200);
+    expect(platformOverview.body.data.kpis.totalTenants).toBeGreaterThanOrEqual(2);
+
+    const tenantRouteAttempt = await request(app)
+      .get('/api/leads')
+      .set(auth(superAdminToken));
+
+    expect(tenantRouteAttempt.statusCode).toBe(403);
+    expect(tenantRouteAttempt.body.message).toMatch(/Platform users can only access platform routes directly/i);
+  });
+
+  it('keeps tenant users inside the tenant workspace and blocks platform control routes', async () => {
+    const tenantProfile = await request(app)
+      .get('/api/auth/me')
+      .set(auth(adminToken));
+
+    expect(tenantProfile.statusCode).toBe(200);
+    expect(tenantProfile.body.data.primaryRoleKey).toBe('head_office_admin');
+    expect(tenantProfile.body.data.workspaceZone).toBe('tenant');
+
+    const platformRouteAttempt = await request(app)
+      .get('/api/super-admin/overview')
+      .set(auth(adminToken));
+
+    expect(platformRouteAttempt.statusCode).toBe(403);
+    expect(platformRouteAttempt.body.message).toMatch(/tenant users cannot access platform control routes/i);
+  });
+});
+
 describe('Lead Core Flow', () => {
   it('creates, stores, fetches, updates, assigns, and isolates leads by tenant', async () => {
     const createResponse = await request(app)

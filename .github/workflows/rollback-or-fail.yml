@@ -1,0 +1,146 @@
+name: Rollback Or Fail
+
+on:
+  workflow_call:
+    inputs:
+      target_ref:
+        description: Git ref, SHA, latest-stable, or previous-stable
+        required: false
+        type: string
+        default: latest-stable
+      reason:
+        description: Why rollback was triggered
+        required: false
+        type: string
+        default: Production validation failed
+  workflow_dispatch:
+    inputs:
+      target_ref:
+        description: Git ref, SHA, latest-stable, or previous-stable
+        required: false
+        default: latest-stable
+      reason:
+        description: Why rollback is being triggered
+        required: false
+        default: Manual rollback requested
+
+concurrency:
+  group: production-rollback
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    name: rollback
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+
+      - name: Validate rollback secrets
+        env:
+          BACKEND_PRODUCTION_URL: ${{ secrets.BACKEND_PRODUCTION_URL }}
+          FRONTEND_PRODUCTION_URL: ${{ secrets.FRONTEND_PRODUCTION_URL }}
+          RENDER_PRODUCTION_DEPLOY_HOOK: ${{ secrets.RENDER_PRODUCTION_DEPLOY_HOOK }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: node scripts/release/env-guard.mjs --profile=rollback
+
+      - name: Prepare validation artifact directory
+        run: mkdir -p validation-artifacts
+
+      - name: Install frontend dependencies
+        working-directory: Frontend
+        run: npm ci --include=dev
+
+      - name: Install Playwright browser
+        working-directory: Frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Trigger rollback
+        env:
+          BACKEND_PRODUCTION_URL: ${{ secrets.BACKEND_PRODUCTION_URL }}
+          FRONTEND_PRODUCTION_URL: ${{ secrets.FRONTEND_PRODUCTION_URL }}
+          RENDER_PRODUCTION_DEPLOY_HOOK: ${{ secrets.RENDER_PRODUCTION_DEPLOY_HOOK }}
+          ROLLBACK_TARGET: ${{ inputs.target_ref || github.event.inputs.target_ref }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: node scripts/release/rollback-last-stable.mjs --artifact=validation-artifacts/rollback.json
+
+      - name: Resolve rollback target SHA
+        id: target
+        run: |
+          set -euo pipefail
+          TARGET_SHA=$(node -e "const fs=require('fs'); const payload=JSON.parse(fs.readFileSync('validation-artifacts/rollback.json','utf8')); process.stdout.write(payload.rollbackSha || '');")
+          TARGET_REF=$(node -e "const fs=require('fs'); const payload=JSON.parse(fs.readFileSync('validation-artifacts/rollback.json','utf8')); process.stdout.write(payload.rollbackTarget || '');")
+          echo "target_sha=$TARGET_SHA" >> "$GITHUB_OUTPUT"
+          echo "target_ref=$TARGET_REF" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for frontend health after rollback
+        env:
+          EXPECTED_COMMIT_SHA: ${{ steps.target.outputs.target_sha }}
+          EXPECTED_SERVICE: frontend
+          HEALTH_URL: ${{ secrets.FRONTEND_PRODUCTION_URL }}/api/release/health
+        run: node scripts/release/wait-for-health.mjs --timeout=600000 --artifact=validation-artifacts/rollback-frontend-health.json
+
+      - name: Wait for backend health after rollback
+        env:
+          EXPECTED_COMMIT_SHA: ${{ steps.target.outputs.target_sha }}
+          EXPECTED_SERVICE: backend
+          HEALTH_URL: ${{ secrets.BACKEND_PRODUCTION_URL }}/health
+        run: node scripts/release/wait-for-health.mjs --timeout=600000 --artifact=validation-artifacts/rollback-backend-health.json
+
+      - name: Run rollback API smoke tests
+        env:
+          QA_API_URL: ${{ secrets.BACKEND_PRODUCTION_URL }}/api
+          QA_PRIMARY_TENANT_ID: ${{ secrets.QA_PRIMARY_TENANT_ID }}
+          QA_SECONDARY_TENANT_ID: ${{ secrets.QA_SECONDARY_TENANT_ID }}
+          QA_SUPERADMIN_EMAIL: ${{ secrets.QA_SUPERADMIN_EMAIL }}
+          QA_SUPERADMIN_PASSWORD: ${{ secrets.QA_SUPERADMIN_PASSWORD }}
+        run: node scripts/release/smoke-api.mjs --artifact=validation-artifacts/rollback-smoke-api.json
+
+      - name: Run rollback browser smoke tests
+        working-directory: Frontend
+        env:
+          BASE_URL: ${{ secrets.FRONTEND_PRODUCTION_URL }}
+          QA_SUPERADMIN_EMAIL: ${{ secrets.QA_SUPERADMIN_EMAIL }}
+          QA_SUPERADMIN_PASSWORD: ${{ secrets.QA_SUPERADMIN_PASSWORD }}
+        run: npm run test:e2e
+
+      - name: Send rollback alert
+        env:
+          ALERT_LEVEL: error
+          ALERT_MESSAGE: Rollback completed to ${{ steps.target.outputs.target_ref }} (${{ steps.target.outputs.target_sha }}). Reason: ${{ inputs.reason || github.event.inputs.reason }}
+          ALERT_TITLE: Production rollback executed
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+        run: node scripts/release/send-alert.mjs
+
+      - name: Send rollback failure alert
+        if: ${{ failure() }}
+        env:
+          ALERT_LEVEL: critical
+          ALERT_MESSAGE: Rollback workflow failed before production could be verified. Requested target: ${{ inputs.target_ref || github.event.inputs.target_ref }}. Reason: ${{ inputs.reason || github.event.inputs.reason }}
+          ALERT_TITLE: Production rollback failed
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+        run: node scripts/release/send-alert.mjs
+
+      - name: Upload rollback artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rollback-artifacts
+          path: |
+            validation-artifacts/
+            Frontend/playwright-report/release
+          if-no-files-found: warn

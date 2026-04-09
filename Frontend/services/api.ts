@@ -18,6 +18,7 @@ export const superAdminAPI = {
   getTenants: (params?: Params) => apiClient.get('/super-admin/tenants', { params }),
   getTenant: (id: string) => apiClient.get(`/super-admin/tenants/${id}`),
   createTenant: (data: Data) => apiClient.post('/super-admin/tenants', data),
+  resendTenantInvite: (id: string) => apiClient.post(`/super-admin/tenants/${id}/admin-invite/resend`),
   updateTenant: (id: string, data: Data) => apiClient.put(`/super-admin/tenants/${id}`, data),
   updateTenantStatus: (id: string, data: Data) =>
     apiClient.patch(`/super-admin/tenants/${id}/status`, data),
@@ -187,18 +188,43 @@ export const studentAPI = {
 
 export const branchAPI = {
   getBranches: (params?: Params) => apiClient.get('/branches', { params }),
+  createBranch: (data: Data) => apiClient.post('/branches', data),
   updateBranch: (id: string, data: Data) => apiClient.put(`/branches/${id}`, data),
 };
 
 export const authAPI = {
   login: (data: Data) => apiClient.post('/auth/login', data, { skipAuthHandling: true }),
+  register: (data: Data) => apiClient.post('/auth/register', data),
   logout: () => apiClient.post('/auth/logout', {}, { skipAuthHandling: true, skipGlobalErrorEvent: true }),
   getMe: () => apiClient.get('/auth/me'),
   getUsers: (params?: Params) => apiClient.get('/auth/users', { params }),
+  validateInvite: (data: Data) =>
+    apiClient.post('/auth/invite/validate', data, {
+      skipAuthHandling: true,
+      skipGlobalErrorEvent: true,
+    }),
+  acceptInvite: (data: Data) =>
+    apiClient.post('/auth/invite/accept', data, {
+      skipAuthHandling: true,
+      skipGlobalErrorEvent: true,
+    }),
+  requestPasswordReset: (data: Data) =>
+    apiClient.post('/auth/forgot-password', data, {
+      skipAuthHandling: true,
+      skipGlobalErrorEvent: true,
+    }),
+  resetPassword: (data: Data) =>
+    apiClient.post('/auth/reset-password', data, {
+      skipAuthHandling: true,
+      skipGlobalErrorEvent: true,
+    }),
 };
 
 export const organizationAPI = {
   getSummary: () => apiClient.get('/organization/summary'),
+  getRoles: () => apiClient.get('/organization/roles'),
+  getPermissionBundles: () => apiClient.get('/organization/permission-bundles'),
+  updateUserAccess: (id: string, data: Data) => apiClient.patch(`/organization/users/${id}`, data),
   getFollowUpRules: (params?: Params) => apiClient.get('/organization/followup-rules', { params }),
   updateFollowUpRules: (data: Data) => apiClient.put('/organization/followup-rules', data),
   updateSlaConfig: (data: Data) => apiClient.put('/organization/sla', data),

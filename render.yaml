@@ -7,7 +7,7 @@ services:
     buildCommand: npm install --legacy-peer-deps
     startCommand: npm start
     healthCheckPath: /health
-    autoDeploy: true
+    autoDeploy: false
     envVars:
       - key: NODE_ENV
         value: production
@@ -25,7 +25,7 @@ services:
     name: trust-education-backend-staging
     env: node
     rootDir: Backend
-    branch: feature/performance-optimization-release
+    branch: release/staging
     buildCommand: npm install --legacy-peer-deps
     startCommand: npm start
     healthCheckPath: /health

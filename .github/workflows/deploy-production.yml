@@ -1,0 +1,213 @@
+name: Deploy Production
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      target_ref:
+        description: Git ref or commit SHA to deploy
+        required: false
+        default: main
+      run_rollback_on_failure:
+        description: Trigger rollback to the latest stable tag if validation fails
+        required: false
+        type: boolean
+        default: true
+
+concurrency:
+  group: production-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  deploy-and-verify:
+    name: deploy-and-verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      target_ref: ${{ steps.meta.outputs.target_ref }}
+      target_sha: ${{ steps.meta.outputs.target_sha }}
+      release_tag: ${{ steps.tag.outputs.release_tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.target_ref || github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+
+      - name: Resolve release target
+        id: meta
+        run: |
+          set -euo pipefail
+
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.target_ref }}" ]; then
+            TARGET_REF="${{ github.event.inputs.target_ref }}"
+          else
+            TARGET_REF="${GITHUB_SHA}"
+          fi
+
+          TARGET_SHA=$(git rev-parse "$TARGET_REF")
+
+          echo "target_ref=$TARGET_REF" >> "$GITHUB_OUTPUT"
+          echo "target_sha=$TARGET_SHA" >> "$GITHUB_OUTPUT"
+          echo "RELEASE_COMMIT_SHA=$TARGET_SHA" >> "$GITHUB_ENV"
+
+      - name: Validate production deployment secrets
+        env:
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          BACKEND_PRODUCTION_URL: ${{ secrets.BACKEND_PRODUCTION_URL }}
+          FRONTEND_PRODUCTION_URL: ${{ secrets.FRONTEND_PRODUCTION_URL }}
+          QA_SUPERADMIN_EMAIL: ${{ secrets.QA_SUPERADMIN_EMAIL }}
+          QA_SUPERADMIN_PASSWORD: ${{ secrets.QA_SUPERADMIN_PASSWORD }}
+          RENDER_PRODUCTION_DEPLOY_HOOK: ${{ secrets.RENDER_PRODUCTION_DEPLOY_HOOK }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: node scripts/release/env-guard.mjs --profile=production
+
+      - name: Prepare validation artifact directory
+        run: mkdir -p validation-artifacts
+
+      - name: Install frontend dependencies
+        working-directory: Frontend
+        run: npm ci --include=dev
+
+      - name: Install Playwright browser
+        working-directory: Frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Redeploy frontend from exact ref
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        id: manual_frontend
+        working-directory: Frontend
+        env:
+          BACKEND_PRODUCTION_URL: ${{ secrets.BACKEND_PRODUCTION_URL }}
+          NEXT_PUBLIC_APP_NAME: Trust Education CRM
+          RELEASE_COMMIT_SHA: ${{ steps.meta.outputs.target_sha }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          API_BASE_URL="${BACKEND_PRODUCTION_URL}/api"
+
+          npx vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+          NEXT_PUBLIC_API_URL="$API_BASE_URL" NEXT_PUBLIC_APP_VERSION="$RELEASE_COMMIT_SHA" RELEASE_COMMIT_SHA="$RELEASE_COMMIT_SHA" npx vercel build --prod --token="$VERCEL_TOKEN"
+          RAW_URL=$(NEXT_PUBLIC_API_URL="$API_BASE_URL" NEXT_PUBLIC_APP_VERSION="$RELEASE_COMMIT_SHA" RELEASE_COMMIT_SHA="$RELEASE_COMMIT_SHA" npx vercel deploy --prebuilt --prod --yes --token="$VERCEL_TOKEN" --meta release_sha="${RELEASE_COMMIT_SHA}" 2>&1 | tee "$RUNNER_TEMP/vercel-production.log" | tail -n 1)
+
+          case "$RAW_URL" in
+            https://*) DEPLOY_URL="$RAW_URL" ;;
+            *) DEPLOY_URL="https://$RAW_URL" ;;
+          esac
+
+          echo "deploy_url=$DEPLOY_URL" >> "$GITHUB_OUTPUT"
+
+      - name: Trigger Render production deploy
+        env:
+          RENDER_PRODUCTION_DEPLOY_HOOK: ${{ secrets.RENDER_PRODUCTION_DEPLOY_HOOK }}
+          RELEASE_COMMIT_SHA: ${{ steps.meta.outputs.target_sha }}
+        run: |
+          set -euo pipefail
+
+          SEPARATOR='?'
+          case "$RENDER_PRODUCTION_DEPLOY_HOOK" in
+            *\?*) SEPARATOR='&' ;;
+          esac
+
+          curl --fail --show-error --silent --location --request POST "${RENDER_PRODUCTION_DEPLOY_HOOK}${SEPARATOR}ref=${RELEASE_COMMIT_SHA}" | tee validation-artifacts/render-production-deploy.json
+
+      - name: Wait for frontend production health
+        env:
+          EXPECTED_COMMIT_SHA: ${{ steps.meta.outputs.target_sha }}
+          EXPECTED_SERVICE: frontend
+          HEALTH_URL: ${{ secrets.FRONTEND_PRODUCTION_URL }}/api/release/health
+        run: node scripts/release/wait-for-health.mjs --timeout=600000 --artifact=validation-artifacts/frontend-production-health.json
+
+      - name: Wait for backend production health
+        env:
+          EXPECTED_COMMIT_SHA: ${{ steps.meta.outputs.target_sha }}
+          EXPECTED_SERVICE: backend
+          HEALTH_URL: ${{ secrets.BACKEND_PRODUCTION_URL }}/health
+        run: node scripts/release/wait-for-health.mjs --timeout=600000 --artifact=validation-artifacts/backend-production-health.json
+
+      - name: Run production API smoke tests
+        env:
+          QA_API_URL: ${{ secrets.BACKEND_PRODUCTION_URL }}/api
+          QA_PRIMARY_TENANT_ID: ${{ secrets.QA_PRIMARY_TENANT_ID }}
+          QA_SECONDARY_TENANT_ID: ${{ secrets.QA_SECONDARY_TENANT_ID }}
+          QA_SUPERADMIN_EMAIL: ${{ secrets.QA_SUPERADMIN_EMAIL }}
+          QA_SUPERADMIN_PASSWORD: ${{ secrets.QA_SUPERADMIN_PASSWORD }}
+        run: node scripts/release/smoke-api.mjs --artifact=validation-artifacts/production-smoke-api.json
+
+      - name: Run production browser smoke tests
+        working-directory: Frontend
+        env:
+          BASE_URL: ${{ secrets.FRONTEND_PRODUCTION_URL }}
+          QA_SUPERADMIN_EMAIL: ${{ secrets.QA_SUPERADMIN_EMAIL }}
+          QA_SUPERADMIN_PASSWORD: ${{ secrets.QA_SUPERADMIN_PASSWORD }}
+        run: npm run test:e2e
+
+      - name: Snapshot production release status
+        env:
+          BACKEND_PRODUCTION_URL: ${{ secrets.BACKEND_PRODUCTION_URL }}
+          FRONTEND_PRODUCTION_URL: ${{ secrets.FRONTEND_PRODUCTION_URL }}
+        run: node scripts/release/show-release-status.mjs > validation-artifacts/release-status.json
+
+      - name: Tag stable production release
+        id: tag
+        run: |
+          set -euo pipefail
+
+          RELEASE_TAG="prod-$(date -u +%Y%m%d-%H%M%S)-${RELEASE_COMMIT_SHA:0:7}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$RELEASE_TAG" "$RELEASE_COMMIT_SHA" -m "Production release $RELEASE_TAG"
+          git push origin "$RELEASE_TAG"
+          echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Send deployment failure alert
+        if: ${{ failure() }}
+        env:
+          ALERT_LEVEL: error
+          ALERT_MESSAGE: Production deployment validation failed for ${{ steps.meta.outputs.target_sha }} on ref ${{ steps.meta.outputs.target_ref }}.
+          ALERT_TITLE: Production deployment failed
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+        run: node scripts/release/send-alert.mjs
+
+      - name: Upload production deployment artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: production-deployment-artifacts
+          path: |
+            validation-artifacts/
+            ${{ runner.temp }}/vercel-production.log
+            Frontend/playwright-report/release
+          if-no-files-found: warn
+
+  rollback-on-failure:
+    if: >-
+      ${{
+        always() &&
+        needs.deploy-and-verify.result == 'failure' &&
+        (github.event_name != 'workflow_dispatch' || github.event.inputs.run_rollback_on_failure != 'false')
+      }}
+    needs:
+      - deploy-and-verify
+    uses: ./.github/workflows/rollback-or-fail.yml
+    with:
+      reason: Production deploy validation failed for ${{ needs.deploy-and-verify.outputs.target_sha || github.sha }}
+      target_ref: latest-stable
+    secrets: inherit

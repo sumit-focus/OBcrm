@@ -152,3 +152,5 @@ integration-test-results.json
 .vercel
 .codex-run/
 BROWSER_VALIDATION.js
+validation-artifacts/
+Frontend/playwright-report/

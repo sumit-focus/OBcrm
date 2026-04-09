@@ -1,0 +1,231 @@
+name: Release CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - release/**
+  workflow_dispatch:
+
+concurrency:
+  group: release-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-validation:
+    name: backend-validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: Backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: Backend
+        run: npm ci
+
+      - name: Verify canonical auth cookie handling
+        run: node scripts/release/auth-consistency-check.mjs
+
+      - name: Verify backend boot
+        run: node scripts/release/backend-startup-check.mjs
+
+      - name: Run backend test suite
+        working-directory: Backend
+        run: npm test -- --runInBand
+
+  frontend-validation:
+    name: frontend-validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: Frontend
+        run: npm ci --include=dev
+
+      - name: Lint frontend
+        working-directory: Frontend
+        run: npm run lint
+
+      - name: Run frontend unit tests
+        working-directory: Frontend
+        run: npm run test:unit
+
+      - name: Run frontend typecheck
+        working-directory: Frontend
+        run: npm run typecheck
+
+      - name: Build frontend
+        working-directory: Frontend
+        env:
+          NEXT_PUBLIC_API_URL: ${{ secrets.BACKEND_PRODUCTION_URL }}/api
+          NEXT_PUBLIC_APP_NAME: Trust Education CRM
+          NEXT_PUBLIC_APP_VERSION: ${{ github.sha }}
+        run: npm run build
+
+      - name: Upload frontend release artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frontend-release-artifacts
+          path: |
+            Frontend/.next/routes-manifest.json
+            Frontend/.next/server/app-paths-manifest.json
+            Frontend/playwright-report
+          if-no-files-found: warn
+
+  preview-validation:
+    name: preview-validation
+    runs-on: ubuntu-latest
+    needs:
+      - backend-validation
+      - frontend-validation
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: Frontend
+        run: npm ci --include=dev
+
+      - name: Install Playwright browser
+        working-directory: Frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Create Vercel preview deployment
+        id: preview
+        working-directory: Frontend
+        env:
+          BACKEND_PRODUCTION_URL: ${{ secrets.BACKEND_PRODUCTION_URL }}
+          BACKEND_STAGING_URL: ${{ secrets.BACKEND_STAGING_URL }}
+          NEXT_PUBLIC_APP_NAME: Trust Education CRM
+          RELEASE_COMMIT_SHA: ${{ github.sha }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          API_BASE_URL="${BACKEND_PRODUCTION_URL}/api"
+          if [ "${GITHUB_REF_NAME}" = "release/staging" ] && [ -n "${BACKEND_STAGING_URL}" ]; then
+            API_BASE_URL="${BACKEND_STAGING_URL}/api"
+          fi
+
+          npx vercel pull --yes --environment=preview --token="$VERCEL_TOKEN"
+          NEXT_PUBLIC_API_URL="$API_BASE_URL" NEXT_PUBLIC_APP_VERSION="$RELEASE_COMMIT_SHA" RELEASE_COMMIT_SHA="$RELEASE_COMMIT_SHA" npx vercel build --token="$VERCEL_TOKEN"
+          RAW_URL=$(NEXT_PUBLIC_API_URL="$API_BASE_URL" NEXT_PUBLIC_APP_VERSION="$RELEASE_COMMIT_SHA" RELEASE_COMMIT_SHA="$RELEASE_COMMIT_SHA" npx vercel deploy --prebuilt --yes --token="$VERCEL_TOKEN" --meta release_sha="${RELEASE_COMMIT_SHA}" 2>&1 | tee "$RUNNER_TEMP/vercel-preview.log" | tail -n 1)
+
+          case "$RAW_URL" in
+            https://*) PREVIEW_URL="$RAW_URL" ;;
+            *) PREVIEW_URL="https://$RAW_URL" ;;
+          esac
+
+          echo "preview_url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for preview release health endpoint
+        env:
+          EXPECTED_COMMIT_SHA: ${{ github.sha }}
+          EXPECTED_SERVICE: frontend
+          HEALTH_URL: ${{ steps.preview.outputs.preview_url }}/api/release/health
+        run: node scripts/release/wait-for-health.mjs --artifact=validation-artifacts/preview-health.json
+
+      - name: Run preview browser smoke tests
+        working-directory: Frontend
+        env:
+          BASE_URL: ${{ steps.preview.outputs.preview_url }}
+          QA_SUPERADMIN_EMAIL: ${{ secrets.QA_SUPERADMIN_EMAIL }}
+          QA_SUPERADMIN_PASSWORD: ${{ secrets.QA_SUPERADMIN_PASSWORD }}
+        run: npm run test:e2e
+
+      - name: Upload preview validation artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview-validation
+          path: |
+            validation-artifacts/preview-health.json
+            ${{ runner.temp }}/vercel-preview.log
+            Frontend/playwright-report/release
+          if-no-files-found: warn
+
+  staging-backend-validation:
+    name: staging-backend-validation
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/release/staging' }}
+    runs-on: ubuntu-latest
+    needs:
+      - backend-validation
+      - preview-validation
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Resolve staging validation toggle
+        id: staging_gate
+        env:
+          BACKEND_STAGING_URL: ${{ secrets.BACKEND_STAGING_URL }}
+        run: |
+          if [ -n "$BACKEND_STAGING_URL" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "BACKEND_STAGING_URL is not configured; persistent staging validation is skipped."
+          fi
+
+      - name: Wait for staging backend health
+        if: ${{ steps.staging_gate.outputs.enabled == 'true' }}
+        env:
+          EXPECTED_COMMIT_SHA: ${{ github.sha }}
+          EXPECTED_SERVICE: backend
+          HEALTH_URL: ${{ secrets.BACKEND_STAGING_URL }}/health
+        run: node scripts/release/wait-for-health.mjs --artifact=validation-artifacts/staging-health.json
+
+      - name: Run staging API smoke tests
+        if: ${{ steps.staging_gate.outputs.enabled == 'true' }}
+        env:
+          QA_API_URL: ${{ secrets.BACKEND_STAGING_URL }}/api
+          QA_SUPERADMIN_EMAIL: ${{ secrets.QA_SUPERADMIN_EMAIL }}
+          QA_SUPERADMIN_PASSWORD: ${{ secrets.QA_SUPERADMIN_PASSWORD }}
+          QA_PRIMARY_TENANT_ID: ${{ secrets.QA_PRIMARY_TENANT_ID }}
+          QA_SECONDARY_TENANT_ID: ${{ secrets.QA_SECONDARY_TENANT_ID }}
+        run: node scripts/release/smoke-api.mjs --artifact=validation-artifacts/staging-smoke.json
+
+      - name: Upload staging backend validation artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: staging-backend-validation
+          path: validation-artifacts/
+          if-no-files-found: warn

@@ -1,0 +1,51 @@
+name: Route Audit
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+      - release/**
+  workflow_dispatch:
+
+jobs:
+  route-audit:
+    name: route-audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: Frontend
+        run: npm ci --include=dev
+
+      - name: Build frontend
+        working-directory: Frontend
+        env:
+          NEXT_PUBLIC_API_URL: ${{ secrets.BACKEND_PRODUCTION_URL }}/api
+          NEXT_PUBLIC_APP_NAME: Trust Education CRM
+          NEXT_PUBLIC_APP_VERSION: ${{ github.sha }}
+        run: npm run build
+
+      - name: Audit critical release routes
+        run: node scripts/release/route-audit.mjs
+
+      - name: Upload route manifests
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: route-audit-manifests
+          path: |
+            Frontend/.next/routes-manifest.json
+            Frontend/.next/server/app-paths-manifest.json
+          if-no-files-found: warn

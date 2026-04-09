@@ -1,5 +1,5 @@
 const express = require('express');
-const authController = require('./auth.controller');
+const authController = require('../../../controllers/auth.controller');
 const {
   enforceLimit,
   protect,
@@ -9,6 +9,10 @@ const {
 const router = express.Router();
 
 router.post('/register/company', authController.registerCompany);
+router.post('/invite/validate', authController.validateTenantAdminInvite);
+router.post('/invite/accept', authController.acceptTenantAdminInvite);
+router.post('/forgot-password', authController.requestPasswordReset);
+router.post('/reset-password', authController.resetPassword);
 router.post(
   '/register',
   protect,
