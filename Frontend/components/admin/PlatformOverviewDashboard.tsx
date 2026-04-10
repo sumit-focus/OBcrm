@@ -7,6 +7,7 @@ import {
   ArrowRight,
   Building2,
   CreditCard,
+  Database,
   ShieldAlert,
   TrendingUp,
   Users,
@@ -47,14 +48,19 @@ export default function PlatformOverviewDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [overview, setOverview] = useState<any>(null);
+  const [systemHealth, setSystemHealth] = useState<any>(null);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
     setError('');
 
     try {
-      const response = await superAdminAPI.getOverview();
-      setOverview(response.data?.data || null);
+      const [overviewResponse, systemHealthResponse] = await Promise.all([
+        superAdminAPI.getOverview(),
+        superAdminAPI.getSystemHealth(),
+      ]);
+      setOverview(overviewResponse.data?.data || null);
+      setSystemHealth(systemHealthResponse.data?.data || null);
     } catch (requestError: any) {
       setError(
         requestError?.response?.data?.message ||
@@ -137,6 +143,8 @@ export default function PlatformOverviewDashboard() {
     ];
   }, [overview]);
 
+  const serviceCards = useMemo(() => systemHealth?.services || [], [systemHealth]);
+
   return (
     <>
       {loading ? <LoadingState label="Loading platform command center..." /> : null}
@@ -208,6 +216,76 @@ export default function PlatformOverviewDashboard() {
               },
             ]}
           />
+
+          {systemHealth ? (
+            <section className="rounded-[1.85rem] border border-slate-200 bg-white/95 p-6 shadow-[0_24px_80px_rgba(15,23,42,0.08)]">
+              <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">
+                    System Health
+                  </p>
+                  <h2 className="mt-2 text-2xl font-semibold tracking-[-0.04em] text-slate-950">
+                    Platform services, auth, database, and automation posture
+                  </h2>
+                  <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
+                    Use the control plane health view to validate that tenant growth is backed by a stable backend, database connection, and automation layer.
+                  </p>
+                </div>
+                <StatusPill tone={getBillingTone(systemHealth.overallStatus || 'healthy')}>
+                  {formatLabel(systemHealth.overallStatus || 'healthy')}
+                </StatusPill>
+              </div>
+
+              <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                {(serviceCards.length ? serviceCards : []).map((service: any) => (
+                  <div key={service.key} className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-sm font-semibold text-slate-950">{service.label}</p>
+                      <StatusPill tone={getBillingTone(service.status || 'healthy')}>
+                        {formatLabel(service.status || 'healthy')}
+                      </StatusPill>
+                    </div>
+                    <p className="mt-3 text-sm leading-6 text-slate-600">{service.message}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                <div className="rounded-2xl bg-slate-950 px-4 py-4 text-white">
+                  <p className="text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-slate-300">
+                    Active tenants
+                  </p>
+                  <p className="mt-2 text-3xl font-semibold">
+                    {systemHealth.kpis?.activeTenantCount || 0}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-slate-50 px-4 py-4">
+                  <p className="text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                    Active users
+                  </p>
+                  <p className="mt-2 text-3xl font-semibold text-slate-950">
+                    {systemHealth.kpis?.activeUserCount || 0}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-slate-50 px-4 py-4">
+                  <p className="text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                    Automation rules
+                  </p>
+                  <p className="mt-2 text-3xl font-semibold text-slate-950">
+                    {systemHealth.kpis?.activeAutomationCount || 0}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-slate-50 px-4 py-4">
+                  <p className="text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                    Checked
+                  </p>
+                  <p className="mt-2 text-sm font-semibold text-slate-950">
+                    {formatDateTime(systemHealth.checkedAt)}
+                  </p>
+                </div>
+              </div>
+            </section>
+          ) : null}
 
           <AnalyticsCharts
             title="Platform analytics"
@@ -369,6 +447,17 @@ export default function PlatformOverviewDashboard() {
                       </div>
                     </div>
                   </div>
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4">
+                    <div className="flex items-center gap-3">
+                      <Database className="h-5 w-5 text-slate-600" />
+                      <div>
+                        <p className="font-semibold text-slate-900">Control plane status</p>
+                        <p className="text-sm text-slate-600">
+                          {formatLabel(systemHealth?.overallStatus || 'healthy')} across the owner services.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -411,6 +500,34 @@ export default function PlatformOverviewDashboard() {
                   </div>
                 )}
               </div>
+
+              {systemHealth?.issueLogs?.length ? (
+                <div className="rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
+                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+                    Health incidents
+                  </p>
+                  <div className="mt-5 space-y-3">
+                    {systemHealth.issueLogs.slice(0, 5).map((log: any) => (
+                      <div key={`${log.source}-${log.id}`} className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="text-sm font-semibold text-slate-950">
+                              {formatLabel(log.source || 'issue')}
+                            </p>
+                            <p className="mt-1 text-sm text-slate-600">{log.message}</p>
+                          </div>
+                          <StatusPill tone={getBillingTone(log.status || 'degraded')}>
+                            {formatLabel(log.status || 'degraded')}
+                          </StatusPill>
+                        </div>
+                        <p className="mt-2 text-xs text-slate-400">
+                          {formatDateTime(log.occurredAt)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </section>
           </div>
         </div>

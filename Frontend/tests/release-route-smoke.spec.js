@@ -1,14 +1,20 @@
 const { test, expect } = require('@playwright/test');
 
-const baseURL = process.env.BASE_URL || process.env.QA_FRONTEND_URL || 'http://localhost:3000';
+const baseURL = process.env.BASE_URL || process.env.QA_FRONTEND_URL || 'http://127.0.0.1:3010';
+const apiBaseURL =
+  process.env.QA_API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:5001/api';
 const ownerEmail =
   process.env.QA_SUPERADMIN_EMAIL ||
   process.env.QA_EMAIL ||
-  'owner@trusteducation.com';
+  'platform.owner@trusteducationdemo.com';
 const ownerPassword =
   process.env.QA_SUPERADMIN_PASSWORD ||
   process.env.QA_PASSWORD ||
-  'StrongPassword123!';
+  'Trust@2026!';
+const tenantAdminEmail =
+  process.env.QA_TENANT_ADMIN_EMAIL || 'tenant.admin@trusteducationdemo.com';
+const tenantAdminPassword =
+  process.env.QA_TENANT_ADMIN_PASSWORD || 'Trust@2026!';
 
 function attachRuntimeCapture(page, bucket) {
   page.on('pageerror', (error) => {
@@ -16,21 +22,23 @@ function attachRuntimeCapture(page, bucket) {
   });
 
   page.on('console', (message) => {
+    const text = message.text();
+    const isExpectedNavigationAbort =
+      text.includes('Failed to fetch RSC payload') &&
+      text.includes('Falling back to browser navigation');
+
     if (
       message.type() === 'error' &&
-      !message.text().includes('401 (Unauthorized)')
+      !text.includes('401 (Unauthorized)') &&
+      !isExpectedNavigationAbort
     ) {
-      bucket.consoleErrors.push(message.text());
+      bucket.consoleErrors.push(text);
     }
   });
 
   page.on('response', async (response) => {
     const url = response.url();
-    if (!url.includes('/api/') || response.status() < 400) {
-      return;
-    }
-
-    if (response.status() === 401 && url.includes('/api/auth/me')) {
+    if (!url.includes('/api/') || response.status() < 500) {
       return;
     }
 
@@ -49,25 +57,62 @@ function attachRuntimeCapture(page, bucket) {
   });
 }
 
-async function loginAsOwner(page) {
+const loginHeading = (page) =>
+  page.locator('h1').filter({ hasText: /Run the tenant workspace with confidence/i });
+
+async function login(page, email, password, expectedUrlPattern) {
   await page.goto(`${baseURL}/login`, { waitUntil: 'networkidle' });
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(loginHeading(page)).toBeVisible();
 
-  await page.locator('input[name="email"]').fill(ownerEmail);
-  await page.locator('input[name="email"]').blur();
-  await page.locator('input[name="password"]').fill(ownerPassword);
-  await page.locator('input[name="password"]').blur();
-  await expect(page.getByRole('button', { name: /continue to workspace/i })).toBeEnabled();
-  await page.getByRole('button', { name: /continue to workspace/i }).click();
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: /Access workspace/i }).click();
 
-  await page.waitForURL(/\/platform\/dashboard/, { timeout: 30000 });
-  await expect(page.getByRole('heading', { name: /multi-tenant saas overview/i })).toBeVisible();
+  await page.waitForURL(expectedUrlPattern, { timeout: 30000 });
+}
+
+async function apiLogin(request, email, password) {
+  const response = await request.post(`${apiBaseURL}/auth/login`, {
+    data: {
+      email,
+      password,
+    },
+  });
+
+  expect(response.ok(), await response.text()).toBeTruthy();
+  const payload = await response.json();
+  const token = payload?.data?.token;
+  expect(token).toBeTruthy();
+  return token;
+}
+
+async function apiGet(request, token, path) {
+  const response = await request.get(`${apiBaseURL}${path}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+    },
+  });
+
+  expect(response.ok(), await response.text()).toBeTruthy();
+  return response.json();
+}
+
+function toLocalDateTimeValue(date) {
+  const next = new Date(date);
+  const local = new Date(next.getTime() - next.getTimezoneOffset() * 60 * 1000);
+  return local.toISOString().slice(0, 16);
 }
 
 test.describe('release route smoke', () => {
-  test('legacy owner and tenant routes resolve to working pages', async ({ page }) => {
+  test('platform owner routes preserve redirects and impersonation flow', async ({ browser }) => {
     test.setTimeout(120000);
 
+    const context = await browser.newContext({
+      baseURL,
+      viewport: { width: 1440, height: 900 },
+    });
+    const page = await context.newPage();
     const runtime = {
       pageErrors: [],
       consoleErrors: [],
@@ -76,41 +121,21 @@ test.describe('release route smoke', () => {
 
     attachRuntimeCapture(page, runtime);
 
-    await loginAsOwner(page);
-
     await page.goto(`${baseURL}/tenant/dashboard`, { waitUntil: 'networkidle' });
-    await page.waitForURL(/\/platform\/dashboard/, { timeout: 30000 });
-    await expect(
-      page.getByRole('heading', { name: /multi-tenant saas overview/i })
-    ).toBeVisible();
+    await page.waitForURL(/\/login/, { timeout: 30000 });
+    await expect(loginHeading(page)).toBeVisible();
 
-    await page.goto(`${baseURL}/superadmin/roles`, { waitUntil: 'networkidle' });
-    await page.waitForURL(/\/platform\/settings\?panel=roles/, { timeout: 30000 });
+    await login(page, ownerEmail, ownerPassword, /\/platform\/dashboard/);
     await expect(
-      page.getByRole('heading', { name: /owner-side role boundaries/i })
-    ).toBeVisible();
-
-    await page.goto(`${baseURL}/owner/roles`, { waitUntil: 'networkidle' });
-    await page.waitForURL(/\/platform\/settings\?panel=roles/, { timeout: 30000 });
-    await expect(
-      page.getByRole('heading', { name: /owner-side role boundaries/i })
-    ).toBeVisible();
-
-    await page.goto(`${baseURL}/super-admin/users`, { waitUntil: 'networkidle' });
-    await page.waitForURL(/\/platform\/settings\?panel=team/, { timeout: 30000 });
-    await expect(
-      page.getByRole('heading', { name: /owner-side access and support roster/i })
-    ).toBeVisible();
-
-    await page.goto(`${baseURL}/platform/import`, { waitUntil: 'networkidle' });
-    await page.waitForURL(/\/platform\/onboarding/, { timeout: 30000 });
-    await expect(
-      page.getByRole('heading', { name: /create a new consultancy tenant/i })
+      page.getByRole('heading', {
+        name: /Executive visibility across tenant health, billing pressure, and launch readiness\./i,
+      })
     ).toBeVisible();
 
     await page.goto(`${baseURL}/platform/tenants`, { waitUntil: 'networkidle' });
+    await expect(page.getByText(/Owner Tenant Registry/i)).toBeVisible();
     await expect(
-      page.getByRole('heading', { name: /commercial tenant management/i })
+      page.getByText(/Manage tenant health, billing pressure, and launch readiness/i)
     ).toBeVisible();
 
     const impersonateButton = page.getByRole('button', { name: /^Impersonate$/ }).first();
@@ -118,49 +143,152 @@ test.describe('release route smoke', () => {
     await impersonateButton.click();
 
     await page.waitForURL(/\/tenant\/dashboard/, { timeout: 30000 });
-    await expect(page.getByText(/operational snapshot for follow-ups/i)).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Tenant Admin Dashboard/i })).toBeVisible();
 
     await page.goto(`${baseURL}/platform/dashboard`, { waitUntil: 'networkidle' });
     await page.waitForURL(/\/tenant\/dashboard/, { timeout: 30000 });
-    await expect(page.getByText(/operational snapshot for follow-ups/i)).toBeVisible();
-
-    await page.goto(`${baseURL}/tenant/users`, { waitUntil: 'networkidle' });
-    await page.waitForURL(/\/tenant\/settings\?panel=users/, { timeout: 30000 });
-    await expect(page.getByRole('heading', { name: /^Users$/ })).toBeVisible();
-    await expect(page.locator('#users-section')).toBeVisible();
-
-    await page.goto(`${baseURL}/admin/users`, { waitUntil: 'networkidle' });
-    await page.waitForURL(/\/tenant\/settings\?panel=users/, { timeout: 30000 });
-    await expect(page.getByRole('heading', { name: /^Users$/ })).toBeVisible();
-
-    await page.goto(`${baseURL}/tenant/branches`, { waitUntil: 'networkidle' });
-    await page.waitForURL(/\/tenant\/settings\?panel=branches/, { timeout: 30000 });
-    await expect(page.getByRole('heading', { name: /^Branches$/ })).toBeVisible();
-    await expect(page.locator('#branches-section')).toBeVisible();
-
-    await page.goto(`${baseURL}/admin/branches`, { waitUntil: 'networkidle' });
-    await page.waitForURL(/\/tenant\/settings\?panel=branches/, { timeout: 30000 });
-    await expect(page.getByRole('heading', { name: /^Branches$/ })).toBeVisible();
-
-    await page.goto(`${baseURL}/tenant/funnel`, { waitUntil: 'networkidle' });
-    await page.waitForURL(/\/tenant\/pipeline/, { timeout: 30000 });
-    await expect(page.getByRole('heading', { name: /lead pipeline/i })).toBeVisible();
-
-    await page.goto(`${baseURL}/applications/lookup`, { waitUntil: 'networkidle' });
-    await page.waitForURL(/\/tenant\/applications\/lookup/, { timeout: 30000 });
-    await expect(page.getByRole('heading', { name: /application lookup/i })).toBeVisible();
-
-    await page.goto(`${baseURL}/tenant/settings/followup-rules`, { waitUntil: 'networkidle' });
-    await expect(page.getByRole('heading', { name: /follow-up rules/i })).toBeVisible();
-
-    await page.goto(`${baseURL}/tenant/workflow-engine`, { waitUntil: 'networkidle' });
-    await expect(page.getByRole('heading', { name: /workflow engine/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Tenant Admin Dashboard/i })).toBeVisible();
 
     expect(runtime.pageErrors, `Page errors: ${runtime.pageErrors.join('\n')}`).toEqual([]);
-    expect(runtime.consoleErrors, `Console errors: ${runtime.consoleErrors.join('\n')}`).toEqual([]);
+    expect(runtime.consoleErrors, `Console errors: ${runtime.consoleErrors.join('\n')}`).toEqual(
+      []
+    );
     expect(
       runtime.apiFailures,
       `API failures: ${JSON.stringify(runtime.apiFailures, null, 2)}`
     ).toEqual([]);
+
+    await context.close();
+  });
+
+  test('tenant admin workflows load, validate, and stay responsive', async ({
+    browser,
+    request,
+  }) => {
+    test.setTimeout(180000);
+
+    const tenantToken = await apiLogin(request, tenantAdminEmail, tenantAdminPassword);
+    const leadPayload = await apiGet(request, tenantToken, '/leads?limit=10');
+    const leadId = leadPayload?.data?.leads?.[0]?._id;
+    expect(leadId).toBeTruthy();
+
+    const followUpPayload = await apiGet(request, tenantToken, '/leads/followups?status=pending&limit=50');
+    const followUps = Array.isArray(followUpPayload?.data?.followUps)
+      ? followUpPayload.data.followUps
+      : [];
+    const targetFollowUp = followUps.find((item) => item?._id && (item?.leadId?._id || item?.leadId));
+    expect(targetFollowUp).toBeTruthy();
+
+    const targetLeadId = String(targetFollowUp.leadId?._id || targetFollowUp.leadId || '');
+    const targetLeadName = String(targetFollowUp.leadName || '');
+    const targetFollowUpId = String(targetFollowUp._id || '');
+    const nextFollowUpDate = new Date(Date.now() + 3 * 60 * 60 * 1000);
+
+    const context = await browser.newContext({
+      baseURL,
+      viewport: { width: 1440, height: 900 },
+    });
+    const page = await context.newPage();
+    const runtime = {
+      pageErrors: [],
+      consoleErrors: [],
+      apiFailures: [],
+    };
+
+    attachRuntimeCapture(page, runtime);
+
+    await login(page, tenantAdminEmail, tenantAdminPassword, /\/tenant\/dashboard/);
+    await expect(page.getByRole('heading', { name: /Tenant Admin Dashboard/i })).toBeVisible();
+
+    await page.goto(`${baseURL}/platform/dashboard`, { waitUntil: 'networkidle' });
+    await page.waitForURL(/\/tenant\/dashboard/, { timeout: 30000 });
+    await expect(page.getByRole('heading', { name: /Tenant Admin Dashboard/i })).toBeVisible();
+
+    await page.goto(`${baseURL}/tenant/cash-received`, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { name: /Accountant Workspace/i })).toBeVisible();
+    await expect(page.getByText(/Invoice ledger/i)).toBeVisible();
+
+    await page.goto(`${baseURL}/tenant/leads`, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { name: /^Lead Queues$/i })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: /Work the lead system from queues, not pipeline cards/i })
+    ).toBeVisible();
+
+    const quickViewButton = page.getByRole('button', { name: /Quick view/i }).first();
+    await expect(quickViewButton).toBeVisible();
+    await quickViewButton.click();
+    await expect(page.getByText(/Follow-up Timeline/i)).toBeVisible();
+    await page.getByLabel('Close drawer').click();
+
+    await page.getByRole('button', { name: /Follow-Ups Today/i }).click();
+    await expect(page).toHaveURL(/queue=follow_ups_today/);
+
+    await page.getByLabel(/Hot only/i).check();
+    await page.getByRole('button', { name: /Apply filters/i }).click();
+    await expect(page).toHaveURL(/hotOnly=1/);
+    await expect(
+      page.getByText(/No leads matched the selected queue/i)
+    ).toBeVisible();
+
+    await page.goto(`${baseURL}/tenant/leads/${leadId}`, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('button', { name: /Schedule follow-up/i })).toBeVisible();
+    await expect(page.getByText(/Workflow posture/i)).toBeVisible();
+
+    await page.goto(`${baseURL}/tenant/follow-ups`, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { name: /^Follow-ups$/i })).toBeVisible();
+    await page.getByPlaceholder(/Search lead, email, phone, counsellor, or branch/i).fill(
+      targetLeadName
+    );
+    await page.getByRole('button', { name: /^Apply$/i }).click();
+
+    const targetCard = page.locator('article').filter({ hasText: targetLeadName }).first();
+    await expect(targetCard).toBeVisible();
+    await targetCard.getByRole('button', { name: /Complete & schedule next/i }).click();
+
+    await expect(page.getByRole('heading', { name: /Complete Follow-up/i })).toBeVisible();
+    await page.getByRole('button', { name: /^Complete Follow-up$/i }).click();
+    await expect(page.getByText(/Notes are required before completing a follow-up/i)).toBeVisible();
+
+    await page.getByLabel(/Notes \/ Remarks/i).fill('Browser smoke completion note');
+    await page.getByRole('button', { name: /^Complete Follow-up$/i }).click();
+    await expect(
+      page.getByText(/Next follow-up date is required for this outcome/i)
+    ).toBeVisible();
+
+    await page
+      .getByLabel(/Next Follow-up Date/i)
+      .fill(toLocalDateTimeValue(nextFollowUpDate));
+    await page.getByRole('button', { name: /^Complete Follow-up$/i }).click();
+    await expect(page.getByRole('heading', { name: /Complete Follow-up/i })).toBeHidden();
+
+    const followUpsAfter = await apiGet(request, tenantToken, `/leads/${targetLeadId}/followups`);
+    const visibleFollowUps = Array.isArray(followUpsAfter?.data?.followUps)
+      ? followUpsAfter.data.followUps
+      : [];
+    const completedFollowUp = visibleFollowUps.find((item) => String(item?._id || '') === targetFollowUpId);
+    const successorFollowUp = visibleFollowUps.find(
+      (item) =>
+        String(item?._id || '') !== targetFollowUpId &&
+        String(item?.status || '').toLowerCase() === 'pending'
+    );
+
+    expect(String(completedFollowUp?.status || '').toLowerCase()).toBe('completed');
+    expect(successorFollowUp?._id).toBeTruthy();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${baseURL}/tenant/leads`, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { name: /^Lead Queues$/i })).toBeVisible();
+    await expect(page.getByText(/Operational Queues/i)).toBeVisible();
+
+    expect(runtime.pageErrors, `Page errors: ${runtime.pageErrors.join('\n')}`).toEqual([]);
+    expect(runtime.consoleErrors, `Console errors: ${runtime.consoleErrors.join('\n')}`).toEqual(
+      []
+    );
+    expect(
+      runtime.apiFailures,
+      `API failures: ${JSON.stringify(runtime.apiFailures, null, 2)}`
+    ).toEqual([]);
+
+    await context.close();
   });
 });

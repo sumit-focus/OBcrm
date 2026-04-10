@@ -9,6 +9,7 @@ import {
 import {
   clearStoredSession,
   emitAuthExpired,
+  getStoredToken,
 } from './session';
 import { getApiErrorMessage } from './apiUtils';
 import { clearStoredWorkspaceSelection } from './workspace';
@@ -51,6 +52,23 @@ export const apiClient = axios.create({
 
 apiClient.interceptors.request.use(
   (config) => {
+    if (!config.skipAuthHandling) {
+      const storedToken = getStoredToken();
+      const currentAuthorizationHeader =
+        config.headers?.Authorization || config.headers?.authorization;
+      const defaultAuthorizationHeader =
+        apiClient.defaults.headers?.common?.Authorization ||
+        apiClient.defaults.headers?.common?.authorization;
+
+      if (!currentAuthorizationHeader && defaultAuthorizationHeader) {
+        config.headers = config.headers || {};
+        config.headers.Authorization = defaultAuthorizationHeader;
+      } else if (storedToken && !currentAuthorizationHeader) {
+        config.headers = config.headers || {};
+        config.headers.Authorization = `Bearer ${storedToken}`;
+      }
+    }
+
     if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
       delete config.headers['Content-Type'];
     }

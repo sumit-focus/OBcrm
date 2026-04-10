@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Plus, Send, Wallet } from 'lucide-react';
 import AppShell from '@/components/app/app-shell';
+import DataTable from '@/components/DataTable';
 import {
   EmptyState,
   ErrorState,
@@ -45,6 +46,7 @@ export default function InvoicesPage() {
   const [showCreatePanel, setShowCreatePanel] = useState(false);
   const [invoices, setInvoices] = useState([]);
   const [students, setStudents] = useState([]);
+  const [invoiceStatusFilter, setInvoiceStatusFilter] = useState('all');
   const [saving, setSaving] = useState(false);
   const [activePaymentInvoiceId, setActivePaymentInvoiceId] = useState('');
   const [paymentSaving, setPaymentSaving] = useState(false);
@@ -76,6 +78,13 @@ export default function InvoicesPage() {
   const pendingInvoicesCount = invoices.filter((invoice) =>
     ['draft', 'sent', 'partially-paid', 'overdue'].includes(String(invoice.status || ''))
   ).length;
+  const visibleInvoices = useMemo(
+    () =>
+      invoiceStatusFilter === 'all'
+        ? invoices
+        : invoices.filter((invoice) => String(invoice.status || '').toLowerCase() === invoiceStatusFilter),
+    [invoiceStatusFilter, invoices]
+  );
 
   const invoiceStats = useMemo(
     () => [
@@ -492,99 +501,154 @@ export default function InvoicesPage() {
                   />
                 ) : (
                   <div className="space-y-6">
-                    <div className="overflow-x-auto">
-                      <table className="w-full min-w-[1480px] text-left">
-                        <thead className="border-b border-slate-200 text-xs uppercase tracking-[0.2em] text-slate-500">
-                          <tr>
-                            <th className="pb-3">Invoice</th>
-                            <th className="pb-3">Description</th>
-                            <th className="pb-3">Student</th>
-                            <th className="pb-3">Total</th>
-                            <th className="pb-3">Paid</th>
-                            <th className="pb-3">Balance</th>
-                            <th className="pb-3">Payment Mode</th>
-                            <th className="pb-3">Due Date</th>
-                            <th className="pb-3">Status</th>
-                            <th className="pb-3 text-right">Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {invoices.map((invoice) => (
-                            <tr key={invoice._id}>
-                              <td className="py-4 align-top font-semibold text-slate-900">
-                                <div>{invoice.invoiceNumber}</div>
-                                <div className="mt-1 text-xs font-medium text-slate-500">
-                                  {invoice.payments?.length || 0} payment entries
-                                </div>
-                              </td>
-                              <td className="py-4 align-top text-sm text-slate-600">
-                                <div className="max-w-[320px]">{getInvoiceDescription(invoice)}</div>
-                              </td>
-                              <td className="py-4 align-top text-sm text-slate-600">
-                                {invoice.studentId?.fullName || invoice.studentId?.name || 'Unknown student'}
-                              </td>
-                              <td className="py-4 align-top text-sm text-slate-600">
-                                {formatCurrency(invoice.totalAmount, invoice.currency)}
-                              </td>
-                              <td className="py-4 align-top text-sm text-emerald-700">
-                                {formatCurrency(invoice.paidAmount || 0, invoice.currency)}
-                              </td>
-                              <td className="py-4 align-top text-sm font-semibold text-amber-700">
-                                {formatCurrency(invoice.balanceAmount || 0, invoice.currency)}
-                              </td>
-                              <td className="py-4 align-top text-sm text-slate-600">
-                                {invoice.paymentMethod || 'Not recorded'}
-                              </td>
-                              <td className="py-4 align-top text-sm text-slate-600">
-                                {invoice.dueDate ? formatDate(invoice.dueDate) : 'Not set'}
-                              </td>
-                              <td className="py-4 align-top">
-                                <div className="space-y-2">
-                                  <StatusPill tone={invoice.status}>{invoice.status}</StatusPill>
-                                  {invoice.lastPaymentAt ? (
-                                    <p className="text-xs text-slate-500">
-                                      Last payment {formatDate(invoice.lastPaymentAt)}
-                                    </p>
-                                  ) : null}
-                                </div>
-                              </td>
-                              <td className="py-4 align-top">
-                                <div className="flex flex-wrap justify-end gap-2">
+                    <DataTable
+                      title="Invoice ledger"
+                      description="Filter, export, and action invoices without leaving the finance workspace."
+                      data={visibleInvoices}
+                      rowKey={(row) => row._id}
+                      pageSize={8}
+                      exportFileName="tenant-invoices"
+                      searchPlaceholder="Search invoice number, student, description, status, or payment mode"
+                      searchKeys={[
+                        (row) => row.invoiceNumber,
+                        (row) => getInvoiceDescription(row),
+                        (row) => row.studentId?.fullName || row.studentId?.name,
+                        (row) => row.status,
+                        (row) => row.paymentMethod,
+                      ]}
+                      toolbar={
+                        <select
+                          className="ds-field min-w-[180px]"
+                          value={invoiceStatusFilter}
+                          onChange={(event) => setInvoiceStatusFilter(event.target.value)}
+                        >
+                          <option value="all">All statuses</option>
+                          <option value="draft">Draft</option>
+                          <option value="sent">Sent</option>
+                          <option value="partially-paid">Partially paid</option>
+                          <option value="paid">Paid</option>
+                          <option value="overdue">Overdue</option>
+                          <option value="void">Void</option>
+                        </select>
+                      }
+                      columns={[
+                        {
+                          id: 'invoice',
+                          header: 'Invoice',
+                          sortValue: (row) => row.invoiceNumber,
+                          cell: (row) => (
+                            <div>
+                              <p className="font-semibold text-slate-900">{row.invoiceNumber}</p>
+                              <p className="mt-1 text-xs text-slate-500">
+                                {row.payments?.length || 0} payment entries
+                              </p>
+                            </div>
+                          ),
+                        },
+                        {
+                          id: 'description',
+                          header: 'Description',
+                          sortValue: (row) => getInvoiceDescription(row),
+                          cell: (row) => <div className="max-w-[280px]">{getInvoiceDescription(row)}</div>,
+                        },
+                        {
+                          id: 'student',
+                          header: 'Student',
+                          sortValue: (row) => row.studentId?.fullName || row.studentId?.name || '',
+                          cell: (row) => row.studentId?.fullName || row.studentId?.name || 'Unknown student',
+                        },
+                        {
+                          id: 'total',
+                          header: 'Financials',
+                          sortValue: (row) => Number(row.totalAmount || 0),
+                          cell: (row) => (
+                            <div className="space-y-1 text-sm">
+                              <p className="text-slate-700">
+                                Total: {formatCurrency(row.totalAmount, row.currency)}
+                              </p>
+                              <p className="text-emerald-700">
+                                Paid: {formatCurrency(row.paidAmount || 0, row.currency)}
+                              </p>
+                              <p className="font-semibold text-amber-700">
+                                Balance: {formatCurrency(row.balanceAmount || 0, row.currency)}
+                              </p>
+                            </div>
+                          ),
+                        },
+                        {
+                          id: 'dueDate',
+                          header: 'Due',
+                          sortValue: (row) => row.dueDate || '',
+                          cell: (row) => (
+                            <div className="space-y-1 text-sm text-slate-600">
+                              <p>{row.dueDate ? formatDate(row.dueDate) : 'Not set'}</p>
+                              <p>{row.paymentMethod || 'Payment mode not recorded'}</p>
+                            </div>
+                          ),
+                        },
+                        {
+                          id: 'status',
+                          header: 'Status',
+                          sortValue: (row) => row.status,
+                          cell: (row) => (
+                            <div className="space-y-2">
+                              <StatusPill tone={row.status}>{row.status}</StatusPill>
+                              {row.lastPaymentAt ? (
+                                <p className="text-xs text-slate-500">
+                                  Last payment {formatDate(row.lastPaymentAt)}
+                                </p>
+                              ) : null}
+                            </div>
+                          ),
+                        },
+                        {
+                          id: 'actions',
+                          header: 'Actions',
+                          sortable: false,
+                          cell: (row) => (
+                            <div className="flex flex-wrap gap-2">
+                              <button
+                                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                                onClick={() => sendInvoice(row._id)}
+                                type="button"
+                              >
+                                <Send className="h-4 w-4" />
+                                Send
+                              </button>
+                              {row.status !== 'paid' && row.status !== 'void' ? (
+                                <>
                                   <button
                                     className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-                                    onClick={() => sendInvoice(invoice._id)}
+                                    onClick={() => openPaymentPanel(row)}
                                     type="button"
                                   >
-                                    <Send className="h-4 w-4" />
-                                    Send
+                                    <Wallet className="h-4 w-4" />
+                                    Record payment
                                   </button>
-                                  {invoice.status !== 'paid' && invoice.status !== 'void' ? (
-                                    <>
-                                      <button
-                                        className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-                                        onClick={() => openPaymentPanel(invoice)}
-                                        type="button"
-                                      >
-                                        <Wallet className="h-4 w-4" />
-                                        Record payment
-                                      </button>
-                                      <button
-                                        className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-100"
-                                        onClick={() => markAsPaid(invoice._id)}
-                                        type="button"
-                                      >
-                                        <Wallet className="h-4 w-4" />
-                                        Settle balance
-                                      </button>
-                                    </>
-                                  ) : null}
-                                </div>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                                  <button
+                                    className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                                    onClick={() => markAsPaid(row._id)}
+                                    type="button"
+                                  >
+                                    <Wallet className="h-4 w-4" />
+                                    Settle balance
+                                  </button>
+                                </>
+                              ) : null}
+                            </div>
+                          ),
+                        },
+                      ]}
+                      actions={
+                        <button
+                          type="button"
+                          onClick={loadInvoices}
+                          className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                        >
+                          Refresh
+                        </button>
+                      }
+                    />
 
                     {activePaymentInvoice ? (
                       <section className="rounded-3xl border border-slate-200 bg-slate-50 p-5">

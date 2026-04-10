@@ -143,6 +143,27 @@ export const resolveWorkspaceSession = ({
   legacyToken = '',
 } = {}) => {
   const cookieWorkspace = normalizeWorkspaceValue(workspaceCookieValue);
+  if (legacyToken) {
+    const tokenWorkspace = getWorkspaceValueFromToken(legacyToken);
+    if (!tokenWorkspace) {
+      return {
+        isAuthenticated: false,
+        workspace: '',
+        source: 'invalid-legacy-token',
+        hasInvalidLegacyToken: true,
+      };
+    }
+
+    if (cookieWorkspace && cookieWorkspace !== tokenWorkspace) {
+      return {
+        isAuthenticated: true,
+        workspace: tokenWorkspace,
+        source: 'legacy-token',
+        hasInvalidLegacyToken: false,
+      };
+    }
+  }
+
   if (cookieWorkspace) {
     return {
       isAuthenticated: true,
@@ -162,14 +183,6 @@ export const resolveWorkspaceSession = ({
   }
 
   const tokenWorkspace = getWorkspaceValueFromToken(legacyToken);
-  if (!tokenWorkspace) {
-    return {
-      isAuthenticated: false,
-      workspace: '',
-      source: 'invalid-legacy-token',
-      hasInvalidLegacyToken: true,
-    };
-  }
 
   return {
     isAuthenticated: true,

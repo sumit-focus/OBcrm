@@ -11,6 +11,10 @@ import {
   getStoredToken,
   setStoredSession,
 } from '@/services/session';
+import {
+  resolveAuthTokenState,
+  resolvePersistedAuthToken,
+} from '@/services/authTokenState';
 import { clearStoredWorkspaceSelection } from '@/services/workspace';
 
 interface User {
@@ -61,14 +65,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   };
 
-  const resolvePersistedToken = (value: string | null = null) => {
-    if (!value) {
-      return null;
-    }
-
-    return String(value).split('.').length === 3 ? value : null;
-  };
-
   const applyAuthenticatedUser = (
     nextUser: User | null,
     nextToken: string | null | undefined = undefined
@@ -78,16 +74,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    const { persistedToken, activeToken } = resolveAuthTokenState(
+      nextToken,
+      getStoredToken()
+    );
+
     setStoredSession({
-      token: resolvePersistedToken(nextToken),
+      token: persistedToken,
       refreshToken: null,
       user: nextUser,
       tenantId: nextUser?.tenantId || nextUser?.companyId,
     });
-    setToken(
-      resolvePersistedToken(nextToken || null) ||
-        (typeof nextToken === 'undefined' ? getStoredToken() : null)
-    );
+
+    if (activeToken) {
+      apiClient.defaults.headers.common.Authorization = `Bearer ${activeToken}`;
+    } else {
+      delete apiClient.defaults.headers.common.Authorization;
+    }
+
+    setToken(activeToken);
     setUser(nextUser);
   };
 
@@ -170,6 +175,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (bearerToken) {
         apiClient.defaults.headers.common.Authorization = `Bearer ${bearerToken}`;
       }
+
+      // Prime the session immediately so workspace-aware routing and follow-up navigations
+      // can use the new token/user before the auth/me refresh round-trip completes.
+      if (bearerToken || fallbackUser) {
+        setStoredSession({
+          token: resolvePersistedAuthToken(bearerToken),
+          refreshToken: null,
+          user: fallbackUser,
+          tenantId:
+            payload.tenantId ||
+            payload.companyId ||
+            fallbackUser?.tenantId ||
+            fallbackUser?.companyId ||
+            null,
+        });
+        setToken(resolvePersistedAuthToken(bearerToken) || null);
+        if (fallbackUser) {
+          setUser(fallbackUser);
+        }
+      }
+
       const profileResponse = await authAPI.getMe();
       const nextUser = profileResponse?.data?.data || fallbackUser;
 

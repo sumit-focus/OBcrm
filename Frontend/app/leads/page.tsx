@@ -11,6 +11,7 @@ import {
   Users2,
 } from 'lucide-react';
 import AppShell from '@/components/app/app-shell';
+import LeadQuickViewDrawer from '@/components/leads/LeadQuickViewDrawer';
 import DataTable from '@/components/DataTable';
 import {
   EmptyState,
@@ -287,6 +288,7 @@ export default function LeadsRoute() {
   const [leads, setLeads] = useState<LeadRecord[]>([]);
   const [queues, setQueues] = useState<QueueSummary[]>(REQUIRED_QUEUES);
   const [draftFilters, setDraftFilters] = useState<LeadQueueFilters>(getFiltersFromParams(searchParams));
+  const [quickViewLeadId, setQuickViewLeadId] = useState('');
   const latestRequestRef = useRef(0);
 
   const activeFilters = useMemo(
@@ -696,6 +698,13 @@ export default function LeadsRoute() {
                       >
                         View
                       </Link>
+                      <button
+                        type="button"
+                        onClick={() => setQuickViewLeadId(String(row._id))}
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                      >
+                        Quick view
+                      </button>
                       <Link
                         className="rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
                         href={`/tenant/leads/${row._id}/edit`}
@@ -726,6 +735,11 @@ export default function LeadsRoute() {
           )
         ) : null}
       </div>
+      <LeadQuickViewDrawer
+        leadId={quickViewLeadId}
+        open={Boolean(quickViewLeadId)}
+        onClose={() => setQuickViewLeadId('')}
+      />
     </AppShell>
   );
 }

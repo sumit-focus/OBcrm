@@ -65,6 +65,40 @@ describe('authWorkspace', () => {
     });
   });
 
+  it('prefers the auth token workspace when it conflicts with a stale workspace cookie', () => {
+    const token = buildToken({
+      role: 'head_office_admin',
+      primaryRoleKey: 'head_office_admin',
+      workspaceZone: 'tenant',
+    });
+
+    expect(
+      resolveWorkspaceSession({
+        workspaceCookieValue: 'platform',
+        legacyToken: token,
+      })
+    ).toEqual({
+      isAuthenticated: true,
+      workspace: 'tenant',
+      source: 'legacy-token',
+      hasInvalidLegacyToken: false,
+    });
+  });
+
+  it('invalidates the session when a malformed auth token is present even if a workspace cookie exists', () => {
+    expect(
+      resolveWorkspaceSession({
+        workspaceCookieValue: 'tenant',
+        legacyToken: 'not-a-jwt',
+      })
+    ).toEqual({
+      isAuthenticated: false,
+      workspace: '',
+      source: 'invalid-legacy-token',
+      hasInvalidLegacyToken: true,
+    });
+  });
+
   it('redirects an authenticated platform user away from tenant routes', () => {
     expect(
       getAuthRouteDecision({

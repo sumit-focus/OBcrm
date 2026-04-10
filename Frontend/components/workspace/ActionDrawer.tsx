@@ -47,7 +47,7 @@ export default function ActionDrawer({
   return (
     <div className="fixed inset-0 z-[120]">
       <button
-        aria-label="Close drawer"
+        aria-label="Dismiss drawer overlay"
         className="absolute inset-0 bg-slate-950/45 backdrop-blur-[2px]"
         onClick={onClose}
         type="button"
@@ -69,6 +69,7 @@ export default function ActionDrawer({
               ) : null}
             </div>
             <button
+              aria-label="Close drawer"
               className="rounded-2xl border border-slate-200 bg-white p-2 text-slate-500 transition hover:bg-slate-50 hover:text-slate-900"
               onClick={onClose}
               type="button"

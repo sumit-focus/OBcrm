@@ -1,0 +1,23 @@
+{
+  "status": "PASS",
+  "url": "http://127.0.0.1:5001/health",
+  "requiredStatus": "healthy",
+  "expectedService": "",
+  "expectedCommitSha": "",
+  "response": {
+    "status": "healthy",
+    "service": "backend",
+    "version": "1.0.0",
+    "commitSha": null,
+    "environment": "development",
+    "uptime": 14.9931963,
+    "timestamp": "2026-04-10T09:52:55.244Z",
+    "checks": {
+      "app": "healthy",
+      "database": "healthy"
+    },
+    "mongo": "connected",
+    "renderServiceId": null,
+    "renderServiceName": null
+  }
+}

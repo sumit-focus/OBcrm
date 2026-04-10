@@ -12,18 +12,38 @@ const FOLLOW_UP_METHODS = [
 ];
 
 const FOLLOW_UP_ACTIONS = [
-  { value: 'next_followup', label: 'Schedule Next Follow-up' },
-  { value: 'change_stage', label: 'Change Lead Stage' },
-  { value: 'convert_to_student', label: 'Convert to Student' },
-  { value: 'mark_cold', label: 'Mark Cold' },
-  { value: 'mark_lost', label: 'Mark Lost' },
+  {
+    value: 'next_followup',
+    label: 'Schedule Next Follow-up',
+    detail: 'Complete this touchpoint and lock the next conversation immediately.',
+  },
+  {
+    value: 'change_stage',
+    label: 'Change Lead Stage',
+    detail: 'Advance the lead to the next stage after recording the outcome.',
+  },
+  {
+    value: 'convert_to_student',
+    label: 'Convert to Student',
+    detail: 'Promote the lead into the student workflow once the outcome is confirmed.',
+  },
+  {
+    value: 'mark_cold',
+    label: 'Mark Cold',
+    detail: 'Pause the active cycle while keeping the record ready for reactivation.',
+  },
+  {
+    value: 'mark_lost',
+    label: 'Mark Lost',
+    detail: 'Close the lead with a clear loss reason for reporting and handoff clarity.',
+  },
 ];
 
 const overlayClassName =
-  'fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm';
+  'fixed inset-0 z-50 overflow-y-auto bg-slate-950/45 p-4 backdrop-blur-sm';
 
 const panelClassName =
-  'w-full max-w-2xl rounded-[2rem] border border-slate-200 bg-white p-6 shadow-[0_30px_80px_rgba(15,23,42,0.18)]';
+  'mx-auto my-6 w-full max-w-2xl overflow-y-auto rounded-[2rem] border border-slate-200 bg-white p-6 shadow-[0_30px_80px_rgba(15,23,42,0.18)] max-h-[calc(100vh-3rem)]';
 
 const inputClassName = 'ds-field w-full';
 
@@ -48,6 +68,7 @@ function ModalFrame({ title, description, onClose, children }) {
             {description ? <p className="mt-2 text-sm text-slate-500">{description}</p> : null}
           </div>
           <button
+            aria-label="Close follow-up modal"
             type="button"
             onClick={onClose}
             className="ds-button-ghost rounded-2xl p-2 text-slate-500"
@@ -228,6 +249,8 @@ export function CompleteFollowUpModal({
   const requiresNextDate = form.actionType === 'next_followup';
   const requiresStage = form.actionType === 'change_stage';
   const requiresLostReason = form.actionType === 'mark_lost';
+  const selectedAction =
+    FOLLOW_UP_ACTIONS.find((action) => action.value === form.actionType) || FOLLOW_UP_ACTIONS[0];
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -292,20 +315,46 @@ export function CompleteFollowUpModal({
           </div>
         ) : null}
 
+        <div className="rounded-3xl border border-slate-200 bg-slate-50 p-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+                Mandatory Next Action
+              </p>
+              <p className="mt-2 text-sm text-slate-600">
+                Completing a follow-up always requires one explicit operational outcome.
+              </p>
+            </div>
+            <div className="rounded-full bg-white px-3 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-600 ring-1 ring-slate-200">
+              Selected: {selectedAction.label}
+            </div>
+          </div>
+
+          <div className="mt-4 grid gap-3 md:grid-cols-2">
+            {FOLLOW_UP_ACTIONS.map((option) => {
+              const selected = option.value === form.actionType;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => setForm((current) => ({ ...current, actionType: option.value }))}
+                  className={`rounded-2xl border px-4 py-4 text-left transition ${
+                    selected
+                      ? 'border-slate-900 bg-slate-900 text-white shadow-lg'
+                      : 'border-slate-200 bg-white text-slate-900 hover:border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  <p className="text-sm font-semibold">{option.label}</p>
+                  <p className={`mt-2 text-sm leading-6 ${selected ? 'text-slate-200' : 'text-slate-500'}`}>
+                    {option.detail}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <div className="grid gap-4 md:grid-cols-2">
-          <Field label="Next Action" required>
-            <select
-              value={form.actionType}
-              onChange={(event) => setForm((current) => ({ ...current, actionType: event.target.value }))}
-              className={inputClassName}
-            >
-              {FOLLOW_UP_ACTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </Field>
           <Field label="Follow-up Method">
             <select
               value={form.followUpMethod}
@@ -362,6 +411,20 @@ export function CompleteFollowUpModal({
               className={inputClassName}
             />
           </Field>
+        </div>
+
+        <div className="rounded-2xl border border-sky-200 bg-sky-50 px-4 py-4 text-sm text-sky-900">
+          <p className="font-semibold">{selectedAction.label}</p>
+          <p className="mt-2 leading-6">{selectedAction.detail}</p>
+          {requiresNextDate ? (
+            <p className="mt-2 text-sky-700">A next follow-up date is required before saving.</p>
+          ) : null}
+          {requiresStage ? (
+            <p className="mt-2 text-sky-700">A new stage must be selected to complete this outcome.</p>
+          ) : null}
+          {requiresLostReason ? (
+            <p className="mt-2 text-sky-700">A lost reason is required for reporting and audit clarity.</p>
+          ) : null}
         </div>
 
         {requiresLostReason ? (

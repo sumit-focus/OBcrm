@@ -394,6 +394,39 @@ const createTrustDemoData = async ({
       ],
     },
     {
+      firstName: 'Kiran',
+      lastName: 'Bhandari',
+      email: 'kiran.bhandari@example.com',
+      phone: '9800000005',
+      source: 'facebook',
+      sourceType: 'manual_entry',
+      status: 'qualified',
+      branch: kathmanduBranch,
+      assignee: users.manager,
+      preferredCountries: ['Canada'],
+      courseLevel: 'Postgraduate',
+      interestedCourse: 'Project Management',
+      budget: 28000,
+      priority: 'urgent',
+      extraLeadFields: {
+        leadCategory: 'hot',
+        aiScore: 92,
+        aiScoreLabel: 'high_intent',
+        leadTemperature: 'high_intent',
+        isHot: true,
+      },
+      followUps: [
+        {
+          scheduledAt: addHours(now, 2),
+          scheduledBy: users.manager._id,
+          type: 'call',
+          notes: 'High-intent lead due today for scholarship discussion.',
+          status: 'pending',
+          counsellorName: users.manager.name,
+        },
+      ],
+    },
+    {
       firstName: 'Maya',
       lastName: 'Gurung',
       email: 'maya.gurung@example.com',
@@ -471,6 +504,40 @@ const createTrustDemoData = async ({
       budget: 18000,
       followUps: [],
     },
+    {
+      firstName: 'Pema',
+      lastName: 'Sherpa',
+      email: 'pema.sherpa@example.com',
+      phone: '9800000006',
+      source: 'referral',
+      sourceType: 'manual_entry',
+      status: 'lost',
+      branch: pokharaBranch,
+      assignee: users.secondCounsellor,
+      preferredCountries: ['United Kingdom'],
+      courseLevel: 'Bachelor',
+      interestedCourse: 'Hospitality Management',
+      budget: 21000,
+      priority: 'stale',
+      extraLeadFields: {
+        lostReasonLabel: 'Budget mismatch',
+      },
+      followUps: [
+        {
+          scheduledAt: addDays(now, -4),
+          scheduledBy: users.secondCounsellor._id,
+          type: 'call',
+          notes: 'Budget alignment discussion before closure.',
+          status: 'completed',
+          completedAt: addDays(now, -3),
+          completedBy: users.secondCounsellor._id,
+          outcomeType: 'closed_lost',
+          completionNotes: 'Lead closed as lost because the available budget did not match shortlisted options.',
+          closingReason: 'Budget mismatch',
+          counsellorName: users.secondCounsellor.name,
+        },
+      ],
+    },
   ];
 
   const leads = [];
@@ -517,6 +584,7 @@ const createTrustDemoData = async ({
           performedBy: users.tenantAdmin._id,
         },
       ],
+      ...(config.extraLeadFields || {}),
     });
     await lead.save();
     leads.push(lead);
@@ -658,6 +726,36 @@ const createTrustDemoData = async ({
     currency: 'USD',
     status: 'draft',
     dueDate: addDays(now, 7),
+  });
+
+  await Invoice.create({
+    companyId: company._id,
+    studentId: student2._id,
+    applicantId: applicant2._id,
+    branchId: pokharaBranch._id,
+    createdByUser: users.accountant._id,
+    invoiceNumber: 'TRUST-DEMO-INV-003',
+    items: [{ description: 'Application document verification', amount: 450 }],
+    subTotal: 450,
+    tax: { percentage: 0, amount: 0 },
+    totalAmount: 450,
+    currency: 'USD',
+    status: 'partially-paid',
+    dueDate: addDays(now, 3),
+    paidAmount: 200,
+    balanceAmount: 250,
+    paymentMethod: 'bank_transfer',
+    payments: [
+      {
+        amount: 200,
+        paymentMethod: 'bank_transfer',
+        paidAt: addDays(now, -1),
+        reference: 'QA-DEMO-200',
+        notes: 'Temporary QA/demo installment payment sample.',
+        installmentLabel: 'Installment 1',
+        recordedBy: users.accountant._id,
+      },
+    ],
   });
 
   await Notification.insertMany([
@@ -1071,7 +1169,8 @@ async function run() {
     console.log('Notes:');
     console.log('- Platform users must impersonate a tenant before opening tenant operations.');
     console.log('- Tenant admin and staff accounts are ready for tenant dashboard verification.');
-    console.log('- Seed is scoped to demo tenants only and does not wipe unrelated companies.');
+    console.log('- Seed is scoped to temporary QA/demo tenants only and does not wipe unrelated companies.');
+    console.log('- Demo data includes overdue, due-today, completed, hot, converted, lost, and finance sample records.');
   } finally {
     await mongoose.disconnect();
   }

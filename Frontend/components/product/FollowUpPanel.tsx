@@ -74,7 +74,13 @@ export default function FollowUpPanel({
     return Number.isFinite(scheduledAt) && scheduledAt < Date.now();
   }).length;
 
-  const dueTodayCount = items.filter((item) => toDateKey(item.scheduledAt) === todayKey).length;
+  const resolvedDueTodayCount = items.filter((item) => {
+    if (String(item?.status || '').toLowerCase() === 'completed') {
+      return false;
+    }
+
+    return toDateKey(item.scheduledAt) === todayKey;
+  }).length;
 
   return (
     <div className="grid gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
@@ -102,7 +108,7 @@ export default function FollowUpPanel({
           </div>
           <div className="rounded-2xl border border-sky-200 bg-sky-50 px-4 py-4">
             <p className="text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-sky-600">Due today</p>
-            <p className="mt-2 text-3xl font-semibold text-sky-900">{dueTodayCount}</p>
+            <p className="mt-2 text-3xl font-semibold text-sky-900">{resolvedDueTodayCount}</p>
             <p className="mt-2 text-sm text-sky-700">Counsellor actions scheduled for the current day.</p>
           </div>
         </div>
@@ -180,7 +186,7 @@ export default function FollowUpPanel({
                       ) : null}
                     </div>
                     <p className="mt-2 text-sm text-slate-500">
-                      {item.leadPhone || item.leadEmail || 'No contact info'}
+                      {item.mobile || item.phone || item.email || 'No contact info'}
                     </p>
                     <div className="mt-4 flex flex-wrap gap-3 text-sm text-slate-600">
                       <span className="inline-flex items-center gap-2">
@@ -193,8 +199,13 @@ export default function FollowUpPanel({
                       </span>
                       <span className="inline-flex items-center gap-2">
                         <Clock3 className="h-4 w-4 text-slate-400" />
-                        {item.counsellorName || 'Unassigned counsellor'}
+                        {item.assignedCounsellor?.name || item.counsellorName || 'Unassigned counsellor'}
                       </span>
+                      {item.branchName ? (
+                        <span className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200">
+                          {item.branchName}
+                        </span>
+                      ) : null}
                     </div>
                   </div>
 

@@ -544,7 +544,8 @@ exports.getMe = async (req, res) => {
         impersonatedBy: req.impersonatedBy,
       },
     });
-    res.set('Cache-Control', 'private, max-age=30, stale-while-revalidate=60');
+    res.set('Cache-Control', 'no-store');
+    res.set('Vary', 'Authorization, Cookie');
     sendSuccess(res, 200, 'User profile retrieved', serializedUser);
   } catch (error) {
     sendError(res, 500, 'Failed to get profile', error.message);
