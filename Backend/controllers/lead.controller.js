@@ -9,6 +9,10 @@ const { sendSuccess, sendError } = require('../utils/responseHandler');
 const { calculateLeadScore } = require('../utils/leadScoring');
 const { runReminderSweep } = require('../services/followUpReminder.service');
 const {
+  buildLeadQueueClause,
+  getOperationalQueues,
+} = require('../services/leadQueue.service');
+const {
   buildScopedClause,
   mergeFiltersWithAnd,
 } = require('../services/accessControl.service');
@@ -16,6 +20,10 @@ const {
   getTenantApplicationStages,
   getTenantLeadStages,
 } = require('../services/countryWorkflow.service');
+const {
+  ensureDefaultFunnelSetup,
+  moveLeadToStage,
+} = require('../services/funnel.service');
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
@@ -59,6 +67,7 @@ const LEAD_WRITE_FIELDS = [
   'qualifications',
   'education',
   'englishTest',
+  'stage',
   'status',
   'pipelineStage',
   'recordType',
@@ -188,6 +197,81 @@ const normalizeLeadStatus = async (companyId, value, fallback = 'new') => {
   const allowedStatuses = (await getTenantLeadStages(companyId)).map((stage) => stage.key);
   const normalized = normalizeKey(value || fallback);
   return allowedStatuses.includes(normalized) ? normalized : fallback;
+};
+
+const toBooleanQuery = (value) =>
+  ['1', 'true', 'yes', 'on'].includes(String(value || '').trim().toLowerCase());
+
+const buildNextFollowUpClause = (filter) => ({
+  $or: [{ nextFollowUpAt: filter }, { nextFollowUp: filter }, { nextFollowupAt: filter }],
+});
+
+const buildOperationalLeadFilters = async (req, { ignoreQueue = false } = {}) => {
+  const filterParts = [buildSearchClause(req.query.search)];
+
+  if (!ignoreQueue && req.query.queue) {
+    filterParts.push(buildLeadQueueClause(req.query.queue));
+  }
+
+  const requestedStage = req.query.stage || req.query.status;
+  if (requestedStage) {
+    const normalizedStage = await normalizeLeadStatus(req.companyId, requestedStage, 'new');
+    filterParts.push({
+      $or: [{ stage: normalizedStage }, { status: normalizedStage }, { pipelineStage: normalizedStage }],
+    });
+  }
+
+  if (req.query.branchId && mongoose.Types.ObjectId.isValid(req.query.branchId)) {
+    filterParts.push({ branchId: new mongoose.Types.ObjectId(req.query.branchId) });
+  }
+
+  if (req.query.priority) {
+    filterParts.push({ priority: String(req.query.priority).trim().toLowerCase() });
+  }
+
+  if (req.query.assigneeScope === 'my' || toBooleanQuery(req.query.assignedToMe)) {
+    filterParts.push({
+      $or: [
+        { assignedTo: req.user?._id || null },
+        { assignedCounsellor: req.user?._id || null },
+        { primaryAssigneeId: req.user?._id || null },
+      ],
+    });
+  }
+
+  if (toBooleanQuery(req.query.hotOnly) || toBooleanQuery(req.query.hot)) {
+    filterParts.push({ isHot: true });
+  }
+
+  if (toBooleanQuery(req.query.dueToday) || toBooleanQuery(req.query.dueTodayOnly)) {
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    const end = new Date();
+    end.setHours(23, 59, 59, 999);
+    filterParts.push(buildNextFollowUpClause({ $gte: start, $lte: end }));
+  }
+
+  if (toBooleanQuery(req.query.overdue) || toBooleanQuery(req.query.overdueOnly)) {
+    filterParts.push(buildNextFollowUpClause({ $lt: new Date() }));
+  }
+
+  return mergeFiltersWithAnd(...filterParts);
+};
+
+const buildLeadQueueSummary = async (req) => {
+  const baseExtraFilters = await buildOperationalLeadFilters(req, { ignoreQueue: true });
+  const queueDefinitions = getOperationalQueues();
+
+  const counts = await Promise.all(
+    queueDefinitions.map(async (queue) => ({
+      ...queue,
+      count: await Lead.countDocuments(
+        await getScopedLeadFilter(req, mergeFiltersWithAnd(baseExtraFilters, buildLeadQueueClause(queue.key)))
+      ),
+    }))
+  );
+
+  return counts;
 };
 
 const ensureBranchContext = async ({ companyId, branchId, branchName }) => {
@@ -509,6 +593,89 @@ const buildFollowUpSummary = (rows = []) => {
   };
 };
 
+const mapLegacyOutcomeToAction = (outcomeType, stageValue = '') => {
+  const normalizedOutcome = normalizeKey(outcomeType);
+  const normalizedStage = normalizeKey(stageValue);
+
+  if (normalizedOutcome === 'next_followup_needed') {
+    return 'next_followup';
+  }
+  if (normalizedOutcome === 'converted_to_student') {
+    return 'convert_to_student';
+  }
+  if (['lead_cold', 'cold'].includes(normalizedOutcome)) {
+    return 'mark_cold';
+  }
+  if (
+    [
+      'closed_not_interested',
+      'closed_lost',
+      'rejected',
+      'not_interested',
+      'manual_stop',
+      'workflow_stopped',
+      'no_response',
+    ].includes(normalizedOutcome)
+  ) {
+    return 'mark_lost';
+  }
+  if (normalizedStage) {
+    return 'change_stage';
+  }
+  return '';
+};
+
+const normalizeFollowUpAction = (payload = {}) =>
+  normalizeKey(payload.actionType || payload.nextActionType || '') ||
+  mapLegacyOutcomeToAction(payload.outcomeType, payload.stage || payload.status || payload.pipelineStage);
+
+const convertLeadRecordToStudent = async ({ lead, actorId }) => {
+  if (lead.studentId || lead.convertedToStudent) {
+    throw new Error('Lead is already converted to a student');
+  }
+
+  const student = await Student.create({
+    companyId: lead.companyId,
+    branchId: lead.branchId || null,
+    branchName: lead.branchName || '',
+    createdByUser: actorId || null,
+    leadId: lead._id,
+    fullName: formatLeadName(lead),
+    firstName: lead.firstName || '',
+    lastName: lead.lastName || '',
+    email: lead.email || '',
+    phone: lead.phone || lead.mobile || '',
+    mobile: lead.mobile || lead.phone || '',
+    source: lead.source || 'lead_conversion',
+    stream: lead.stream || '',
+    interestedCourse: lead.interestedCourse || '',
+    preferredLocation: lead.preferredLocation || '',
+    guardianName: lead.guardianName || '',
+    guardianContact: lead.guardianContact || '',
+    serviceType: lead.serviceType || 'consultancy',
+    assignedCounselor: lead.assignedCounsellor || null,
+    leadSnapshot: lead.toObject(),
+    status: 'prospect',
+  });
+
+  lead.studentId = student._id;
+  lead.convertedToStudent = true;
+  lead.isConverted = true;
+  lead.convertedAt = new Date();
+  lead.recordType = 'student';
+  lead.stage = 'enrolled';
+  lead.status = 'enrolled';
+  lead.pipelineStage = 'enrolled';
+  lead.currentStage = 'enrolled';
+  lead._currentActorId = actorId || null;
+  appendLeadActivity(lead, 'converted_to_student', 'Lead converted to student', {
+    studentId: student._id,
+  });
+  await lead.save();
+
+  return student;
+};
+
 exports.getWorkflowOptions = async (req, res) => {
   try {
     const [workflows, leadStages, applicationStages] = await Promise.all([
@@ -527,6 +694,16 @@ exports.getWorkflowOptions = async (req, res) => {
   }
 };
 
+exports.getLeadQueues = async (req, res) => {
+  try {
+    return sendSuccess(res, 200, 'Lead queues retrieved successfully', {
+      queues: await buildLeadQueueSummary(req),
+    });
+  } catch (error) {
+    return sendError(res, 500, 'Failed to fetch lead queues', error.message);
+  }
+};
+
 exports.getLeads = async (req, res) => {
   try {
     const page = toPositiveInt(req.query.page, 1);
@@ -535,19 +712,7 @@ exports.getLeads = async (req, res) => {
       max: MAX_PAGE_SIZE,
     });
     const skip = (page - 1) * limit;
-    const extraFilters = {
-      ...buildSearchClause(req.query.search),
-    };
-
-    if (req.query.status) {
-      extraFilters.status = normalizeKey(req.query.status);
-    }
-
-    if (req.query.branchId && mongoose.Types.ObjectId.isValid(req.query.branchId)) {
-      extraFilters.branchId = new mongoose.Types.ObjectId(req.query.branchId);
-    }
-
-    const query = await getScopedLeadFilter(req, extraFilters);
+    const query = await getScopedLeadFilter(req, await buildOperationalLeadFilters(req));
     const [leads, total] = await Promise.all([
       Lead.find(query)
         .populate('createdByUser', 'name email role primaryRoleKey')
@@ -564,6 +729,7 @@ exports.getLeads = async (req, res) => {
 
     return sendSuccess(res, 200, 'Leads retrieved successfully', {
       leads,
+      queues: await buildLeadQueueSummary(req),
       pagination: {
         page,
         limit,
@@ -642,7 +808,10 @@ exports.createLead = async (req, res) => {
       branchName: branchContext.branchName,
       createdByUser: req.user?._id || null,
       ownerUserId: assignee?._id || req.user?._id || null,
-      status: await normalizeLeadStatus(req.companyId, payload.status || payload.pipelineStage || 'new'),
+      status: await normalizeLeadStatus(
+        req.companyId,
+        payload.stage || payload.status || payload.pipelineStage || 'new'
+      ),
       notes: Array.isArray(payload.notes)
         ? payload.notes
           .filter((note) => String(note?.content || '').trim())
@@ -745,7 +914,18 @@ exports.updateLead = async (req, res) => {
     ]);
 
     Object.entries(payload).forEach(([key, value]) => {
-      if (['assignedCounsellor', 'assignedTo', 'primaryAssigneeId', 'branchId', 'branchName'].includes(key)) {
+      if (
+        [
+          'assignedCounsellor',
+          'assignedTo',
+          'primaryAssigneeId',
+          'branchId',
+          'branchName',
+          'stage',
+          'status',
+          'pipelineStage',
+        ].includes(key)
+      ) {
         return;
       }
       lead[key] = value;
@@ -756,13 +936,7 @@ exports.updateLead = async (req, res) => {
       lead.branchName = branchContext.branchName;
     }
 
-    if (typeof payload.status !== 'undefined' || typeof payload.pipelineStage !== 'undefined') {
-      lead.status = await normalizeLeadStatus(
-        req.companyId,
-        payload.status || payload.pipelineStage,
-        lead.status || 'new'
-      );
-    }
+    const requestedStage = payload.stage || payload.status || payload.pipelineStage || '';
 
     const assignments =
       typeof assignee !== 'undefined'
@@ -776,6 +950,18 @@ exports.updateLead = async (req, res) => {
 
     lead._currentActorId = req.user?._id || null;
     scoreLead(lead);
+
+    if (requestedStage) {
+      await ensureDefaultFunnelSetup(req.companyId);
+      await moveLeadToStage({
+        companyId: req.companyId,
+        lead,
+        stageIdentifier: requestedStage,
+        actor: req.user,
+        payload: req.body,
+      });
+    }
+
     appendLeadActivity(lead, 'lead_updated', 'Lead updated', {
       updatedFields: Object.keys(payload),
     });
@@ -820,7 +1006,10 @@ exports.getPipeline = async (req, res) => {
       Lead.find(
         await getScopedLeadFilter(
           req,
-          buildObjectIdFilter('branchId', req.query.branchId)
+          mergeFiltersWithAnd(
+            buildObjectIdFilter('branchId', req.query.branchId),
+            await buildOperationalLeadFilters(req, { ignoreQueue: true })
+          )
         )
       )
         .populate('assignedCounsellor', 'name email role primaryRoleKey')
@@ -834,7 +1023,7 @@ exports.getPipeline = async (req, res) => {
     }, {});
 
     leads.forEach((lead) => {
-      const stageKey = normalizeKey(lead.status || lead.pipelineStage || 'new');
+      const stageKey = normalizeKey(lead.stage || lead.status || lead.pipelineStage || 'new');
       if (!pipeline[stageKey]) {
         pipeline[stageKey] = { count: 0, leads: [] };
       }
@@ -845,6 +1034,7 @@ exports.getPipeline = async (req, res) => {
     return sendSuccess(res, 200, 'Pipeline retrieved successfully', {
       stages,
       pipeline,
+      queues: await buildLeadQueueSummary(req),
     });
   } catch (error) {
     return sendError(res, 500, 'Failed to load lead pipeline', error.message);
@@ -859,18 +1049,14 @@ exports.updateStatus = async (req, res) => {
       return sendError(res, 404, 'Lead not found');
     }
 
-    const previousStatus = lead.status;
-    lead.status = await normalizeLeadStatus(
-      req.companyId,
-      req.body.status || req.body.stage || req.body.pipelineStage,
-      lead.status || 'new'
-    );
-    lead._currentActorId = req.user?._id || null;
-    appendLeadActivity(lead, 'status_changed', 'Lead status changed', {
-      previousStatus,
-      nextStatus: lead.status,
+    await ensureDefaultFunnelSetup(req.companyId);
+    await moveLeadToStage({
+      companyId: req.companyId,
+      lead,
+      stageIdentifier: req.body.stage || req.body.status || req.body.pipelineStage,
+      actor: req.user,
+      payload: req.body,
     });
-    await lead.save();
 
     return sendSuccess(res, 200, 'Lead status updated successfully', {
       lead,
@@ -1061,34 +1247,133 @@ exports.completeFollowUp = async (req, res) => {
     }
 
     const completionNotes = String(req.body.completionNotes || req.body.notes || '').trim();
-    const outcomeType = req.body.outcomeType || followUp.outcomeType || 'other';
     const completionMethod =
       req.body.completionMethod || req.body.followUpMethod || followUp.type || 'call';
-    const nextFollowUpDate = req.body.nextFollowUpDate ? new Date(req.body.nextFollowUpDate) : null;
+    const parsedNextFollowUpDate = req.body.nextFollowUpDate
+      ? new Date(req.body.nextFollowUpDate)
+      : null;
+    const nextFollowUpDate =
+      parsedNextFollowUpDate && !Number.isNaN(parsedNextFollowUpDate.getTime())
+        ? parsedNextFollowUpDate
+        : null;
+    const requestedStage = req.body.stage || req.body.status || req.body.pipelineStage || '';
+    const actionType = normalizeFollowUpAction({
+      ...req.body,
+      stage: requestedStage,
+    });
+
+    if (!completionNotes) {
+      return sendError(res, 400, 'Notes are required before completing a follow-up');
+    }
+
+    if (
+      !['next_followup', 'change_stage', 'convert_to_student', 'mark_cold', 'mark_lost'].includes(
+        actionType
+      )
+    ) {
+      return sendError(
+        res,
+        400,
+        'Follow-up completion requires one next action: next follow-up, change stage, convert to student, mark cold, or mark lost'
+      );
+    }
+
+    if (actionType === 'next_followup' && !nextFollowUpDate) {
+      return sendError(res, 400, 'Next follow-up date is required for the selected action');
+    }
+
+    if (actionType === 'change_stage' && !requestedStage) {
+      return sendError(res, 400, 'A lead stage is required when the next action is change stage');
+    }
 
     followUp.status = 'completed';
     followUp.completedAt = new Date();
-    followUp.completedBy = req.userId || null;
-    followUp.outcomeType = outcomeType;
+    followUp.completedBy = req.user?._id || null;
+    followUp.outcomeType =
+      actionType === 'next_followup'
+        ? 'next_followup_needed'
+        : actionType === 'convert_to_student'
+          ? 'converted_to_student'
+          : actionType === 'mark_cold'
+            ? 'lead_cold'
+            : actionType === 'mark_lost'
+              ? 'closed_lost'
+              : req.body.outcomeType || 'other';
     followUp.completionNotes = completionNotes;
     followUp.completionMethod = completionMethod;
     followUp.followUpTime = String(req.body.followUpTime || '').trim() || followUp.followUpTime || '';
     followUp.nextFollowUpDate = nextFollowUpDate;
 
-    if (nextFollowUpDate && outcomeType === 'next_followup_needed') {
+    if (nextFollowUpDate && actionType === 'next_followup') {
       lead.followUps.push({
         scheduledAt: nextFollowUpDate,
-        scheduledBy: req.userId || null,
+        scheduledBy: req.user?._id || null,
         type: completionMethod,
         notes: completionNotes || 'Auto-created from completed follow-up',
         status: 'pending',
       });
     }
 
+    if (actionType === 'change_stage') {
+      await ensureDefaultFunnelSetup(req.companyId);
+      await moveLeadToStage({
+        companyId: req.companyId,
+        lead,
+        stageIdentifier: requestedStage,
+        actor: req.user,
+        payload: {
+          ...req.body,
+          notes: completionNotes,
+        },
+      });
+    }
+
+    if (actionType === 'convert_to_student') {
+      await convertLeadRecordToStudent({
+        lead,
+        actorId: req.user?._id || null,
+      });
+    }
+
+    if (actionType === 'mark_cold') {
+      lead.isColdLead = true;
+      lead.isLost = false;
+      lead.followupCycleActive = false;
+      lead.nextFollowUp = null;
+      lead.nextFollowUpAt = null;
+      lead.nextFollowupAt = null;
+      followUp.closingReason = String(req.body.coldReason || '').trim() || completionNotes;
+    }
+
+    if (actionType === 'mark_lost') {
+      await ensureDefaultFunnelSetup(req.companyId);
+      await moveLeadToStage({
+        companyId: req.companyId,
+        lead,
+        stageIdentifier: 'lost',
+        actor: req.user,
+        payload: {
+          ...req.body,
+          notes: completionNotes,
+          lostReasonLabel:
+            req.body.lostReasonLabel ||
+            req.body.closingReason ||
+            req.body.lostReason ||
+            completionNotes,
+        },
+      });
+      lead.isColdLead = false;
+      followUp.closingReason =
+        String(req.body.lostReasonLabel || req.body.closingReason || req.body.lostReason || '')
+          .trim() || completionNotes;
+    }
+
     lead._currentActorId = req.user?._id || null;
     appendLeadActivity(lead, 'followup_completed', 'Follow-up completed', {
       followUpId: followUp._id,
-      outcomeType,
+      actionType,
+      outcomeType: followUp.outcomeType,
+      nextStage: requestedStage || '',
       nextFollowUpDate,
     });
     await lead.save();
@@ -1268,44 +1553,10 @@ exports.convertToStudent = async (req, res) => {
       return sendError(res, 404, 'Lead not found');
     }
 
-    if (lead.studentId || lead.convertedToStudent) {
-      return sendError(res, 400, 'Lead is already converted to a student');
-    }
-
-    const student = await Student.create({
-      companyId: lead.companyId,
-      branchId: lead.branchId || null,
-      branchName: lead.branchName || '',
-      createdByUser: req.user?._id || null,
-      leadId: lead._id,
-      fullName: formatLeadName(lead),
-      firstName: lead.firstName || '',
-      lastName: lead.lastName || '',
-      email: lead.email || '',
-      phone: lead.phone || lead.mobile || '',
-      mobile: lead.mobile || lead.phone || '',
-      source: lead.source || 'lead_conversion',
-      stream: lead.stream || '',
-      interestedCourse: lead.interestedCourse || '',
-      preferredLocation: lead.preferredLocation || '',
-      guardianName: lead.guardianName || '',
-      guardianContact: lead.guardianContact || '',
-      serviceType: lead.serviceType || 'consultancy',
-      assignedCounselor: lead.assignedCounsellor || null,
-      leadSnapshot: lead.toObject(),
-      status: 'prospect',
+    const student = await convertLeadRecordToStudent({
+      lead,
+      actorId: req.user?._id || null,
     });
-
-    lead.studentId = student._id;
-    lead.convertedToStudent = true;
-    lead.convertedAt = new Date();
-    lead.recordType = 'student';
-    lead.status = 'enrolled';
-    lead._currentActorId = req.user?._id || null;
-    appendLeadActivity(lead, 'converted_to_student', 'Lead converted to student', {
-      studentId: student._id,
-    });
-    await lead.save();
 
     return sendSuccess(res, 201, 'Lead converted to student successfully', {
       lead,

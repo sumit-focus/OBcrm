@@ -21,6 +21,7 @@ const assert = (condition, message) => {
 const readJson = (filePath) => JSON.parse(fs.readFileSync(filePath, 'utf8'));
 
 const requiredAppRoutes = [
+  '/api/release/health',
   '/login',
   '/platform/dashboard',
   '/platform/tenants',
@@ -50,6 +51,7 @@ try {
     Object.keys(appPathsManifest).map((route) =>
       route
         .replace(/\/page$/, '')
+        .replace(/\/route$/, '')
         .replace(/^$/, '/')
     )
   );

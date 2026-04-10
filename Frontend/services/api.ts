@@ -87,6 +87,7 @@ export const catalogAPI = {
 
 export const leadAPI = {
   getLeads: (params?: Params) => apiClient.get('/leads', { params }),
+  getQueues: (params?: Params) => apiClient.get('/leads/queues', { params }),
   getLead: (id: string) => apiClient.get(`/leads/${id}`),
   getLeadById: (id: string) => apiClient.get(`/leads/${id}`),
   createLead: (data: Data) => apiClient.post('/leads', data),

@@ -190,9 +190,9 @@ const buildCommandActions = (user: any) =>
       : null,
     hasPermission(user, 'leads', 'edit')
       ? {
-          label: 'Move pipeline',
-          detail: 'Advance records between intake, counselling, and application stages.',
-          href: '/tenant/pipeline',
+          label: 'Work lead queues',
+          detail: 'Open the centralized lead queues and act from filtered operational lists.',
+          href: '/tenant/leads',
           icon: Layers3,
         }
       : null,
@@ -462,10 +462,14 @@ export default function TenantAdminDashboard() {
     (lead) => String(lead?.createdAt || '').slice(0, 10) === todayKey
   ).length;
 
-  const pipelineRows = toArray(data.pipeline.stages)
-    .map((stage) => ({
-      label: stage.label || stage.key,
-      value: toNumber((data.pipeline.pipeline as any)?.[stage.key]?.count),
+  const pipelineRows = toArray((data.pipeline as any)?.queues || data.pipeline.stages)
+    .map((item: any) => ({
+      label: item.label || item.key,
+      value: toNumber(
+        typeof item.count !== 'undefined'
+          ? item.count
+          : (data.pipeline.pipeline as any)?.[item.key]?.count
+      ),
     }))
     .filter((item) => item.value > 0)
     .slice(0, 6);
@@ -937,7 +941,7 @@ export default function TenantAdminDashboard() {
                 <div className="grid gap-3 sm:grid-cols-2">
                   {commandActions.map((action) => (
                     <Link
-                      key={action.href}
+                      key={`${action.label}-${action.href}`}
                       href={action.href}
                       className="group rounded-[1.35rem] border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-sm"
                     >
@@ -970,9 +974,9 @@ export default function TenantAdminDashboard() {
 
           <div className="grid gap-6 xl:grid-cols-[0.9fr_1fr_1fr]">
             <DashboardPanel
-              eyebrow="Pipeline"
-              title="Stage pressure"
-              description="See which parts of the tenant funnel are building up fastest."
+              eyebrow="Lead Queues"
+              title="Operational pressure"
+              description="See which live lead queues are building up fastest."
             >
               <DashboardBarList
                 items={pipelineRows.map((item) => ({ ...item, tone: 'indigo' as const }))}

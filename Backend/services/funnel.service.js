@@ -448,6 +448,7 @@ const moveLeadToStage = async ({
   payload = {},
   skipPermissionCheck = false,
 }) => {
+  await ensureDefaultFunnelSetup(companyId);
   const targetStage = await getStageByIdentifier(companyId, stageIdentifier);
   if (!targetStage) {
     throw new Error('Target Funnel stage not found');
@@ -487,10 +488,15 @@ const moveLeadToStage = async ({
 
   lead.currentFunnelStageId = targetStage._id;
   lead.workflowConfigId = targetStage._id;
+  lead.stage = nextStageKey;
+  lead.stageOrder = Number(targetStage.order || lead.stageOrder || 1);
   lead.currentStage = nextStageKey;
   lead.status = nextStageKey;
   lead.pipelineStage = nextStageKey;
-  lead.stage = Number(targetStage.order || lead.stage || 1);
+  lead.isLost = targetStage.isLost === true;
+  if (targetStage.isLost) {
+    lead.isColdLead = false;
+  }
   lead.followupCycleActive = targetStage.isTerminal !== true && targetStage.terminalStage !== true;
 
   if (stageResponsibleUser) {
@@ -512,6 +518,7 @@ const moveLeadToStage = async ({
       counsellorName: actor?.name || '',
     });
     lead.nextFollowUp = new Date(payload.followUpAt);
+    lead.nextFollowUpAt = lead.nextFollowUp;
     lead.nextFollowupAt = lead.nextFollowUp;
     lead.followupCycleActive = true;
   } else if (targetStage.autoCreateFollowup && targetStage.slaHours) {
@@ -530,6 +537,7 @@ const moveLeadToStage = async ({
       counsellorName: stageResponsibleUser?.name || actor?.name || '',
     });
     lead.nextFollowUp = autoFollowUpAt;
+    lead.nextFollowUpAt = autoFollowUpAt;
     lead.nextFollowupAt = autoFollowUpAt;
     lead.followupCycleActive = true;
   }

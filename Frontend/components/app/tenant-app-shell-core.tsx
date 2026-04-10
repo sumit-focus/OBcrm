@@ -82,7 +82,6 @@ const LEADERSHIP_ROLES = [
 const NAV_ITEMS = [
   { href: '/tenant/dashboard', label: 'Dashboard', icon: LayoutDashboard, permission: ['dashboards', 'view'], description: 'Role-based command center' },
   { href: '/tenant/leads', label: 'Leads', icon: Users, permission: ['leads', 'view'], description: 'Intake and ownership queue' },
-  { href: '/tenant/pipeline', label: 'Pipeline', icon: Route, permission: ['leads', 'view'], description: 'Lead to visa funnel' },
   { href: '/tenant/follow-ups', label: 'Follow-ups', icon: BellRing, permission: ['followups', 'view'], description: 'Calendar and task cadence' },
   { href: '/tenant/reminders', label: 'Reminders', icon: BellRing, permission: ['followups', 'view'], description: 'Alerts and nudges' },
   { href: '/tenant/students', label: 'Students', icon: GraduationCap, permission: ['leads', 'view'], description: 'Converted record base' },
@@ -101,27 +100,21 @@ const NAV_ITEMS = [
   { href: '/tenant/transfers', label: 'Transfers', icon: Route, permission: ['transfers', 'view'], featureKey: 'transfers', description: 'Cross-branch handoffs' },
   { href: '/tenant/commissions', label: 'Commissions', icon: CreditCard, permission: ['commissions', 'view'], featureKey: 'commissions', description: 'Payout visibility' },
   { href: '/tenant/reports', label: 'Reports', icon: Gauge, permission: ['reports', 'view'], featureKey: 'reports', description: 'Branch and staff insights' },
-  { href: '/tenant/highlights', label: 'Highlights', icon: FileText, roles: TENANT_VISIBLE_ROLES, description: 'Executive snapshots' },
   { href: '/tenant/attendance', label: 'Attendance', icon: CalendarDays, roles: TENANT_VISIBLE_ROLES, description: 'Daily presence' },
   { href: '/tenant/leave', label: 'Leave', icon: CalendarDays, roles: TENANT_VISIBLE_ROLES, description: 'Leave approvals' },
-  { href: '/tenant/meetings', label: 'Meetings', icon: CalendarDays, roles: TENANT_VISIBLE_ROLES, description: 'Internal schedules' },
-  { href: '/tenant/tickets', label: 'Tickets', icon: FileText, roles: TENANT_VISIBLE_ROLES, description: 'Issue management' },
   { href: '/tenant/branches', label: 'Branches', icon: Building2, permission: ['branches', 'view'], description: 'Multi-branch control' },
   { href: '/tenant/users', label: 'Users', icon: Users, permission: ['users', 'view'], description: 'User roster' },
   { href: '/tenant/employees', label: 'Employees', icon: Users, roles: LEADERSHIP_ROLES, description: 'People operations' },
-  { href: '/tenant/user-management', label: 'User Management', icon: Users, permission: ['users', 'view'], description: 'Roles and access' },
   { href: '/tenant/automations', label: 'Automations', icon: Workflow, permission: ['automations', 'view'], featureKey: 'automations', description: 'Rule execution' },
   { href: '/tenant/forms', label: 'Forms', icon: Route, permission: ['publicforms', 'view'], featureKey: 'publicForms', description: 'Public capture forms' },
   { href: '/tenant/settings', label: 'Settings', icon: Settings2, permission: ['settings', 'view'], description: 'Tenant preferences' },
   { href: '/tenant/setup', label: 'Setup', icon: Briefcase, roles: LEADERSHIP_ROLES, description: 'Workflow and branding' },
   { href: '/tenant/cash-received', label: 'Cash Received', icon: CreditCard, roles: LEADERSHIP_ROLES, description: 'Collections desk' },
-  { href: '/tenant/newsletter-templates', label: 'Newsletter Templates', icon: FileText, roles: LEADERSHIP_ROLES, description: 'Campaign templates' },
 ];
 
 const PRIMARY_LABELS = new Set([
   'Dashboard',
   'Leads',
-  'Pipeline',
   'Follow-ups',
   'Reminders',
   'Students',
@@ -136,13 +129,11 @@ const ADMIN_LABELS = new Set([
   'Branches',
   'Users',
   'Employees',
-  'User Management',
   'Automations',
   'Forms',
   'Settings',
   'Setup',
   'Cash Received',
-  'Newsletter Templates',
 ]);
 
 const WORKSPACE_META_CACHE_TTL_MS = 30 * 1000;
@@ -163,7 +154,7 @@ function QuickActions({ user, onNavigate }: { user: any; onNavigate: (href: stri
       ? { label: 'Schedule follow-up', href: '/tenant/follow-ups', icon: BellRing }
       : null,
     hasPermission(user, 'leads', 'edit')
-      ? { label: 'Move pipeline', href: '/tenant/pipeline', icon: Route }
+      ? { label: 'Work lead queues', href: '/tenant/leads', icon: Route }
       : null,
     hasPermission(user, 'accounting', 'create')
       ? { label: 'Create invoice', href: '/tenant/cash-received', icon: CreditCard }
@@ -192,7 +183,11 @@ function QuickActions({ user, onNavigate }: { user: any; onNavigate: (href: stri
         <DropdownMenuLabel>Workflow shortcuts</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {items.map((item) => (
-          <DropdownMenuItem key={item.href} onClick={() => onNavigate(item.href)} className="gap-3 py-3">
+          <DropdownMenuItem
+            key={`${item.label}-${item.href}`}
+            onClick={() => onNavigate(item.href)}
+            className="gap-3 py-3"
+          >
             <item.icon className="h-4 w-4 text-slate-600" />
             <span>{item.label}</span>
           </DropdownMenuItem>

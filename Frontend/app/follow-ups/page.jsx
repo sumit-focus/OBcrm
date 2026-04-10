@@ -30,6 +30,7 @@ export default function FollowUpsPage() {
     isLoading: workspaceAccessLoading,
   } = useTenantWorkspaceAccess();
   const [actionError, setActionError] = useState('');
+  const [leadStageOptions, setLeadStageOptions] = useState([]);
   const [filters, setFilters] = useState({
     search: '',
     status: '',
@@ -50,11 +51,17 @@ export default function FollowUpsPage() {
   const loadPage = useCallback(async () => {
     try {
       setActionError('');
-      await loadFollowUps({
-        ...(filters.search ? { search: filters.search } : {}),
-        ...(filters.status ? { status: filters.status } : {}),
-        limit: 100,
-      });
+      const [followUpResponse, workflowResponse] = await Promise.all([
+        loadFollowUps({
+          ...(filters.search ? { search: filters.search } : {}),
+          ...(filters.status ? { status: filters.status } : {}),
+          limit: 100,
+        }),
+        leadAPI.getWorkflows(),
+      ]);
+
+      setLeadStageOptions(workflowResponse?.data?.data?.leadStages || []);
+      return followUpResponse;
     } catch (requestError) {
       setActionError(
         requestError?.response?.data?.message ||
@@ -253,6 +260,7 @@ export default function FollowUpsPage() {
         followUp={selectedItem}
         leadName={selectedItem?.leadName}
         counsellorName={user?.name}
+        leadStageOptions={leadStageOptions}
         onClose={() => setSelectedItem(null)}
         onSubmit={handleCompleteFollowUp}
         submitting={submitting}

@@ -7,6 +7,7 @@ const router = express.Router();
 router.use(protect);
 
 router.get('/workflows', requirePermission('leads', 'view'), ctrl.getWorkflowOptions);
+router.get('/queues', requirePermission('leads', 'view'), ctrl.getLeadQueues);
 router.get('/pipeline', requirePermission('leads', 'view'), ctrl.getPipeline);
 router.get('/followups/due', requirePermission('followups', 'view'), ctrl.getDueFollowUps);
 router.get('/followups', requirePermission('followups', 'view'), ctrl.getFollowUps);

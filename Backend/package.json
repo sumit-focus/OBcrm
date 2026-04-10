@@ -9,6 +9,7 @@
     "build": "node -e \"console.log('Backend build: nothing to compile')\"",
     "seed": "node seeds/seed.js",
     "bootstrap:super-admin": "node scripts/bootstrap-super-admin.js",
+    "migrate:lead-stage-model": "node scripts/migrate-lead-stage-model.js",
     "preflight:email": "node scripts/email-readiness-check.js",
     "bootstrap:validation-users": "node scripts/bootstrap-validation-users.js",
     "intelligence:smoke": "node scripts/validate-intelligence-workspace.js",

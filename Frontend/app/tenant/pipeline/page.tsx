@@ -1,7 +1,5 @@
-'use client';
-
-import LeadPipelineRoute from '@/app/leads/pipeline/page';
+import { redirect } from 'next/navigation';
 
 export default function TenantPipelineRoute() {
-  return <LeadPipelineRoute />;
+  redirect('/tenant/leads');
 }

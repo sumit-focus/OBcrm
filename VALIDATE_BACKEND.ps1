@@ -18,7 +18,8 @@ param(
   [string]$BaseUrl = 'http://localhost:5001',
 
   [Parameter(Mandatory = $false)]
-  [string]$CredentialEnvVarName = 'VALIDATE_BACKEND_PASSWORD'
+  [Alias('CredentialEnvVarName')]
+  [string]$AuthEnvVarName = 'VALIDATE_BACKEND_PASSWORD'
 )
 
 Set-StrictMode -Version Latest
@@ -45,7 +46,7 @@ function Resolve-ValidationCredential {
     [PSCredential]$InputCredential,
 
     [Parameter(Mandatory = $true)]
-    [string]$CredentialEnvironmentVariableName
+    [string]$AuthEnvironmentVariableName
   )
 
   if ($InputCredential) {
@@ -56,7 +57,7 @@ function Resolve-ValidationCredential {
     return [PSCredential]::new($DefaultEmail, $SecurePassword)
   }
 
-  $environmentPassword = [Environment]::GetEnvironmentVariable($CredentialEnvironmentVariableName)
+  $environmentPassword = [Environment]::GetEnvironmentVariable($AuthEnvironmentVariableName)
   if (-not [string]::IsNullOrWhiteSpace($environmentPassword)) {
     $securePasswordFromEnvironment = ConvertTo-SecureString -String $environmentPassword -AsPlainText -Force
     return [PSCredential]::new($DefaultEmail, $securePasswordFromEnvironment)
@@ -110,7 +111,7 @@ function Invoke-ValidationStep {
 }
 
 $resolvedBaseUrl = $BaseUrl.TrimEnd('/')
-$resolvedCredential = Resolve-ValidationCredential -DefaultEmail $Email -SecurePassword $Password -InputCredential $Credential -CredentialEnvironmentVariableName $CredentialEnvVarName
+$resolvedCredential = Resolve-ValidationCredential -DefaultEmail $Email -SecurePassword $Password -InputCredential $Credential -AuthEnvironmentVariableName $AuthEnvVarName
 $plainTextPassword = Convert-SecureStringToPlainText -SecureString $resolvedCredential.Password
 $healthUrl = "$resolvedBaseUrl/health"
 $loginUrl = "$resolvedBaseUrl/api/auth/login"
@@ -197,5 +198,5 @@ Write-Host '2. Verify environment variables'
 Write-Host '3. Check MongoDB connection'
 Write-Host '4. Restart service if needed'
 Write-Host (
-  "5. Re-run validation script with secure input: Set-Item -Path Env:{0} -Value 'your-password'; .\\VALIDATE_BACKEND.ps1 -BaseUrl 'your-url' -Email '{1}'" -f $CredentialEnvVarName, $resolvedCredential.UserName
+  "5. Re-run validation script with secure input: Set-Item -Path Env:{0} -Value 'your-password'; .\\VALIDATE_BACKEND.ps1 -BaseUrl 'your-url' -Email '{1}'" -f $AuthEnvVarName, $resolvedCredential.UserName
 )

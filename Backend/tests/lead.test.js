@@ -246,7 +246,8 @@ describe('Lead Core Flow', () => {
     const leadInDb = await Lead.findById(leadBranchOneId).lean();
     expect(String(leadInDb.companyId)).toBe(companyId);
     expect(leadInDb.status).toBe('new');
-    expect(leadInDb.stage).toBe(1);
+    expect(leadInDb.stage).toBe('new');
+    expect(leadInDb.stageOrder).toBe(1);
 
     const listResponse = await request(app).get('/api/leads').set(auth(adminToken));
     expect(listResponse.statusCode).toBe(200);
@@ -302,6 +303,7 @@ describe('Workflow And Follow-up Flow', () => {
       .send({ status: 'qualified' });
     expect(stageResponse.statusCode).toBe(200);
     expect(stageResponse.body.data.lead.status).toBe('qualified');
+    expect(stageResponse.body.data.lead.stage).toBe('qualified');
 
     const followUpResponse = await request(app)
       .post(`/api/leads/${leadBranchOneId}/followup`)
@@ -359,6 +361,82 @@ describe('Workflow And Follow-up Flow', () => {
     expect(dueResponse.statusCode).toBe(200);
     expect(dueResponse.body.data.overdue.some((row) => row.leadId === leadBranchTwoId)).toBe(true);
     expect(dueResponse.body.data.overdue.some((row) => row._id === completedFollowUpId)).toBe(false);
+
+    const queueResponse = await request(app)
+      .get('/api/leads/queues')
+      .set(auth(adminToken));
+    expect(queueResponse.statusCode).toBe(200);
+    expect(
+      queueResponse.body.data.queues.some(
+        (queue) => queue.key === 'overdue_follow_ups' && queue.count >= 1
+      )
+    ).toBe(true);
+
+    const overdueQueue = await request(app)
+      .get('/api/leads')
+      .query({ queue: 'overdue_follow_ups' })
+      .set(auth(adminToken));
+    expect(overdueQueue.statusCode).toBe(200);
+    expect(overdueQueue.body.data.leads.some((lead) => String(lead._id) === leadBranchTwoId)).toBe(true);
+
+    const actionLeadResponse = await request(app)
+      .post('/api/leads')
+      .set(auth(adminToken))
+      .send({
+        name: 'Action Enforcement Lead',
+        email: 'lead-action@example.com',
+        mobile: '9800000009',
+        interestedFor: 'Masters',
+        courseLevel: 'Masters',
+        stream: 'IT',
+        branchId: headOfficeBranchId,
+        assignedCounsellor: counselorUserId,
+      });
+    expect(actionLeadResponse.statusCode).toBe(201);
+    const actionLeadId = String(actionLeadResponse.body.data.lead._id);
+
+    const actionFollowUpResponse = await request(app)
+      .post(`/api/leads/${actionLeadId}/followup`)
+      .set(auth(adminToken))
+      .send({
+        scheduledAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
+        type: 'call',
+        notes: 'Need a final disposition',
+      });
+    expect(actionFollowUpResponse.statusCode).toBe(200);
+    const actionFollowUpId = String(actionFollowUpResponse.body.data.followUp._id);
+
+    const missingActionResponse = await request(app)
+      .post(`/api/leads/${actionLeadId}/followups/${actionFollowUpId}/complete`)
+      .set(auth(adminToken))
+      .send({
+        notes: 'Conversation finished without a next action',
+        followUpMethod: 'call',
+      });
+    expect(missingActionResponse.statusCode).toBe(400);
+    expect(missingActionResponse.body.message).toMatch(/requires one next action/i);
+
+    const coldCompletionResponse = await request(app)
+      .post(`/api/leads/${actionLeadId}/followups/${actionFollowUpId}/complete`)
+      .set(auth(adminToken))
+      .send({
+        notes: 'Lead wants to pause for now',
+        actionType: 'mark_cold',
+        followUpMethod: 'call',
+      });
+    expect(coldCompletionResponse.statusCode).toBe(200);
+
+    const coldLead = await Lead.findById(actionLeadId).lean();
+    expect(coldLead.isColdLead).toBe(true);
+
+    const coldQueueResponse = await request(app)
+      .get('/api/leads')
+      .query({ queue: 'cold_leads' })
+      .set(auth(adminToken));
+    expect(coldQueueResponse.statusCode).toBe(200);
+    expect(
+      coldQueueResponse.body.data.leads.some((lead) => String(lead._id) === actionLeadId)
+    ).toBe(true);
   });
 });
 

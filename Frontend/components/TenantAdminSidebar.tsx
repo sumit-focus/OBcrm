@@ -5,12 +5,11 @@ import React, { useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTheme } from '@/context/ThemeContext';
-import { LayoutDashboard, PhoneCall, Users, GraduationCap, ClipboardList, Building, Settings, PieChart, Route, Bell } from 'lucide-react';
+import { LayoutDashboard, PhoneCall, Users, GraduationCap, ClipboardList, Building, Settings, PieChart, Bell } from 'lucide-react';
 
 const navItems = [
     { name: 'Dashboard', href: '/tenant/dashboard', icon: LayoutDashboard },
     { name: 'Leads', href: '/tenant/leads', icon: Users },
-    { name: 'Pipeline', href: '/tenant/pipeline', icon: Route },
     { name: 'Students', href: '/tenant/students', icon: GraduationCap },
     { name: 'Applications', href: '/tenant/applications', icon: ClipboardList },
     { name: 'Follow-ups', href: '/tenant/follow-ups', icon: PhoneCall },

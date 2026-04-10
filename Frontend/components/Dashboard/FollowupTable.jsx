@@ -198,19 +198,8 @@ export default function FollowupTable({
                     {item.status}
                   </Badge>
                   {item.status !== 'completed' && canCompleteFollowUps ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={async () => {
-                        try {
-                          await leadAPI.completeFollowUp(item.leadId, item._id);
-                          fetchFollowUps();
-                        } catch (err) {
-                          setError(getApiErrorMessage(err));
-                        }
-                      }}
-                    >
-                      Complete
+                    <Button asChild size="sm" variant="outline">
+                      <Link href="/tenant/follow-ups">Review</Link>
                     </Button>
                   ) : null}
                   {item.outcomeType ? (

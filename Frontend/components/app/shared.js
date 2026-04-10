@@ -14,6 +14,7 @@ export const LEAD_STAGES = [
   { key: 'application_submitted', label: 'Application Submitted' },
   { key: 'offer_received', label: 'Offer Received' },
   { key: 'visa_applied', label: 'Visa Applied' },
+  { key: 'cold', label: 'Cold' },
   { key: 'enrolled', label: 'Enrolled' },
   { key: 'lost', label: 'Lost' },
 ];
@@ -31,6 +32,8 @@ export const STAGE_STYLES = {
   visa_applied: 'bg-teal-100 text-teal-700',
   enrolled: 'bg-green-100 text-green-700',
   lost: 'bg-rose-100 text-rose-700',
+  cold: 'bg-sky-100 text-sky-700',
+  hot: 'bg-rose-100 text-rose-700',
   pending: 'bg-amber-100 text-amber-700',
   due_today: 'bg-blue-100 text-blue-700',
   overdue: 'bg-rose-100 text-rose-700',

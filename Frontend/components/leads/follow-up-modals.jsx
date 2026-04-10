@@ -11,15 +11,12 @@ const FOLLOW_UP_METHODS = [
   { value: 'other', label: 'Other' },
 ];
 
-const OUTCOME_TYPES = [
-  { value: 'next_followup_needed', label: 'Next Follow-up Needed' },
-  { value: 'converted_to_student', label: 'Convert to Student' },
-  { value: 'lead_cold', label: 'Mark Cold Lead' },
-  { value: 'closed_not_interested', label: 'Closed / Not Interested' },
-  { value: 'rejected', label: 'Rejected / Closed Lost' },
-  { value: 'manual_stop', label: 'Manually Stop Cycle' },
-  { value: 'no_response', label: 'No Response' },
-  { value: 'other', label: 'Other' },
+const FOLLOW_UP_ACTIONS = [
+  { value: 'next_followup', label: 'Schedule Next Follow-up' },
+  { value: 'change_stage', label: 'Change Lead Stage' },
+  { value: 'convert_to_student', label: 'Convert to Student' },
+  { value: 'mark_cold', label: 'Mark Cold' },
+  { value: 'mark_lost', label: 'Mark Lost' },
 ];
 
 const overlayClassName =
@@ -191,14 +188,17 @@ export function CompleteFollowUpModal({
   followUp,
   leadName,
   counsellorName,
+  leadStageOptions = [],
   onClose,
   onSubmit,
   submitting = false,
 }) {
   const [form, setForm] = useState({
-    outcomeType: 'next_followup_needed',
+    actionType: 'next_followup',
     notes: '',
     nextFollowUpDate: '',
+    stage: '',
+    lostReasonLabel: '',
     followUpMethod: 'call',
     followUpTime: '',
   });
@@ -209,9 +209,11 @@ export function CompleteFollowUpModal({
   useEffect(() => {
     if (open) {
       setForm({
-        outcomeType: 'next_followup_needed',
+        actionType: 'next_followup',
         notes: '',
         nextFollowUpDate: '',
+        stage: '',
+        lostReasonLabel: '',
         followUpMethod: defaultMethod,
         followUpTime: '',
       });
@@ -223,7 +225,9 @@ export function CompleteFollowUpModal({
     return null;
   }
 
-  const requiresNextDate = form.outcomeType === 'next_followup_needed';
+  const requiresNextDate = form.actionType === 'next_followup';
+  const requiresStage = form.actionType === 'change_stage';
+  const requiresLostReason = form.actionType === 'mark_lost';
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -238,6 +242,16 @@ export function CompleteFollowUpModal({
       return;
     }
 
+    if (requiresStage && !form.stage) {
+      setError('Select the next lead stage before completing the follow-up.');
+      return;
+    }
+
+    if (requiresLostReason && !form.lostReasonLabel.trim()) {
+      setError('A lost reason is required when marking the lead as lost.');
+      return;
+    }
+
     setError('');
     await onSubmit?.(form);
   };
@@ -247,7 +261,7 @@ export function CompleteFollowUpModal({
       title="Complete Follow-up"
       description={
         leadName
-          ? `Record the outcome for ${leadName}. Completing a follow-up always requires notes.`
+          ? `Record the result for ${leadName}. Completing a follow-up always requires notes and one explicit next action.`
           : 'Record the follow-up outcome.'
       }
       onClose={onClose}
@@ -279,13 +293,13 @@ export function CompleteFollowUpModal({
         ) : null}
 
         <div className="grid gap-4 md:grid-cols-2">
-          <Field label="Outcome Type" required>
+          <Field label="Next Action" required>
             <select
-              value={form.outcomeType}
-              onChange={(event) => setForm((current) => ({ ...current, outcomeType: event.target.value }))}
+              value={form.actionType}
+              onChange={(event) => setForm((current) => ({ ...current, actionType: event.target.value }))}
               className={inputClassName}
             >
-              {OUTCOME_TYPES.map((option) => (
+              {FOLLOW_UP_ACTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>
@@ -310,7 +324,7 @@ export function CompleteFollowUpModal({
             required={requiresNextDate}
             hint={
               requiresNextDate
-                ? 'Required unless the lead is converted, marked cold, rejected, or manually removed from the cycle.'
+                ? 'Required when the next action is to schedule another follow-up.'
                 : ''
             }
           >
@@ -321,6 +335,25 @@ export function CompleteFollowUpModal({
               className={inputClassName}
             />
           </Field>
+          <Field
+            label="Next Lead Stage"
+            required={requiresStage}
+            hint={requiresStage ? 'Pick the stage that should own the lead after this conversation.' : ''}
+          >
+            <select
+              value={form.stage}
+              onChange={(event) => setForm((current) => ({ ...current, stage: event.target.value }))}
+              className={inputClassName}
+              disabled={!requiresStage}
+            >
+              <option value="">Select a stage</option>
+              {leadStageOptions.map((stage) => (
+                <option key={stage.key} value={stage.key}>
+                  {stage.label || stage.name || stage.key}
+                </option>
+              ))}
+            </select>
+          </Field>
           <Field label="Follow-up Time">
             <input
               type="time"
@@ -330,6 +363,19 @@ export function CompleteFollowUpModal({
             />
           </Field>
         </div>
+
+        {requiresLostReason ? (
+          <Field label="Lost Reason" required>
+            <input
+              value={form.lostReasonLabel}
+              onChange={(event) =>
+                setForm((current) => ({ ...current, lostReasonLabel: event.target.value }))
+              }
+              className={inputClassName}
+              placeholder="Why was this lead closed as lost?"
+            />
+          </Field>
+        ) : null}
 
         <Field label="Notes / Remarks" required>
           <textarea

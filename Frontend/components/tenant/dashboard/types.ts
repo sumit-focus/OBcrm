@@ -82,15 +82,28 @@ export type LeadItem = {
   sourceName?: string;
   assignedCounsellor?: { name?: string };
   createdAt?: string;
+  lastActivityAt?: string;
+  isHot?: boolean;
+  isLost?: boolean;
+  isConverted?: boolean;
   convertedToStudent?: boolean;
   followUps?: Array<{ status?: string }>;
   branchName?: string;
   branchId?: { name?: string } | string;
 };
 
+export type QueueItem = {
+  key: string;
+  label: string;
+  count: number;
+  description?: string;
+  tone?: string;
+};
+
 export type PipelineData = {
   stages: PipelineStage[];
   pipeline: Record<string, { count: number; leads: LeadItem[] }>;
+  queues?: QueueItem[];
 };
 
 export type InvoiceItem = {

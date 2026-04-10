@@ -1001,9 +1001,9 @@ export default function WorkflowWorkspace() {
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(320px,0.95fr)]">
           <DataTableSurface>
             <SectionHeader
-              eyebrow={leadershipView ? 'Pipeline / Funnel' : 'My Pipeline'}
+              eyebrow={leadershipView ? 'Lead Queues' : 'My Lead Queues'}
               title={leadershipView ? 'Workflow stage distribution' : 'Assigned workflow distribution'}
-              description="Every stage count is coming from the live pipeline endpoint so lead movement shows up here as soon as the backend updates."
+              description="Every stage count is coming from the live lead endpoint so queue movement shows up here as soon as the backend updates."
             />
             {stageRows.length ? (
               <div className="mt-6 space-y-4">
@@ -1029,7 +1029,7 @@ export default function WorkflowWorkspace() {
               <div className="mt-6">
                 <EmptyState
                   title="No workflow distribution yet"
-                  description="Lead stage distribution will appear here once visible leads enter the pipeline."
+                  description="Lead stage distribution will appear here once visible records enter the workflow."
                 />
               </div>
             )}
@@ -1039,7 +1039,7 @@ export default function WorkflowWorkspace() {
             <SectionHeader
               eyebrow="Workflow Health"
               title="Bottlenecks and conversion"
-              description="Use this panel to spot where movement slows down and whether the pipeline is converting into students and applications."
+              description="Use this panel to spot where movement slows down and whether the lead system is converting into students and applications."
             />
             <div className="mt-6 space-y-4">
               <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-1">
@@ -1308,7 +1308,7 @@ export default function WorkflowWorkspace() {
             />
             <div className="mt-6 space-y-3">
               {[
-                ['Lead intake and assignment', 'Lead counts and stage distribution are sourced from the active lead and pipeline APIs.'],
+                ['Lead intake and assignment', 'Lead counts and stage distribution are sourced from the active lead queue APIs.'],
                 ['Follow-up execution', 'Due, overdue, and completed follow-ups feed both the control section and queue widgets.'],
                 ['Student and application movement', 'Student totals and applicant/application records update from their live backend modules.'],
                 ['Tenant controls', 'Quick actions and team operations only surface when the role has the matching permissions.'],

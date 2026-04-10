@@ -1,20 +1,5 @@
 const mongoose = require('mongoose');
 
-const PIPELINE_STATUSES = [
-  'new',
-  'contacted',
-  'qualified',
-  'counselling_scheduled',
-  'counselling_done',
-  'application_started',
-  'documents_pending',
-  'application_submitted',
-  'offer_received',
-  'visa_applied',
-  'enrolled',
-  'lost',
-];
-
 const FOLLOW_UP_METHODS = [
   'call',
   'whatsapp',
@@ -41,28 +26,36 @@ const FOLLOW_UP_OUTCOMES = [
   'other',
 ];
 
-const mapPipelineStatusToStage = (status) => {
+const mapPipelineStatusToOrder = (status) => {
   switch (status) {
-    case 'new':
-      return 1;
-    case 'contacted':
-    case 'qualified':
-      return 2;
-    case 'counselling_scheduled':
-    case 'counselling_done':
-      return 3;
-    case 'application_started':
-    case 'documents_pending':
-    case 'application_submitted':
-    case 'offer_received':
-      return 4;
-    case 'visa_applied':
-      return 5;
-    case 'enrolled':
-    case 'lost':
-      return 6;
-    default:
-      return 1;
+  case 'new':
+    return 1;
+  case 'contacted':
+    return 2;
+  case 'qualified':
+    return 3;
+  case 'counselling_scheduled':
+    return 4;
+  case 'counselling_done':
+    return 5;
+  case 'application_started':
+    return 6;
+  case 'documents_pending':
+    return 7;
+  case 'application_submitted':
+    return 8;
+  case 'offer_received':
+    return 9;
+  case 'visa_applied':
+    return 10;
+  case 'cold':
+    return 11;
+  case 'enrolled':
+    return 12;
+  case 'lost':
+    return 13;
+  default:
+    return null;
   }
 };
 
@@ -328,6 +321,18 @@ const leadSchema = new mongoose.Schema(
       ref: 'FunnelStage',
       index: true,
     },
+    stage: {
+      type: String,
+      trim: true,
+      default: 'new',
+      index: true,
+    },
+    stageOrder: {
+      type: Number,
+      min: 1,
+      default: 1,
+      index: true,
+    },
     currentStage: {
       type: String,
       trim: true,
@@ -338,13 +343,6 @@ const leadSchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: 'new',
-      index: true,
-    },
-    stage: {
-      type: Number,
-      min: 1,
-      max: 6,
-      default: 1,
       index: true,
     },
     recordType: {
@@ -373,15 +371,20 @@ const leadSchema = new mongoose.Schema(
 
     followUps: { type: [followUpSchema], default: [] },
     nextFollowUp: { type: Date, index: true },
+    nextFollowUpAt: { type: Date, index: true },
     nextFollowupAt: { type: Date, index: true },
+    lastFollowUpAt: { type: Date, index: true },
     followupCycleActive: { type: Boolean, default: true, index: true },
     lastContactedAt: { type: Date },
+    lastActivityAt: { type: Date, index: true },
 
     notes: { type: [noteSchema], default: [] },
     activities: { type: [activitySchema], default: [] },
 
     leadStatus: { type: String, trim: true, default: 'active', index: true },
+    isHot: { type: Boolean, default: false, index: true },
     isColdLead: { type: Boolean, default: false, index: true },
+    isLost: { type: Boolean, default: false, index: true },
     isConverted: { type: Boolean, default: false, index: true },
     convertedToStudent: { type: Boolean, default: false },
     studentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Student' },
@@ -474,11 +477,11 @@ leadSchema.virtual('tenantId').get(function tenantIdGetter() {
 });
 
 leadSchema.virtual('stageKey').get(function stageKeyGetter() {
-  return this.pipelineStage || this.status || 'new';
+  return this.stage || this.pipelineStage || this.status || 'new';
 });
 
 leadSchema.virtual('stageLabel').get(function stageLabelGetter() {
-  return (this.pipelineStage || this.status || 'new')
+  return (this.stage || this.pipelineStage || this.status || 'new')
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (char) => char.toUpperCase());
 });
@@ -575,9 +578,11 @@ leadSchema.pre('save', function syncLegacyFields(next) {
   // tenant-configured workflow keys back to "new".
   const safePipelineStage = normalizedPipelineStage || 'new';
 
+  this.stage = safePipelineStage;
   this.pipelineStage = safePipelineStage;
   this.status = safePipelineStage;
-  this.stage = mapPipelineStatusToStage(safePipelineStage);
+  this.currentStage = safePipelineStage;
+  this.stageOrder = mapPipelineStatusToOrder(safePipelineStage) || this.stageOrder || 1;
   this.entityType = this.serviceType === 'test_prep' ? 'student' : 'client';
 
   const nextPendingFollowUp = (this.followUps || [])
@@ -601,18 +606,31 @@ leadSchema.pre('save', function syncLegacyFields(next) {
   }
 
   this.nextFollowUp = nextPendingFollowUp ? nextPendingFollowUp.scheduledAt : null;
+  this.nextFollowUpAt = this.nextFollowUp;
   this.nextFollowupAt = this.nextFollowUp;
-  this.followupCycleActive = Boolean(nextPendingFollowUp) && !this.isConverted && !this.isColdLead;
-  this.currentStage = this.currentFunnelStageId?.key || this.pipelineStage || this.status || 'new';
+  this.isLost =
+    ['lost', 'rejected'].includes(String(this.stage || '').toLowerCase()) ||
+    Boolean(this.lostReasonId || this.lostReasonLabel);
+  this.isHot =
+    this.leadCategory === 'hot' ||
+    ['hot', 'high_intent'].includes(String(this.aiScoreLabel || '').toLowerCase()) ||
+    ['hot', 'high_intent'].includes(String(this.leadTemperature || '').toLowerCase()) ||
+    ['hot', 'high_intent'].includes(
+      String(this.metadata?.leadIntelligence?.label || '').toLowerCase()
+    );
+  this.isConverted = Boolean(
+    this.convertedToStudent || this.studentId || String(this.stage || '').toLowerCase() === 'enrolled'
+  );
+  this.followupCycleActive =
+    Boolean(nextPendingFollowUp) && !this.isConverted && !this.isColdLead && !this.isLost;
   this.leadStatus =
-    this.isConverted || this.convertedToStudent
+    this.isConverted
       ? 'converted'
       : this.isColdLead
         ? 'cold'
-        : ['lost', 'rejected'].includes(String(this.status || '').toLowerCase())
+        : this.isLost
           ? 'closed'
           : this.leadStatus || 'active';
-  this.isConverted = Boolean(this.isConverted || this.convertedToStudent || this.studentId);
 
   const firstScheduledFollowUp = (this.followUps || [])
     .slice()
@@ -623,34 +641,51 @@ leadSchema.pre('save', function syncLegacyFields(next) {
     .sort((left, right) => new Date(left.completedAt) - new Date(right.completedAt))[0];
 
   const overdueFollowUpCount = (this.followUps || []).filter((item) => item.status === 'overdue').length;
+  this.lastFollowUpAt = firstCompletedFollowUp?.completedAt || null;
 
   this.slaMetrics = {
     ...(this.slaMetrics || {}),
     firstResponseMinutes:
       this.createdAt && firstCompletedFollowUp?.completedAt
         ? Math.round(
-            (new Date(firstCompletedFollowUp.completedAt).getTime() -
+          (new Date(firstCompletedFollowUp.completedAt).getTime() -
               new Date(this.createdAt).getTime()) /
               60000
-          )
+        )
         : this.slaMetrics?.firstResponseMinutes ?? null,
     firstFollowUpMinutes:
       this.createdAt && firstScheduledFollowUp?.scheduledAt
         ? Math.round(
-            (new Date(firstScheduledFollowUp.scheduledAt).getTime() -
+          (new Date(firstScheduledFollowUp.scheduledAt).getTime() -
               new Date(this.createdAt).getTime()) /
               60000
-          )
+        )
         : this.slaMetrics?.firstFollowUpMinutes ?? null,
     overdueFollowUpCount,
     agingDays: this.createdAt
       ? Math.max(
-          0,
-          Math.floor((Date.now() - new Date(this.createdAt).getTime()) / (24 * 60 * 60 * 1000))
-        )
+        0,
+        Math.floor((Date.now() - new Date(this.createdAt).getTime()) / (24 * 60 * 60 * 1000))
+      )
       : 0,
     lastCalculatedAt: new Date(),
   };
+
+  const activityTimestamps = [
+    this.createdAt,
+    this.updatedAt,
+    this.lastFollowUpAt,
+    this.lastContactedAt,
+    ...(this.activities || []).map((item) => item?.createdAt),
+    ...(this.notes || []).map((item) => item?.createdAt),
+  ]
+    .filter(Boolean)
+    .map((value) => new Date(value).getTime())
+    .filter(Number.isFinite);
+
+  this.lastActivityAt = activityTimestamps.length
+    ? new Date(Math.max(...activityTimestamps))
+    : new Date();
 
   next();
 });
@@ -661,10 +696,14 @@ leadSchema.index(
 );
 leadSchema.index({ companyId: 1, email: 1 });
 leadSchema.index({ companyId: 1, status: 1 });
-leadSchema.index({ companyId: 1, pipelineStage: 1 });
 leadSchema.index({ companyId: 1, stage: 1 });
+leadSchema.index({ companyId: 1, stageOrder: 1 });
+leadSchema.index({ companyId: 1, pipelineStage: 1 });
 leadSchema.index({ companyId: 1, leadScore: -1 });
 leadSchema.index({ companyId: 1, nextFollowUp: 1 });
+leadSchema.index({ companyId: 1, nextFollowUpAt: 1 });
+leadSchema.index({ companyId: 1, lastFollowUpAt: -1 });
+leadSchema.index({ companyId: 1, lastActivityAt: -1 });
 leadSchema.index({ companyId: 1, assignedCounsellor: 1 });
 leadSchema.index({ companyId: 1, primaryAssigneeId: 1 });
 leadSchema.index({ companyId: 1, assigneeIds: 1 });
@@ -674,7 +713,9 @@ leadSchema.index({ companyId: 1, serviceType: 1, entityType: 1 });
 leadSchema.index({ companyId: 1, ownershipLocked: 1 });
 leadSchema.index({ companyId: 1, createdAt: -1 });
 leadSchema.index({ companyId: 1, aiScore: -1 });
+leadSchema.index({ companyId: 1, isHot: 1 });
 leadSchema.index({ companyId: 1, aiScoreLabel: 1 });
+leadSchema.index({ companyId: 1, isLost: 1 });
 leadSchema.index({ companyId: 1, leadTemperature: 1 });
 leadSchema.index({ companyId: 1, priority: 1 });
 leadSchema.index({
