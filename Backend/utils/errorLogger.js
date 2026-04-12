@@ -126,7 +126,7 @@ class ErrorLogger {
       const logs = JSON.parse(data || '[]');
       
       const cutoffTime = new Date(Date.now() - hours * 60 * 60 * 1000);
-      const recentLogs = logs.filter(log => new Date(log.timestamp) >= cutoffTime);
+      const recentLogs = logs.filter((log) => new Date(log.timestamp) >= cutoffTime);
       
       const stats = {
         total: recentLogs.length,
@@ -136,7 +136,7 @@ class ErrorLogger {
       };
       
       // Group by error type
-      recentLogs.forEach(log => {
+      recentLogs.forEach((log) => {
         const type = log.code || 'UNKNOWN';
         stats.byType[type] = (stats.byType[type] || 0) + 1;
         
@@ -171,22 +171,22 @@ class ErrorLogger {
       const logs = JSON.parse(data || '[]');
       
       const cutoffTime = new Date(Date.now() - hours * 60 * 60 * 1000);
-      const recentLogs = logs.filter(log => new Date(log.timestamp) >= cutoffTime);
+      const recentLogs = logs.filter((log) => new Date(log.timestamp) >= cutoffTime);
       
       if (recentLogs.length === 0) {
         return { avgResponseTime: 0, slowQueries: [], requests: 0 };
       }
       
       const responseTimes = recentLogs
-        .filter(log => log.responseTime)
-        .map(log => log.responseTime);
+        .filter((log) => log.responseTime)
+        .map((log) => log.responseTime);
       
       const avgResponseTime = responseTimes.length > 0 
         ? Math.round(responseTimes.reduce((a, b) => a + b, 0) / responseTimes.length)
         : 0;
       
       const slowQueries = recentLogs
-        .filter(log => log.responseTime && log.responseTime > 1000)
+        .filter((log) => log.responseTime && log.responseTime > 1000)
         .sort((a, b) => b.responseTime - a.responseTime)
         .slice(0, 10);
       
@@ -214,7 +214,7 @@ class ErrorLogger {
           const data = await fs.readFile(logFile, 'utf8');
           const logs = JSON.parse(data || '[]');
           
-          const filteredLogs = logs.filter(log => new Date(log.timestamp) >= cutoffTime);
+          const filteredLogs = logs.filter((log) => new Date(log.timestamp) >= cutoffTime);
           await fs.writeFile(logFile, JSON.stringify(filteredLogs, null, 2));
         }
       }

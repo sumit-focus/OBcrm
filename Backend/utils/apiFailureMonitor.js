@@ -5,9 +5,9 @@ class ApiFailureMonitor {
   constructor() {
     this.failures = new Map();
     this.failureThresholds = {
-      critical: 10,  // 10 failures in 5 minutes
-      warning: 5,    // 5 failures in 5 minutes
-      info: 2        // 2 failures in 5 minutes
+      critical: 10, // 10 failures in 5 minutes
+      warning: 5, // 5 failures in 5 minutes
+      info: 2 // 2 failures in 5 minutes
     };
     this.timeWindow = 5 * 60 * 1000; // 5 minutes
   }
@@ -41,7 +41,7 @@ class ApiFailureMonitor {
     existing.push(failure);
     
     // Clean old failures outside time window
-    const recentFailures = existing.filter(f => now - f.timestamp < this.timeWindow);
+    const recentFailures = existing.filter((f) => now - f.timestamp < this.timeWindow);
     this.failures.set(key, recentFailures);
     
     // Check if threshold exceeded
@@ -122,14 +122,14 @@ class ApiFailureMonitor {
     };
     
     for (const [key, failures] of this.failures.entries()) {
-      const recentFailures = failures.filter(f => f.timestamp >= cutoffTime);
+      const recentFailures = failures.filter((f) => f.timestamp >= cutoffTime);
       stats.totalFailures += recentFailures.length;
       
       const [endpoint, method] = key.split(':');
       const endpointKey = `${endpoint} ${method}`;
       stats.failuresByEndpoint[endpointKey] = recentFailures.length;
       
-      recentFailures.forEach(failure => {
+      recentFailures.forEach((failure) => {
         const hour = new Date(failure.timestamp).getHours();
         stats.failuresByHour[hour] = (stats.failuresByHour[hour] || 0) + 1;
         
@@ -168,7 +168,7 @@ class ApiFailureMonitor {
     const cutoffTime = Date.now() - (hours * 60 * 60 * 1000);
     
     for (const [key, failures] of this.failures.entries()) {
-      const recentFailures = failures.filter(f => f.timestamp >= cutoffTime);
+      const recentFailures = failures.filter((f) => f.timestamp >= cutoffTime);
       if (recentFailures.length === 0) {
         this.failures.delete(key);
       } else {

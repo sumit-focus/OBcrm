@@ -212,23 +212,23 @@ function matchesConditions(conditions, data) {
     return true;
   }
   
-  return conditions.every(condition => {
+  return conditions.every((condition) => {
     const { field, operator, value } = condition;
     const dataValue = data[field];
     
     switch (operator) {
-      case 'equals':
-        return dataValue === value;
-      case 'not_equals':
-        return dataValue !== value;
-      case 'greater_than':
-        return Number(dataValue) > Number(value);
-      case 'less_than':
-        return Number(dataValue) < Number(value);
-      case 'contains':
-        return String(dataValue).toLowerCase().includes(String(value).toLowerCase());
-      default:
-        return true;
+    case 'equals':
+      return dataValue === value;
+    case 'not_equals':
+      return dataValue !== value;
+    case 'greater_than':
+      return Number(dataValue) > Number(value);
+    case 'less_than':
+      return Number(dataValue) < Number(value);
+    case 'contains':
+      return String(dataValue).toLowerCase().includes(String(value).toLowerCase());
+    default:
+      return true;
     }
   });
 }
@@ -241,23 +241,23 @@ async function executeActions(actions, data, req) {
       let result;
       
       switch (action.type) {
-        case 'assign_to_user':
-          // Assign lead to specific user
-          result = await assignLeadToUser(data.leadId, action.value, req);
-          break;
+      case 'assign_to_user':
+        // Assign lead to specific user
+        result = await assignLeadToUser(data.leadId, action.value, req);
+        break;
           
-        case 'send_email':
-          // Send email notification
-          result = await sendEmailNotification(action.template, data, req);
-          break;
+      case 'send_email':
+        // Send email notification
+        result = await sendEmailNotification(action.template, data, req);
+        break;
           
-        case 'notify_counsellor':
-          // Send notification to counsellor
-          result = await notifyCounsellor(data.assignedCounsellor, data, req);
-          break;
+      case 'notify_counsellor':
+        // Send notification to counsellor
+        result = await notifyCounsellor(data.assignedCounsellor, data, req);
+        break;
           
-        default:
-          result = { message: `Unknown action type: ${action.type}` };
+      default:
+        result = { message: `Unknown action type: ${action.type}` };
       }
       
       results.push({ action, result });

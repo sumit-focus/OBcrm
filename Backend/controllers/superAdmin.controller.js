@@ -1257,18 +1257,18 @@ exports.createTenant = async (req, res) => {
         ? 'Tenant created, but the tenant admin invite email could not be delivered. Review SMTP and resend the invite from tenant detail.'
         : 'Tenant created successfully',
       {
-      tenant: tenantSummary,
-      admin: {
-        id: admin._id,
-        name: admin.name,
-        email: admin.email,
-      },
-      adminInvite: adminInvite.presentation,
-      inviteStatus: adminInvite.sendStatus,
-      inviteReplacementStatus: adminInvite.replacementStatus,
-      appliedTemplateSummary,
-      aiDashboardConfig,
-      onboardingSummary,
+        tenant: tenantSummary,
+        admin: {
+          id: admin._id,
+          name: admin.name,
+          email: admin.email,
+        },
+        adminInvite: adminInvite.presentation,
+        inviteStatus: adminInvite.sendStatus,
+        inviteReplacementStatus: adminInvite.replacementStatus,
+        appliedTemplateSummary,
+        aiDashboardConfig,
+        onboardingSummary,
       }
     );
   } catch (error) {

@@ -44,7 +44,7 @@ try {
   let dumpCommand = `mongodump --uri="${MONGO_URI}" --out="${backupPath}"`;
   
   if (COMPRESS) {
-    dumpCommand += ` --gzip`;
+    dumpCommand += ' --gzip';
   }
   
   console.log('Executing backup command...');
@@ -62,7 +62,7 @@ try {
     const files = fs.readdirSync(BACKUP_DIR);
     const cutoffTime = new Date(Date.now() - CLEANUP_DAYS * 24 * 60 * 60 * 1000);
     
-    files.forEach(file => {
+    files.forEach((file) => {
       const filePath = path.join(BACKUP_DIR, file);
       const stats = fs.statSync(filePath);
       

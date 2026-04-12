@@ -291,7 +291,7 @@ exports.applyWorkflowRules = async (req, res) => {
     const stages = await WorkflowStage.find({ companyId, isActive: true })
       .sort({ order: 1 });
     
-    const currentStageObj = stages.find(s => s.name === currentStage);
+    const currentStageObj = stages.find((s) => s.name === currentStage);
     if (!currentStageObj) {
       return sendError(res, 404, 'Current stage not found');
     }
@@ -343,23 +343,23 @@ async function evaluateRule(rule, leadId, triggerEvent, req) {
     // Evaluate condition
     let conditionMet = false;
     switch (operator) {
-      case 'equals':
-        conditionMet = fieldValue === value;
-        break;
-      case 'not_equals':
-        conditionMet = fieldValue !== value;
-        break;
-      case 'greater_than':
-        conditionMet = Number(fieldValue) > Number(value);
-        break;
-      case 'less_than':
-        conditionMet = Number(fieldValue) < Number(value);
-        break;
-      case 'contains':
-        conditionMet = String(fieldValue).toLowerCase().includes(String(value).toLowerCase());
-        break;
-      default:
-        conditionMet = true; // Default to true if operator not recognized
+    case 'equals':
+      conditionMet = fieldValue === value;
+      break;
+    case 'not_equals':
+      conditionMet = fieldValue !== value;
+      break;
+    case 'greater_than':
+      conditionMet = Number(fieldValue) > Number(value);
+      break;
+    case 'less_than':
+      conditionMet = Number(fieldValue) < Number(value);
+      break;
+    case 'contains':
+      conditionMet = String(fieldValue).toLowerCase().includes(String(value).toLowerCase());
+      break;
+    default:
+      conditionMet = true; // Default to true if operator not recognized
     }
     
     if (!conditionMet) {
@@ -388,27 +388,27 @@ function getFieldValue(lead, fieldName) {
 
 async function executeAction(action, actionValue, lead, req) {
   switch (action) {
-    case 'next_stage':
-      // Move lead to next stage
-      lead.pipelineStatus = { stage: actionValue, updatedAt: new Date() };
-      await lead.save();
-      return { action: 'moved_to_stage', stage: actionValue };
+  case 'next_stage':
+    // Move lead to next stage
+    lead.pipelineStatus = { stage: actionValue, updatedAt: new Date() };
+    await lead.save();
+    return { action: 'moved_to_stage', stage: actionValue };
       
-    case 'send_email':
-      // Send email notification
-      return { action: 'email_sent', template: actionValue };
+  case 'send_email':
+    // Send email notification
+    return { action: 'email_sent', template: actionValue };
       
-    case 'assign_user':
-      // Assign lead to user
-      lead.assignedCounsellor = actionValue;
-      await lead.save();
-      return { action: 'assigned_to_user', user: actionValue };
+  case 'assign_user':
+    // Assign lead to user
+    lead.assignedCounsellor = actionValue;
+    await lead.save();
+    return { action: 'assigned_to_user', user: actionValue };
       
-    case 'create_task':
-      // Create a task
-      return { action: 'task_created', details: actionValue };
+  case 'create_task':
+    // Create a task
+    return { action: 'task_created', details: actionValue };
       
-    default:
-      return { action: 'unknown', details: actionValue };
+  default:
+    return { action: 'unknown', details: actionValue };
   }
 }

@@ -609,7 +609,7 @@ exports.createApplication = async (req, res) => {
         required: item.required !== false,
         status: 'pending',
         notes: item.description || '',
-        })),
+      })),
     });
 
     appendApplicationNote(application, req.body.notes || req.body.remarks, req.user?._id);

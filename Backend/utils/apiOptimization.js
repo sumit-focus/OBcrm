@@ -105,7 +105,7 @@ const cacheMiddleware = (options = {}) => {
     }
     
     // Skip caching for specified paths
-    if (excludePaths.some(path => req.path.includes(path))) {
+    if (excludePaths.some((path) => req.path.includes(path))) {
       return next();
     }
     
@@ -217,7 +217,7 @@ const batchProcessor = {
     }
     
     try {
-      const results = await Promise.all(requests.map(req => processor(req)));
+      const results = await Promise.all(requests.map((req) => processor(req)));
       return results;
     } catch (error) {
       console.error('Batch processing error:', error);

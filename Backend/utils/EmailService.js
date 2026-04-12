@@ -9,10 +9,6 @@ const RETRYABLE_ERROR_CODES = new Set(['ECONNECTION', 'ETIMEDOUT', 'ESOCKET', 'E
 const EMAIL_ADDRESS_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 class EmailService {
-  static _transportBundle = null;
-
-  static _verifiedTransportKey = '';
-
   static _extractEmailAddress(value = '') {
     const normalized = String(value || '').trim();
     if (!normalized) {
@@ -647,5 +643,8 @@ class EmailService {
     return EmailService.send({ to, subject: title, html, text });
   }
 }
+
+EmailService._transportBundle = null;
+EmailService._verifiedTransportKey = '';
 
 module.exports = EmailService;

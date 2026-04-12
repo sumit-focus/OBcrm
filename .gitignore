@@ -154,3 +154,6 @@ integration-test-results.json
 BROWSER_VALIDATION.js
 validation-artifacts/
 Frontend/playwright-report/
+Frontend/test-results/
+.qa-logs/
+Frontend/verification-artifacts/

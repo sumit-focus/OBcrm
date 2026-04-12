@@ -50,6 +50,7 @@
     "release:isolation": "node scripts/release/smoke-api.mjs",
     "release:smoke:api": "node scripts/release/smoke-api.mjs",
     "release:smoke:web": "npm --prefix Frontend run test:e2e",
+    "release:smoke:local": "node scripts/release/run-local-recovery-smoke.mjs",
     "release:smoke": "npm run release:smoke:api && npm run release:smoke:web",
     "release:verify": "node scripts/release/show-release-status.mjs",
     "release:wait": "node scripts/release/wait-for-health.mjs",

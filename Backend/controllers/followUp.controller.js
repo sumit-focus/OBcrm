@@ -24,7 +24,7 @@ exports.getFollowUps = async (req, res) => {
 
     // Flatten follow-ups from all leads
     const allFollowUps = leads.reduce((acc, lead) => {
-      const followUpsWithLead = lead.followUps.map(followUp => ({
+      const followUpsWithLead = lead.followUps.map((followUp) => ({
         ...followUp,
         leadId: lead._id,
         leadName: lead.name,

@@ -60,7 +60,7 @@ const getErrorStats = () => {
     const now = new Date();
     const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
 
-    const recentErrors = errors.filter(err => new Date(err.timestamp) > oneHourAgo);
+    const recentErrors = errors.filter((err) => new Date(err.timestamp) > oneHourAgo);
     const errorsByType = errors.reduce((acc, err) => {
       const type = err.type || 'unknown';
       acc[type] = (acc[type] || 0) + 1;

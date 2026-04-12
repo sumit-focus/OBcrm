@@ -74,7 +74,7 @@ const requestLogger = (options = {}) => {
   
   return (req, res, next) => {
     // Skip logging for specified paths
-    if (excludePaths.some(path => req.path.includes(path))) {
+    if (excludePaths.some((path) => req.path.includes(path))) {
       return next();
     }
     
