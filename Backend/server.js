@@ -89,11 +89,17 @@ const scheduleMongoReconnect = () => {
 
 const connectMongo = async () => {
   if (!isMongoConfigured) {
-    console.warn('MONGO_URI not set; skipping MongoDB connection (health will show warning).');
+    console.warn(
+      'MONGO_URI not set; skipping MongoDB connection (health will show warning).'
+    );
     return;
   }
 
-  if (isShuttingDown || isMongoConnecting || mongoose.connection.readyState === 1) {
+  if (
+    isShuttingDown ||
+    isMongoConnecting ||
+    mongoose.connection.readyState === 1
+  ) {
     return;
   }
 
@@ -136,8 +142,10 @@ const shutdown = (signal) => {
   if (io) {
     io.close();
   }
+
   stopReminderScheduler();
   stopReminderSchedulers();
+
   if (server) {
     server.close(() => {
       console.log('HTTP server closed.');

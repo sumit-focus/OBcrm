@@ -19,10 +19,7 @@ export const API_ERROR_EVENT = 'trust-education:api-error';
 const canUseWindow = () => typeof window !== 'undefined';
 
 const emitApiError = (detail = {}) => {
-  if (!canUseWindow()) {
-    return;
-  }
-
+  if (!canUseWindow()) return;
   window.dispatchEvent(new CustomEvent(API_ERROR_EVENT, { detail }));
 };
 
@@ -41,8 +38,10 @@ const buildNormalizedError = (error) => {
   return normalizedError;
 };
 
+const resolvedBaseUrl = getApiBaseUrl();
+
 export const apiClient = axios.create({
-  baseURL: getApiBaseUrl() || undefined,
+  baseURL: resolvedBaseUrl || undefined,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -52,6 +51,12 @@ export const apiClient = axios.create({
 
 apiClient.interceptors.request.use(
   (config) => {
+    if (!hasConfiguredApiUrl()) {
+      return Promise.reject(createApiConfigurationError());
+    }
+
+    config.baseURL = resolvedBaseUrl || config.baseURL || undefined;
+
     if (!config.skipAuthHandling) {
       const storedToken = getStoredToken();
       const currentAuthorizationHeader =
@@ -70,8 +75,11 @@ apiClient.interceptors.request.use(
     }
 
     if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
-      delete config.headers['Content-Type'];
+      if (config.headers) {
+        delete config.headers['Content-Type'];
+      }
     }
+
     return config;
   },
   (error) => Promise.reject(buildNormalizedError(error))
