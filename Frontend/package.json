@@ -8,7 +8,9 @@
   "scripts": {
     "dev": "next dev",
     "build": "cross-env NODE_OPTIONS=--max-old-space-size=8192 next build",
-    "start": "next start",
+    "prestart": "npm run prepare:standalone",
+    "start": "node .next/standalone/server.js",
+    "prepare:standalone": "node ./scripts/prepare-standalone.mjs",
     "lint": "next lint",
     "typecheck": "tsc --noEmit -p tsconfig.ci.json",
     "test": "npm run test:unit",
@@ -48,6 +50,7 @@
     "react-chartjs-2": "^5.3.1",
     "react-dom": "^18.3.1",
     "react-hook-form": "^7.51.0",
+    "react-is": "^19.2.5",
     "recharts": "^3.8.0",
     "socket.io-client": "^4.8.3",
     "tailwind-merge": "^2.2.1",

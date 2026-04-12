@@ -32,9 +32,10 @@ const createApiConfigurationError = () => {
 };
 
 const buildNormalizedError = (error) => {
-  const normalizedError = error;
-  normalizedError.userMessage = getApiErrorMessage(error);
-  normalizedError.status = error?.response?.status || error?.status || 0;
+  const normalizedError = error || new Error('Unknown API error');
+  normalizedError.userMessage = getApiErrorMessage(normalizedError);
+  normalizedError.status =
+    normalizedError?.response?.status || normalizedError?.status || 0;
   return normalizedError;
 };
 

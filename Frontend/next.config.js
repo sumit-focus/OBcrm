@@ -1,5 +1,5 @@
 /** @type {import('next').NextConfig} */
-const DEFAULT_LOCAL_API_URL = 'http://localhost:5001/api';
+const DEFAULT_LOCAL_API_URL = 'http://127.0.0.1:5001/api';
 const BROWSER_PROXY_API_PATH = '/backend-api';
 const trimTrailingSlash = (value = '') => String(value).replace(/\/+$/, '');
 const normalizeBackendApiUrl = (value = '') => {

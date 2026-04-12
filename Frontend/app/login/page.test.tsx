@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { jest } from '@jest/globals';
 
 const mockReplace = jest.fn();
+const mockPush = jest.fn();
 const mockLogin = jest.fn();
 const mockValidateInvite = jest.fn();
 const mockAcceptInvite = jest.fn();
@@ -13,6 +14,7 @@ const mockSearchParams = {
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({
+    push: mockPush,
     replace: mockReplace,
   }),
   useSearchParams: () => mockSearchParams,
@@ -54,10 +56,6 @@ jest.mock('@/services/branding', () => ({
   normalizeBranding: (value: any) => value,
 }));
 
-jest.mock('@/apps/shared/routing', () => ({
-  getDefaultWorkspacePath: jest.fn(() => '/tenant/dashboard'),
-}));
-
 const LoginPage = require('./page').default;
 
 describe('LoginPage', () => {
@@ -95,10 +93,12 @@ describe('LoginPage', () => {
 
     render(<LoginPage />);
 
-    fireEvent.change(screen.getByLabelText(/email/i), {
+    await screen.findByText(/tenant workspace detected/i);
+
+    fireEvent.change(screen.getByPlaceholderText(/you@company\.com/i), {
       target: { value: 'tenant.hold.owner@example.com' },
     });
-    fireEvent.change(screen.getByLabelText(/password/i), {
+    fireEvent.change(screen.getByPlaceholderText(/enter your secure password/i), {
       target: { value: 'ActivationHoldPassword123!' },
     });
     fireEvent.click(screen.getByRole('button', { name: /access workspace/i }));

@@ -19,6 +19,12 @@ process.env.JWT_SECRET =
 process.env.FRONTEND_URL = process.env.FRONTEND_URL || 'https://preview.invalid';
 process.env.ALLOW_MONGOLESS_STARTUP = process.env.ALLOW_MONGOLESS_STARTUP || 'true';
 process.env.MONGO_URI = process.env.MONGO_URI || '';
+process.env.SMTP_HOST = process.env.SMTP_HOST || 'smtp.release-check.invalid';
+process.env.SMTP_PORT = process.env.SMTP_PORT || '587';
+process.env.SMTP_USER = process.env.SMTP_USER || 'release-check@trusteducation.invalid';
+process.env.SMTP_PASS = process.env.SMTP_PASS || 'release-check-password';
+process.env.EMAIL_FROM =
+  process.env.EMAIL_FROM || 'Trust Education Release Check <release-check@trusteducation.invalid>';
 
 const { loadEnv } = require(path.resolve(repoRoot, 'Backend', 'src', 'config', 'loadEnv.js'));
 const { createApp } = require(path.resolve(repoRoot, 'Backend', 'src', 'app', 'createApp.js'));

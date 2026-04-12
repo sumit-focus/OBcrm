@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -54,6 +55,37 @@ const logStep = (name, detail = {}) => {
 const createLogStream = (targetPath) =>
   fs.createWriteStream(path.resolve(repoRoot, targetPath), {
     flags: 'w',
+  });
+
+const assertPortAvailable = (port, label) =>
+  new Promise((resolve, reject) => {
+    const probe = net.createServer();
+
+    probe.once('error', (error) => {
+      if (error.code === 'EADDRINUSE') {
+        reject(
+          new Error(
+            `${label} port ${port} is already in use. Stop stale servers or choose a different --${label.toLowerCase().replace(/\s+/g, '-')} port before running local recovery smoke.`
+          )
+        );
+        return;
+      }
+
+      reject(error);
+    });
+
+    probe.once('listening', () => {
+      probe.close((closeError) => {
+        if (closeError) {
+          reject(closeError);
+          return;
+        }
+
+        resolve();
+      });
+    });
+
+    probe.listen(port, '127.0.0.1');
   });
 
 const quoteWindowsArgument = (value) => {
@@ -197,6 +229,19 @@ const stopProcess = async ({ name, child, stdoutStream, stderrStream }) => {
 };
 
 try {
+  await assertPortAvailable(backendPort, 'Backend');
+  await assertPortAvailable(frontendPort, 'Frontend');
+
+  await runCommand({
+    name: 'frontend-build',
+    command: npmCommand,
+    commandArgs: ['--prefix', 'Frontend', 'run', 'build'],
+    env: {
+      NEXT_PUBLIC_API_URL: `${backendUrl}/api`,
+      REACT_APP_API_URL: `${backendUrl}/api`,
+    },
+  });
+
   const backendProcess = spawnProcess({
     name: 'backend',
     command: npmCommand,

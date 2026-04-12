@@ -64,8 +64,8 @@ async function login(page, email, password, expectedUrlPattern) {
   await page.goto(`${baseURL}/login`, { waitUntil: 'networkidle' });
   await expect(loginHeading(page)).toBeVisible();
 
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
+  await page.getByPlaceholder('you@company.com').fill(email);
+  await page.getByPlaceholder('Enter your secure password').fill(password);
   await page.getByRole('button', { name: /Access workspace/i }).click();
 
   await page.waitForURL(expectedUrlPattern, { timeout: 30000 });
@@ -92,6 +92,19 @@ async function apiGet(request, token, path) {
       Authorization: `Bearer ${token}`,
       Accept: 'application/json',
     },
+  });
+
+  expect(response.ok(), await response.text()).toBeTruthy();
+  return response.json();
+}
+
+async function apiPost(request, token, path, data) {
+  const response = await request.post(`${apiBaseURL}${path}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+    },
+    data,
   });
 
   expect(response.ok(), await response.text()).toBeTruthy();
@@ -169,19 +182,50 @@ test.describe('release route smoke', () => {
 
     const tenantToken = await apiLogin(request, tenantAdminEmail, tenantAdminPassword);
     const leadPayload = await apiGet(request, tenantToken, '/leads?limit=10');
-    const leadId = leadPayload?.data?.leads?.[0]?._id;
+    const primaryLead = leadPayload?.data?.leads?.[0];
+    const leadId = primaryLead?._id;
+    const leadName = String(
+      primaryLead?.name || primaryLead?.fullName || primaryLead?.leadName || ''
+    );
     expect(leadId).toBeTruthy();
 
     const followUpPayload = await apiGet(request, tenantToken, '/leads/followups?status=pending&limit=50');
     const followUps = Array.isArray(followUpPayload?.data?.followUps)
       ? followUpPayload.data.followUps
       : [];
-    const targetFollowUp = followUps.find((item) => item?._id && (item?.leadId?._id || item?.leadId));
-    expect(targetFollowUp).toBeTruthy();
+    let targetFollowUp = followUps.find((item) => item?._id && (item?.leadId?._id || item?.leadId));
+    let targetLeadId = String(targetFollowUp?.leadId?._id || targetFollowUp?.leadId || leadId || '');
+    let targetLeadName = String(targetFollowUp?.leadName || leadName || '');
+    let targetFollowUpId = String(targetFollowUp?._id || '');
 
-    const targetLeadId = String(targetFollowUp.leadId?._id || targetFollowUp.leadId || '');
-    const targetLeadName = String(targetFollowUp.leadName || '');
-    const targetFollowUpId = String(targetFollowUp._id || '');
+    if (!targetFollowUpId) {
+      expect(targetLeadId).toBeTruthy();
+      expect(targetLeadName).toBeTruthy();
+
+      const createdFollowUp = await apiPost(
+        request,
+        tenantToken,
+        `/leads/${targetLeadId}/followup`,
+        {
+          scheduledAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+          type: 'call',
+          notes: 'Release route smoke seeded follow-up',
+        }
+      );
+
+      targetFollowUpId = String(createdFollowUp?.data?.followUp?._id || '');
+      expect(targetFollowUpId).toBeTruthy();
+      targetFollowUp = {
+        _id: targetFollowUpId,
+        leadId: targetLeadId,
+        leadName: targetLeadName,
+      };
+    }
+
+    expect(targetFollowUp).toBeTruthy();
+    expect(targetLeadId).toBeTruthy();
+    expect(targetLeadName).toBeTruthy();
+
     const nextFollowUpDate = new Date(Date.now() + 3 * 60 * 60 * 1000);
 
     const context = await browser.newContext({
@@ -241,7 +285,13 @@ test.describe('release route smoke', () => {
     );
     await page.getByRole('button', { name: /^Apply$/i }).click();
 
-    const targetCard = page.locator('article').filter({ hasText: targetLeadName }).first();
+    const targetCard = page
+      .locator('article')
+      .filter({ hasText: targetLeadName })
+      .filter({
+        has: page.getByRole('button', { name: /Complete & schedule next/i }),
+      })
+      .first();
     await expect(targetCard).toBeVisible();
     await targetCard.getByRole('button', { name: /Complete & schedule next/i }).click();
 

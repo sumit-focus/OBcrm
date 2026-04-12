@@ -1,6 +1,6 @@
 'use client';
 
-const DEFAULT_LOCAL_API_URL = 'http://localhost:5001/api';
+const DEFAULT_LOCAL_API_URL = 'http://127.0.0.1:5001/api';
 
 export const MISSING_API_CONFIGURATION_MESSAGE =
   'CRITICAL: NEXT_PUBLIC_API_URL is not defined or is a placeholder in a production environment.';
