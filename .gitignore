@@ -157,3 +157,12 @@ Frontend/playwright-report/
 Frontend/test-results/
 .qa-logs/
 Frontend/verification-artifacts/
+
+# local audit artifacts
+placeholder-scan.txt
+final-proof.txt
+route-audit.txt
+component-audit.txt
+app-pages-layouts.txt
+runtime-auth-scan.txt
+frontend-build.txt
