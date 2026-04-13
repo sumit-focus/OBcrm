@@ -72,7 +72,7 @@ jobs:
           BACKEND_PRODUCTION_URL: ${{ secrets.BACKEND_PRODUCTION_URL }}
           FRONTEND_PRODUCTION_URL: ${{ secrets.FRONTEND_PRODUCTION_URL }}
           RENDER_PRODUCTION_DEPLOY_HOOK: ${{ secrets.RENDER_PRODUCTION_DEPLOY_HOOK }}
-          ROLLBACK_TARGET: ${{ inputs.target_ref || github.event.inputs.target_ref }}
+          ROLLBACK_TARGET: ${{ inputs.target_ref }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -121,7 +121,7 @@ jobs:
       - name: Send rollback alert
         env:
           ALERT_LEVEL: error
-          ALERT_MESSAGE: "Rollback completed to ${{ steps.target.outputs.target_ref }} (${{ steps.target.outputs.target_sha }}). Reason: ${{ inputs.reason || github.event.inputs.reason }}"
+          ALERT_MESSAGE: "Rollback completed to ${{ steps.target.outputs.target_ref }} (${{ steps.target.outputs.target_sha }}). Reason: ${{ inputs.reason }}"
           ALERT_TITLE: Production rollback executed
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
         run: node scripts/release/send-alert.mjs
@@ -130,7 +130,7 @@ jobs:
         if: ${{ failure() }}
         env:
           ALERT_LEVEL: critical
-          ALERT_MESSAGE: "Rollback workflow failed before production could be verified. Requested target: ${{ inputs.target_ref || github.event.inputs.target_ref }}. Reason: ${{ inputs.reason || github.event.inputs.reason }}"
+          ALERT_MESSAGE: "Rollback workflow failed before production could be verified. Requested target: ${{ inputs.target_ref }}. Reason: ${{ inputs.reason }}"
           ALERT_TITLE: Production rollback failed
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
         run: node scripts/release/send-alert.mjs
