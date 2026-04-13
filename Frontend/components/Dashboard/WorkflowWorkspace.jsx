@@ -203,7 +203,7 @@ const buildQuickActions = ({
   if (canViewAccounting) {
     actions.push({
       label: 'Billing Queue',
-      href: '/invoices',
+      href: '/tenant/cash-received',
       description: 'Open invoices and financial follow-through in this tenant.',
     });
   }

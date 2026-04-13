@@ -320,6 +320,11 @@ const nextConfig = {
         permanent: false,
       },
       {
+        source: '/students/:path*',
+        destination: '/tenant/students/:path*',
+        permanent: false,
+      },
+      {
         source: '/applications',
         destination: '/tenant/applications',
         permanent: false,
@@ -352,6 +357,11 @@ const nextConfig = {
       {
         source: '/organization',
         destination: '/tenant/settings',
+        permanent: false,
+      },
+      {
+        source: '/invoices',
+        destination: '/tenant/cash-received',
         permanent: false,
       },
       {

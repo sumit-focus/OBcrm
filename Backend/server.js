@@ -6,6 +6,11 @@ const {
 } = require('./services/followUpReminder.service');
 const { loadEnv } = require('./src/config/loadEnv');
 const { createApp } = require('./src/app/createApp');
+const {
+  bootstrapSuperAdmin,
+  getSuperAdminBootstrapConfig,
+  shouldBootstrapSuperAdminOnStartup,
+} = require('./src/modules/auth/superAdminBootstrap');
 const EmailService = require('./utils/EmailService');
 
 const { NODE_ENV, PORT } = loadEnv();
@@ -51,6 +56,9 @@ let isMongoConnecting = false;
 let mongoRetryHandle = null;
 let reminderSchedulerStarted = false;
 let stopReminderScheduler = () => {};
+let hasAttemptedStartupSuperAdminBootstrap = false;
+
+const startupSuperAdminBootstrapConfig = getSuperAdminBootstrapConfig(process.env);
 
 const ensureReminderScheduler = () => {
   if (reminderSchedulerStarted) {
@@ -59,6 +67,27 @@ const ensureReminderScheduler = () => {
 
   stopReminderScheduler = startReminderScheduler();
   reminderSchedulerStarted = true;
+};
+
+const maybeBootstrapSuperAdmin = async () => {
+  if (!shouldBootstrapSuperAdminOnStartup(process.env)) {
+    return;
+  }
+
+  if (hasAttemptedStartupSuperAdminBootstrap) {
+    return;
+  }
+
+  hasAttemptedStartupSuperAdminBootstrap = true;
+
+  try {
+    const result = await bootstrapSuperAdmin(startupSuperAdminBootstrapConfig);
+    console.log(
+      `[startup] Super admin bootstrap ${result.action} for ${result.email} (${result.companyName}).`
+    );
+  } catch (error) {
+    console.warn(`[startup] Super admin bootstrap skipped: ${error.message}`);
+  }
 };
 
 const logMongoError = (err) => {
@@ -108,6 +137,7 @@ const connectMongo = async () => {
   try {
     await mongoose.connect(process.env.MONGO_URI, mongoOptions);
     console.log('MongoDB connected successfully');
+    await maybeBootstrapSuperAdmin();
     ensureReminderScheduler();
   } catch (err) {
     logMongoError(err);
