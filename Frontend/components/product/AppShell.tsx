@@ -118,8 +118,8 @@ export default function AppShell({
   );
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top_left,rgba(17,58,99,0.08),transparent_22%),radial-gradient(circle_at_top_right,rgba(196,155,42,0.08),transparent_18%),linear-gradient(180deg,#f8fbff_0%,#eef5fb_100%)] text-slate-900">
-      <div className="mx-auto flex max-w-[1880px] gap-4 px-3 py-3 sm:px-4 xl:px-6">
+    <div className="min-h-screen bg-[linear-gradient(180deg,#f8fafc_0%,#f2f5f8_100%)] text-slate-900">
+      <div className="mx-auto flex max-w-[1820px] gap-5 px-4 py-4 sm:px-5 xl:px-6">
         <div className={cn('fixed inset-0 z-40 lg:hidden', mobileOpen ? 'pointer-events-auto' : 'pointer-events-none')}>
           <div
             className={cn(
@@ -157,7 +157,7 @@ export default function AppShell({
 
           {header ? <div className="pt-4">{header}</div> : null}
 
-          <div className="space-y-6 pt-5">{children}</div>
+          <div className="space-y-6 pb-6 pt-5">{children}</div>
         </main>
       </div>
     </div>

@@ -29,6 +29,7 @@ import type { ProductNavItem, ProductNavSection } from '@/components/product/Sid
 import { useAuth } from '@/context/AuthContext';
 import { useBranding } from '@/context/BrandingContext';
 import { formatRoleLabel } from '@/components/app/shared';
+import { PageHero } from '@/components/app/design-system';
 import { getDefaultWorkspacePath, isPlatformUser } from '@/apps/shared/routing';
 import { hasFeatureAccess, hasPermission, normalizeRoleKey } from '@/services/access';
 import { branchAPI, notificationAPI } from '@/services/api';
@@ -410,44 +411,49 @@ export default function AppShell({
       }
       quickActions={<QuickActions user={user} onNavigate={(href) => router.push(href)} />}
       header={
-        <section className="relative overflow-hidden rounded-[2rem] border border-white/80 bg-[linear-gradient(145deg,rgba(17,58,99,0.06)_0%,rgba(255,255,255,0.95)_32%,rgba(196,155,42,0.08)_100%)] px-5 py-5 shadow-[0_28px_90px_rgba(15,23,42,0.1)] sm:px-6">
-          <div className="absolute right-0 top-0 h-40 w-40 rounded-full bg-sky-100/60 blur-3xl" />
-          <div className="absolute bottom-0 left-0 h-36 w-36 rounded-full bg-amber-100/50 blur-3xl" />
-          <div className="relative flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex rounded-full px-3 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.22em]" style={{ backgroundColor: `${brandPrimary}14`, color: brandPrimary }}>
-                  {brandName}
-                </span>
-                <span className="inline-flex rounded-full bg-slate-100 px-3 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                  {selectedBranchName}
-                </span>
-                <span className="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-emerald-700">
-                  Tenant isolated
-                </span>
+        <PageHero
+          eyebrow="Tenant Workspace"
+          title={title}
+          description={description}
+          aside={
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
+              <div className="ds-surface-muted">
+                <p className="ds-stat-label">Branch scope</p>
+                <p className="mt-2 text-base font-semibold text-slate-950">{selectedBranchName}</p>
+                <p className="mt-1 text-sm text-slate-500">
+                  {branches.length
+                    ? `${branches.length} branch views available in this tenant`
+                    : 'Single branch operating scope'}
+                </p>
               </div>
-              <h1 className="mt-4 text-[clamp(1.85rem,1.35rem+1vw,2.7rem)] font-semibold tracking-[-0.05em] text-slate-950">
-                {title}
-              </h1>
-              {description ? <p className="mt-3 max-w-4xl text-sm leading-6 text-slate-600">{description}</p> : null}
-              <div className="mt-4 flex flex-wrap gap-2">
-                <span className="inline-flex rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-slate-600 shadow-sm ring-1 ring-slate-200">
-                  Workspace search enabled
-                </span>
-                <span className="inline-flex rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-slate-600 shadow-sm ring-1 ring-slate-200">
-                  Branch-aware filters active
-                </span>
-                <span className="inline-flex rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-slate-600 shadow-sm ring-1 ring-slate-200">
-                  {unreadCount} unread alerts
-                </span>
+              <div className="ds-surface-muted">
+                <p className="ds-stat-label">Workspace controls</p>
+                <p className="mt-2 text-base font-semibold text-slate-950">{unreadCount} unread alerts</p>
+                <p className="mt-1 text-sm text-slate-500">
+                  Search, branch filters, and role-aware actions remain active across the workspace.
+                </p>
               </div>
             </div>
-            {actions ? <div className="flex flex-wrap gap-3">{actions}</div> : null}
+          }
+        >
+          <div className="flex flex-wrap gap-2">
+            <span
+              className="inline-flex rounded-full px-3 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.2em]"
+              style={{ backgroundColor: `${brandPrimary}10`, color: brandPrimary }}
+            >
+              {brandName}
+            </span>
+            <span className="ds-chip">{selectedBranchName}</span>
+            <span className="ds-chip">
+              {formatRoleLabel(user?.canonicalRole || user?.primaryRoleKey || user?.role)}
+            </span>
+            <span className="ds-chip">Tenant isolated</span>
           </div>
+          {actions ? <div className="mt-5 flex flex-wrap gap-3">{actions}</div> : null}
           <form className="sr-only" onSubmit={handleWorkspaceSearch}>
             <button type="submit">Search</button>
           </form>
-        </section>
+        </PageHero>
       }
       footerNote="Follow-ups, tasks, pipeline changes, and automation runs remain scoped to the current tenant and selected branch."
       workspaceLabel="Tenant command center"

@@ -100,20 +100,19 @@ const formatDateOnly = (value?: string) => {
     : parsed.toLocaleDateString();
 };
 
-const getGreeting = () => {
-  const hour = new Date().getHours();
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
-};
-
-const getNestedValue = (source: Record<string, unknown>, path: string): unknown =>
+const getNestedValue = (
+  source: Record<string, unknown>,
+  path: string
+): unknown =>
   path.split('.').reduce<unknown>((current, part) => {
     if (!current || typeof current !== 'object') return undefined;
     return (current as Record<string, unknown>)[part];
   }, source);
 
-const countByKeys = <T extends Record<string, unknown>>(items: T[], keys: string[]) => {
+const countByKeys = <T extends Record<string, unknown>>(
+  items: T[],
+  keys: string[]
+) => {
   const counts = new Map<string, number>();
 
   items.forEach((item) => {
@@ -131,14 +130,22 @@ const countByKeys = <T extends Record<string, unknown>>(items: T[], keys: string
 };
 
 const resolveTone = (value?: string) => {
-  const normalized = String(value || '').trim().toLowerCase();
-  if (['completed', 'success', 'paid', 'active', 'resolved'].includes(normalized)) {
+  const normalized = String(value || '')
+    .trim()
+    .toLowerCase();
+  if (
+    ['completed', 'success', 'paid', 'active', 'resolved'].includes(normalized)
+  ) {
     return 'completed';
   }
   if (['overdue', 'urgent', 'failed', 'blocked', 'lost'].includes(normalized)) {
     return 'overdue';
   }
-  if (['due_today', 'pending', 'warning', 'reminder', 'upcoming'].includes(normalized)) {
+  if (
+    ['due_today', 'pending', 'warning', 'reminder', 'upcoming'].includes(
+      normalized
+    )
+  ) {
     return 'due_today';
   }
   return 'pending';
@@ -156,7 +163,8 @@ const useSelectedBranchId = () => {
     };
 
     window.addEventListener(WORKSPACE_BRANCH_EVENT, handleBranchChange);
-    return () => window.removeEventListener(WORKSPACE_BRANCH_EVENT, handleBranchChange);
+    return () =>
+      window.removeEventListener(WORKSPACE_BRANCH_EVENT, handleBranchChange);
   }, []);
 
   return selectedBranchId;
@@ -167,7 +175,8 @@ const buildCommandActions = (user: any) =>
     hasPermission(user, 'leads', 'create')
       ? {
           label: 'Add lead',
-          detail: 'Capture new enquiries directly into the active tenant funnel.',
+          detail:
+            'Capture new enquiries directly into the active tenant funnel.',
           href: '/tenant/leads/create',
           icon: Users,
         }
@@ -175,7 +184,8 @@ const buildCommandActions = (user: any) =>
     hasPermission(user, 'leads', 'assign')
       ? {
           label: 'Assign counsellor',
-          detail: 'Distribute ownership and balance the counselling load quickly.',
+          detail:
+            'Distribute ownership and balance the counselling load quickly.',
           href: '/tenant/leads',
           icon: UserCog,
         }
@@ -191,7 +201,8 @@ const buildCommandActions = (user: any) =>
     hasPermission(user, 'leads', 'edit')
       ? {
           label: 'Work lead queues',
-          detail: 'Open the centralized lead queues and act from filtered operational lists.',
+          detail:
+            'Open the centralized lead queues and act from filtered operational lists.',
           href: '/tenant/leads',
           icon: Layers3,
         }
@@ -207,7 +218,8 @@ const buildCommandActions = (user: any) =>
     hasPermission(user, 'documents', 'upload')
       ? {
           label: 'Upload docs',
-          detail: 'Push missing application files into the next workflow stage.',
+          detail:
+            'Push missing application files into the next workflow stage.',
           href: '/tenant/applications',
           icon: FileText,
         }
@@ -221,8 +233,11 @@ const buildCommandActions = (user: any) =>
 
 export default function TenantAdminDashboard() {
   const { brandName } = useBranding();
-  const { user, hasTenantWorkspace, isLoading: workspaceAccessLoading } =
-    useTenantWorkspaceAccess();
+  const {
+    user,
+    hasTenantWorkspace,
+    isLoading: workspaceAccessLoading,
+  } = useTenantWorkspaceAccess();
   const selectedBranchId = useSelectedBranchId();
   const latestRequestRef = useRef(0);
 
@@ -262,14 +277,21 @@ export default function TenantAdminDashboard() {
     setWarnings([]);
 
     const criticalRequests = [
-      { label: 'dashboard metrics', request: dashboardAPI.getDashboardStats(branchParams) },
+      {
+        label: 'dashboard metrics',
+        request: dashboardAPI.getDashboardStats(branchParams),
+      },
       {
         label: 'follow-up summary',
-        request: canViewFollowUps ? leadAPI.getFollowUpSummary(branchParams) : Promise.resolve(null),
+        request: canViewFollowUps
+          ? leadAPI.getFollowUpSummary(branchParams)
+          : Promise.resolve(null),
       },
       {
         label: 'follow-up queue',
-        request: canViewFollowUps ? leadAPI.getDueFollowUps(branchParams) : Promise.resolve(null),
+        request: canViewFollowUps
+          ? leadAPI.getDueFollowUps(branchParams)
+          : Promise.resolve(null),
       },
     ];
 
@@ -294,12 +316,16 @@ export default function TenantAdminDashboard() {
       },
       {
         label: 'tasks',
-        request: canViewTasks ? taskAPI.getTasks(branchParams) : Promise.resolve(null),
+        request: canViewTasks
+          ? taskAPI.getTasks(branchParams)
+          : Promise.resolve(null),
       },
       { label: 'pipeline', request: leadAPI.getPipeline(branchParams) },
       {
         label: 'invoices',
-        request: canViewAccounting ? invoiceAPI.getInvoices(branchParams) : Promise.resolve(null),
+        request: canViewAccounting
+          ? invoiceAPI.getInvoices(branchParams)
+          : Promise.resolve(null),
       },
       {
         label: 'attendance',
@@ -321,13 +347,17 @@ export default function TenantAdminDashboard() {
     ];
 
     try {
-      const criticalSettled = await Promise.allSettled(criticalRequests.map((item) => item.request));
+      const criticalSettled = await Promise.allSettled(
+        criticalRequests.map((item) => item.request)
+      );
       if (latestRequestRef.current !== requestId) return;
 
       setData({
         ...EMPTY_DATA,
         stats:
-          criticalSettled[0].status === 'fulfilled' ? criticalSettled[0].value?.data?.data || {} : {},
+          criticalSettled[0].status === 'fulfilled'
+            ? criticalSettled[0].value?.data?.data || {}
+            : {},
         counts:
           criticalSettled[1].status === 'fulfilled'
             ? criticalSettled[1].value?.data?.data?.counts || {}
@@ -345,20 +375,26 @@ export default function TenantAdminDashboard() {
 
       setWarnings(
         criticalSettled
-          .map((result, index) => (result.status === 'rejected' ? criticalRequests[index].label : null))
+          .map((result, index) =>
+            result.status === 'rejected' ? criticalRequests[index].label : null
+          )
           .filter((value): value is string => Boolean(value))
       );
 
       setLoading(false);
       setSecondaryLoading(true);
 
-      const secondarySettled = await Promise.allSettled(secondaryRequests.map((item) => item.request));
+      const secondarySettled = await Promise.allSettled(
+        secondaryRequests.map((item) => item.request)
+      );
       if (latestRequestRef.current !== requestId) return;
 
       setData((current) => ({
         ...current,
         applications:
-          secondarySettled[0].status === 'fulfilled' ? toArray(secondarySettled[0].value?.data?.data) : [],
+          secondarySettled[0].status === 'fulfilled'
+            ? toArray(secondarySettled[0].value?.data?.data)
+            : [],
         users:
           secondarySettled[1].status === 'fulfilled'
             ? secondarySettled[1].value?.data?.data?.users || []
@@ -377,11 +413,16 @@ export default function TenantAdminDashboard() {
             : EMPTY_DATA.pipeline,
         invoices:
           secondarySettled[5].status === 'fulfilled'
-            ? secondarySettled[5].value?.data?.data?.invoices || secondarySettled[5].value?.data?.data || []
+            ? secondarySettled[5].value?.data?.data?.invoices ||
+              secondarySettled[5].value?.data?.data ||
+              []
             : [],
         attendance:
           secondarySettled[6].status === 'fulfilled'
-            ? secondarySettled[6].value?.data?.data || { records: [], usersOnLeave: [] }
+            ? secondarySettled[6].value?.data?.data || {
+                records: [],
+                usersOnLeave: [],
+              }
             : { records: [], usersOnLeave: [] },
         leaves:
           secondarySettled[7].status === 'fulfilled'
@@ -390,13 +431,19 @@ export default function TenantAdminDashboard() {
       }));
 
       const secondaryWarningLabels = secondarySettled
-        .map((result, index) => (result.status === 'rejected' ? secondaryRequests[index].label : null))
+        .map((result, index) =>
+          result.status === 'rejected' ? secondaryRequests[index].label : null
+        )
         .filter((value): value is string => Boolean(value));
 
-      setWarnings((current) => Array.from(new Set([...current, ...secondaryWarningLabels])));
+      setWarnings((current) =>
+        Array.from(new Set([...current, ...secondaryWarningLabels]))
+      );
     } catch (requestError) {
       if (latestRequestRef.current !== requestId) return;
-      setError(getApiErrorMessage(requestError, 'Failed to load the tenant dashboard.'));
+      setError(
+        getApiErrorMessage(requestError, 'Failed to load the tenant dashboard.')
+      );
       setData(EMPTY_DATA);
     } finally {
       if (latestRequestRef.current === requestId) {
@@ -429,10 +476,12 @@ export default function TenantAdminDashboard() {
     };
 
     window.addEventListener('dashboard:refresh', handleDashboardRefresh);
-    return () => window.removeEventListener('dashboard:refresh', handleDashboardRefresh);
+    return () =>
+      window.removeEventListener('dashboard:refresh', handleDashboardRefresh);
   }, [loadDashboard]);
 
-  const remindersDue = toNumber(data.counts.overdue) + toNumber(data.counts.dueToday);
+  const remindersDue =
+    toNumber(data.counts.overdue) + toNumber(data.counts.dueToday);
   const allTasks = toArray(data.tasks);
   const tasksDueToday = allTasks.filter(
     (task) =>
@@ -440,7 +489,9 @@ export default function TenantAdminDashboard() {
       String(task?.status || '').toLowerCase() !== 'completed'
   ).length;
   const overdueTasks = allTasks.filter((task) => {
-    const normalizedStatus = String(task?.derivedStatus || task?.status || '').toLowerCase();
+    const normalizedStatus = String(
+      task?.derivedStatus || task?.status || ''
+    ).toLowerCase();
     if (normalizedStatus === 'completed') {
       return false;
     }
@@ -453,16 +504,20 @@ export default function TenantAdminDashboard() {
   const presentToday = toArray(data.attendance?.records).filter((record) =>
     ['present', 'late'].includes(record.status)
   ).length;
-  const leaveToday = toArray(data.attendance?.usersOnLeave).length || toArray(data.leaves).length;
+  const leaveToday =
+    toArray(data.attendance?.usersOnLeave).length ||
+    toArray(data.leaves).length;
 
-  const allPipelineLeads: LeadItem[] = Object.values(data.pipeline?.pipeline || {}).flatMap(
-    (entry: any) => toArray(entry?.leads)
-  );
+  const allPipelineLeads: LeadItem[] = Object.values(
+    data.pipeline?.pipeline || {}
+  ).flatMap((entry: any) => toArray(entry?.leads));
   const leadsToday = allPipelineLeads.filter(
     (lead) => String(lead?.createdAt || '').slice(0, 10) === todayKey
   ).length;
 
-  const pipelineRows = toArray((data.pipeline as any)?.queues || data.pipeline.stages)
+  const pipelineRows = toArray(
+    (data.pipeline as any)?.queues || data.pipeline.stages
+  )
     .map((item: any) => ({
       label: item.label || item.key,
       value: toNumber(
@@ -494,18 +549,19 @@ export default function TenantAdminDashboard() {
 
   const eventCounts = useMemo(
     () =>
-      [...toArray(data.dueFollowUps?.overdue), ...allTasks].reduce<Record<string, number>>(
-        (accumulator, item) => {
-          const key = String(
-            (item as FollowUpItem)?.scheduledAt || (item as TaskItem)?.dueDate || ''
-          ).slice(0, 10);
-          if (key) {
-            accumulator[key] = (accumulator[key] || 0) + 1;
-          }
-          return accumulator;
-        },
-        {}
-      ),
+      [...toArray(data.dueFollowUps?.overdue), ...allTasks].reduce<
+        Record<string, number>
+      >((accumulator, item) => {
+        const key = String(
+          (item as FollowUpItem)?.scheduledAt ||
+            (item as TaskItem)?.dueDate ||
+            ''
+        ).slice(0, 10);
+        if (key) {
+          accumulator[key] = (accumulator[key] || 0) + 1;
+        }
+        return accumulator;
+      }, {}),
     [data.dueFollowUps?.overdue, allTasks]
   );
 
@@ -563,7 +619,11 @@ export default function TenantAdminDashboard() {
     'preferredCourse',
     'program.name',
   ]);
-  const leadSources = countByKeys(allPipelineLeads, ['leadSource', 'source', 'sourceName']);
+  const leadSources = countByKeys(allPipelineLeads, [
+    'leadSource',
+    'source',
+    'sourceName',
+  ]);
   const branchPerformance = toArray(data.stats?.branchPerformance)
     .sort(
       (left: BranchPerformanceItem, right: BranchPerformanceItem) =>
@@ -578,7 +638,9 @@ export default function TenantAdminDashboard() {
     >();
 
     allPipelineLeads.forEach((lead) => {
-      const label = String(lead.assignedCounsellor?.name || 'Unassigned').trim();
+      const label = String(
+        lead.assignedCounsellor?.name || 'Unassigned'
+      ).trim();
       const current = performanceMap.get(label) || {
         label,
         value: 0,
@@ -607,7 +669,8 @@ export default function TenantAdminDashboard() {
   }, [allPipelineLeads]);
 
   const pendingInvoices = toArray(data.invoices).filter(
-    (invoice: InvoiceItem) => String(invoice.status || '').toLowerCase() === 'pending'
+    (invoice: InvoiceItem) =>
+      String(invoice.status || '').toLowerCase() === 'pending'
   ).length;
   const pendingFollowUps =
     toNumber(data.counts.pending) +
@@ -617,16 +680,22 @@ export default function TenantAdminDashboard() {
   const warningItems = Array.from(
     new Set([
       ...(remindersDue
-        ? [`${remindersDue} reminders need attention before the next outreach cycle slips.`]
+        ? [
+            `${remindersDue} reminders need attention before the next outreach cycle slips.`,
+          ]
         : []),
       ...(overdueTasks
-        ? [`${overdueTasks} tasks are already overdue and need operational cleanup.`]
+        ? [
+            `${overdueTasks} tasks are already overdue and need operational cleanup.`,
+          ]
         : []),
       ...(pendingInvoices
         ? [`${pendingInvoices} invoices are still waiting for finance action.`]
         : []),
       ...(leaveToday
-        ? [`${leaveToday} team members are unavailable today, so workloads may need rebalance.`]
+        ? [
+            `${leaveToday} team members are unavailable today, so workloads may need rebalance.`,
+          ]
         : []),
       ...warnings.map(
         (item) =>
@@ -639,7 +708,8 @@ export default function TenantAdminDashboard() {
     {
       label: 'Overdue follow-ups',
       value: toNumber(data.counts.overdue),
-      detail: 'Students waiting for a promised touchpoint or next-step confirmation.',
+      detail:
+        'Students waiting for a promised touchpoint or next-step confirmation.',
       href: '/tenant/follow-ups',
       tone: toNumber(data.counts.overdue) ? 'overdue' : 'completed',
     },
@@ -653,14 +723,16 @@ export default function TenantAdminDashboard() {
     {
       label: 'Pending invoices',
       value: pendingInvoices,
-      detail: 'Collections and billing records that still need finance closure.',
+      detail:
+        'Collections and billing records that still need finance closure.',
       href: '/tenant/cash-received',
       tone: pendingInvoices ? 'due_today' : 'completed',
     },
     {
       label: 'Staff unavailable',
       value: leaveToday,
-      detail: 'Approved leave or absence affecting branch execution capacity today.',
+      detail:
+        'Approved leave or absence affecting branch execution capacity today.',
       href: '/tenant/leave',
       tone: leaveToday ? 'due_today' : 'completed',
     },
@@ -680,524 +752,548 @@ export default function TenantAdminDashboard() {
     return <ErrorState message={error} onRetry={loadDashboard} />;
   }
 
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50/80 via-white to-slate-100/60">
-      <div className="mx-auto max-w-[1920px] px-5 py-8 sm:px-8 lg:px-12">
-        {secondaryLoading ? (
-          <div className="mb-6 rounded-3xl border border-sky-200/60 bg-sky-50/80 px-5 py-4 text-sm text-slate-700 shadow-sm">
-            Refreshing secondary analytics and operational side panels...
-          </div>
-        ) : null}
+  const summaryActions = commandActions.slice(0, 3);
+  const scopeLabel = selectedBranchId ? 'Branch focused' : 'Tenant overview';
 
-        {warnings.length ? (
-          <div className="mb-6 rounded-3xl border border-amber-200/60 bg-amber-50/80 px-5 py-4 text-sm text-amber-900 shadow-sm">
-            Some non-blocking widgets are running with partial data: {warnings.join(', ')}.
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
+        <section className="brand-grid-surface p-6 sm:p-7">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="brand-chip">
+              {brandName || 'Trust Education CRM'}
+            </span>
+            <span className="ds-chip">
+              {selectedBranchId ? 'Branch scope active' : 'Tenant-wide scope'}
+            </span>
+            <span className="ds-chip">Executive operating view</span>
           </div>
-        ) : null}
+
+          <div className="mt-5">
+            <p className="ds-eyebrow">Executive brief</p>
+            <h2 className="mt-3 text-[clamp(1.65rem,1.3rem+0.9vw,2.45rem)] font-semibold tracking-[-0.05em] text-slate-950">
+              Operational priorities for today
+            </h2>
+            <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-600">
+              Keep follow-up execution, applications, finance, and staffing
+              visible in one workspace so the tenant can move quickly without
+              losing control of scope.
+            </p>
+          </div>
+
+          {summaryActions.length ? (
+            <div className="mt-5 flex flex-wrap gap-3">
+              {summaryActions.map((action, index) => (
+                <Link
+                  key={`${action.label}-${action.href}`}
+                  href={action.href}
+                  className={
+                    index === 0 ? 'ds-button-primary' : 'ds-button-secondary'
+                  }
+                >
+                  {action.label}
+                </Link>
+              ))}
+            </div>
+          ) : null}
+
+          <div className="mt-6 grid gap-3 md:grid-cols-3">
+            <div className="brand-metric-glow rounded-[1.45rem] border border-white/80 px-4 py-4 shadow-sm">
+              <p className="text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-slate-500">
+                Operator role
+              </p>
+              <p className="mt-2 text-xl font-semibold tracking-[-0.04em] text-slate-950">
+                {formatRoleLabel(user?.primaryRoleKey || user?.role || '')}
+              </p>
+              <p className="mt-2 text-xs leading-5 text-slate-500">
+                Role-aware actions and data remain safely inside tenant and
+                branch boundaries.
+              </p>
+            </div>
+            <div className="brand-metric-glow rounded-[1.45rem] border border-white/80 px-4 py-4 shadow-sm">
+              <p className="text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-slate-500">
+                Scope
+              </p>
+              <p className="mt-2 text-xl font-semibold tracking-[-0.04em] text-slate-950">
+                {scopeLabel}
+              </p>
+              <p className="mt-2 text-xs leading-5 text-slate-500">
+                {selectedBranchId
+                  ? 'This dashboard is filtered to the active branch workspace.'
+                  : 'All accessible branches and operational queues are represented here.'}
+              </p>
+            </div>
+            <div className="brand-metric-glow rounded-[1.45rem] border border-white/80 px-4 py-4 shadow-sm">
+              <p className="text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-slate-500">
+                Response pressure
+              </p>
+              <p className="mt-2 text-xl font-semibold tracking-[-0.04em] text-slate-950">
+                {remindersDue} live reminders
+              </p>
+              <p className="mt-2 text-xs leading-5 text-slate-500">
+                Keep warm leads active and prevent overdue follow-ups from
+                slowing conversion.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section className="ds-surface">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="ds-eyebrow">Watchlist</p>
+              <h2 className="mt-3 text-[1.15rem] font-semibold tracking-[-0.04em] text-slate-950">
+                Operational blockers and refresh status
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-slate-500">
+                Review the most urgent issues first, then work through the
+                detailed panels below.
+              </p>
+            </div>
+            <StatusPill tone={warningItems.length ? 'due_today' : 'completed'}>
+              {warningItems.length ? 'Needs attention' : 'Clear'}
+            </StatusPill>
+          </div>
+
+          <div className="mt-5 space-y-3">
+            {warningItems.length ? (
+              warningItems.slice(0, 4).map((item) => (
+                <div
+                  key={item}
+                  className="rounded-[1.35rem] border border-amber-200/70 bg-amber-50/70 px-4 py-3 text-sm leading-6 text-amber-950"
+                >
+                  {item}
+                </div>
+              ))
+            ) : (
+              <div className="rounded-[1.35rem] border border-emerald-200/70 bg-emerald-50/70 px-4 py-3 text-sm leading-6 text-emerald-900">
+                No critical blockers are visible. The current tenant scope is
+                clear for outbound work, application follow-through, and finance
+                cleanup.
+              </div>
+            )}
+          </div>
+
+          <div className="mt-5 space-y-3 border-t border-slate-100 pt-5">
+            {secondaryLoading ? (
+              <div className="rounded-[1.25rem] border border-sky-200/70 bg-sky-50/70 px-4 py-3 text-sm text-sky-950">
+                Refreshing secondary analytics and side panels for the current
+                workspace scope.
+              </div>
+            ) : null}
+
+            <div className="rounded-[1.25rem] border border-slate-200 bg-slate-50/90 px-4 py-3 text-sm text-slate-600">
+              {warnings.length
+                ? `Some non-blocking widgets are running with partial data: ${warnings.join(', ')}.`
+                : 'Secondary analytics, reminders, and execution panels are synchronized with the visible tenant scope.'}
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+        <DashboardKpiCard
+          tone="sky"
+          icon={Users}
+          label="Leads today"
+          value={leadsToday.toLocaleString()}
+          helper={`${toNumber(data.stats.totalLeads).toLocaleString()} active leads in the visible workspace`}
+          href="/tenant/leads"
+        />
+        <DashboardKpiCard
+          tone="amber"
+          icon={BellRing}
+          label="Pending follow-ups"
+          value={pendingFollowUps.toLocaleString()}
+          helper="Needs outbound action, callbacks, or next-step confirmation"
+          href="/tenant/follow-ups"
+        />
+        <DashboardKpiCard
+          tone="rose"
+          icon={Clock3}
+          label="Overdue tasks"
+          value={overdueTasks.toLocaleString()}
+          helper={`${tasksDueToday.toLocaleString()} tasks are due today`}
+          href="/tenant/tasks"
+        />
+        <DashboardKpiCard
+          tone="indigo"
+          icon={Workflow}
+          label="Applications in motion"
+          value={toNumber(data.stats.totalApplications).toLocaleString()}
+          helper="Records currently active inside admissions execution"
+          href="/tenant/applications"
+        />
+        <DashboardKpiCard
+          tone="teal"
+          icon={CreditCard}
+          label="Cash collected"
+          value={
+            canViewAccounting
+              ? formatCurrency(toNumber(data.stats.revenue))
+              : '--'
+          }
+          helper={
+            canViewAccounting
+              ? `${pendingInvoices} invoices still waiting for action`
+              : 'Finance access required'
+          }
+          href="/tenant/cash-received"
+        />
+        <DashboardKpiCard
+          tone="slate"
+          icon={TrendingUp}
+          label="Team available"
+          value={canViewAttendance ? presentToday.toLocaleString() : '--'}
+          helper={
+            canViewAttendance
+              ? `${leaveToday.toLocaleString()} team members unavailable today`
+              : 'Attendance access required'
+          }
+          href="/tenant/attendance"
+        />
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-[0.9fr_1.15fr_0.95fr]">
+        <DashboardPanel
+          eyebrow="Urgent operational items"
+          title="Act before conversion slows"
+          description="These queues need intervention first so the tenant stays responsive."
+        >
+          {prioritySignals.length ? (
+            <div className="space-y-3">
+              {prioritySignals.map((signal) => (
+                <Link
+                  key={`${signal.label}-${signal.href}`}
+                  href={signal.href}
+                  className="flex items-start justify-between gap-4 rounded-2xl border border-slate-100 bg-[linear-gradient(180deg,#ffffff_0%,#f8fbff_100%)] p-4 transition hover:-translate-y-0.5 hover:shadow-sm"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-950">
+                      {signal.label}
+                    </p>
+                    <p className="mt-1 text-sm leading-6 text-slate-500">
+                      {signal.detail}
+                    </p>
+                  </div>
+                  <div className="flex flex-col items-end gap-2">
+                    <StatusPill tone={signal.tone}>
+                      {signal.tone.replace(/_/g, ' ')}
+                    </StatusPill>
+                    <p className="text-xl font-semibold tracking-[-0.04em] text-slate-950">
+                      {signal.value}
+                    </p>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              title="No urgent operational items"
+              description="Immediate queues are under control for the current tenant scope."
+            />
+          )}
+        </DashboardPanel>
+
+        <DashboardPanel
+          eyebrow="Workflow quick actions"
+          title="Move the day forward"
+          description="Shortcuts tuned to the real education operations workflow."
+        >
+          {commandActions.length ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {commandActions.map((action) => (
+                <Link
+                  key={`${action.label}-${action.href}`}
+                  href={action.href}
+                  className="group rounded-[1.35rem] border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-sm"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-950 text-white">
+                      <action.icon className="h-5 w-5" />
+                    </div>
+                    <Sparkles className="h-4 w-4 text-slate-400 transition group-hover:text-slate-900" />
+                  </div>
+                  <p className="mt-4 text-sm font-semibold text-slate-950">
+                    {action.label}
+                  </p>
+                  <p className="mt-2 text-sm leading-6 text-slate-500">
+                    {action.detail}
+                  </p>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              title="No quick actions available"
+              description="Additional workflow shortcuts appear here as role permissions expand."
+            />
+          )}
+        </DashboardPanel>
+
+        <TenantCalendarPanel
+          title="Today's operating agenda"
+          description="Calendar pressure across reminders, tasks, and due execution moments."
+          eventCounts={eventCounts}
+          agendaItems={agendaItems}
+        />
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-[0.9fr_1fr_1fr]">
+        <DashboardPanel
+          eyebrow="Lead Queues"
+          title="Operational pressure"
+          description="See which live lead queues are building up fastest."
+        >
+          <DashboardBarList
+            items={pipelineRows.map((item) => ({
+              ...item,
+              tone: 'indigo' as const,
+            }))}
+            emptyTitle="No pipeline records"
+            emptyDescription="Lead stages will appear once visible records enter the workflow."
+          />
+        </DashboardPanel>
+
+        <DashboardPanel
+          eyebrow="Follow-up queue"
+          title="Priority outreach"
+          description="Calls, reminders, and pending conversations that need attention."
+        >
+          {followUpRows.length ? (
+            <div className="space-y-3">
+              {followUpRows.map((row) => (
+                <Link
+                  key={row.id}
+                  href={row.href}
+                  className="flex items-start justify-between gap-4 rounded-2xl border border-slate-100 bg-white p-4 transition hover:bg-slate-50/80"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-950">
+                      {row.title}
+                    </p>
+                    <p className="mt-1 text-sm text-slate-500">{row.detail}</p>
+                    <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">
+                      Assigned to {row.assignedTo}
+                    </p>
+                  </div>
+                  <StatusPill tone={row.tone}>
+                    {row.tone.replace(/_/g, ' ')}
+                  </StatusPill>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              title="No urgent follow-ups"
+              description="The outreach queue is clear in the active tenant scope."
+            />
+          )}
+        </DashboardPanel>
+
+        <DashboardPanel
+          eyebrow="Task execution"
+          title="Delivery stack"
+          description="Tasks that keep applications, documents, and finance handoffs moving."
+        >
+          {tasks.length ? (
+            <div className="space-y-3">
+              {tasks.map((task) => (
+                <Link
+                  key={String(task._id || task.id)}
+                  href="/tenant/tasks"
+                  className="flex items-start justify-between gap-4 rounded-2xl border border-slate-100 bg-white p-4 transition hover:bg-slate-50/80"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-950">
+                      {task.title || 'Task'}
+                    </p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      {task.assignedTo?.name || 'Assigned team member'} -{' '}
+                      {formatDateOnly(task.dueDate)}
+                    </p>
+                  </div>
+                  <StatusPill
+                    tone={resolveTone(
+                      task.derivedStatus || task.status || 'pending'
+                    )}
+                  >
+                    {String(
+                      task.derivedStatus || task.status || 'pending'
+                    ).replace(/_/g, ' ')}
+                  </StatusPill>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              title="No open tasks"
+              description="The execution stack will populate when tasks are assigned to the team."
+            />
+          )}
+        </DashboardPanel>
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-[0.95fr_0.95fr_1.1fr]">
+        <DashboardPanel
+          eyebrow="Performance board"
+          title="Branch and counsellor momentum"
+          description="Measure where volume and ownership are converting best."
+        >
+          <div className="space-y-6">
+            <div>
+              <div className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
+                <Target className="h-4 w-4" />
+                Branch performance
+              </div>
+              <DashboardBarList
+                items={branchPerformance.map((branch) => ({
+                  label: branch.branchName || 'Unassigned',
+                  value: toNumber(branch.leads),
+                  helper: `${toNumber(branch.converted)} converted - ${toNumber(branch.overdueFollowUps)} overdue follow-ups`,
+                  tone: 'sky' as const,
+                }))}
+                emptyTitle="No branch insight yet"
+                emptyDescription="Branch performance will appear once lead volume is grouped."
+              />
+            </div>
+
+            <div className="border-t border-slate-100 pt-6">
+              <div className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
+                <UserCog className="h-4 w-4" />
+                Counsellor performance
+              </div>
+              <DashboardBarList
+                items={counsellorPerformance.map((item) => ({
+                  ...item,
+                  tone: 'teal' as const,
+                }))}
+                emptyTitle="No counsellor data yet"
+                emptyDescription="Counsellor performance appears when visible leads have ownership assigned."
+              />
+            </div>
+          </div>
+        </DashboardPanel>
+
+        <DashboardPanel
+          eyebrow="Application stages"
+          title="Admissions readiness"
+          description="Stage counts plus the most recent applications now in motion."
+        >
+          <DashboardBarList
+            items={stageBreakdown.map((item) => ({
+              ...item,
+              tone: 'violet' as const,
+            }))}
+            emptyTitle="No status data yet"
+            emptyDescription="Application status distribution will appear here."
+          />
+
+          <div className="mt-6 border-t border-slate-100 pt-6">
+            <div className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
+              <Workflow className="h-4 w-4" />
+              Recent applications
+            </div>
+            {applications.length ? (
+              <div className="space-y-3">
+                {applications.slice(0, 4).map((item) => (
+                  <Link
+                    key={String(item._id || item.id)}
+                    href="/tenant/applications"
+                    className="flex items-start justify-between gap-3 rounded-2xl border border-slate-100 bg-white p-4 transition hover:bg-slate-50/80"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-950">
+                        {item.studentId?.fullName ||
+                          item.studentId?.name ||
+                          item.leadId?.fullName ||
+                          'Applicant'}
+                      </p>
+                      <p className="mt-1 text-sm text-slate-500">
+                        {formatDateTime(item.updatedAt || item.createdAt)}
+                      </p>
+                    </div>
+                    <StatusPill tone={resolveTone(item.status || 'pending')}>
+                      {String(item.status || 'pending').replace(/_/g, ' ')}
+                    </StatusPill>
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                title="No recent applications"
+                description="Applications will appear here once leads enter the admissions workflow."
+              />
+            )}
+          </div>
+        </DashboardPanel>
 
         <div className="space-y-6">
-          <section className="brand-grid-surface px-6 py-6 sm:px-7">
-            <div className="grid gap-6 xl:grid-cols-[1.22fr_0.78fr]">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="brand-chip">{brandName || 'Trust Education CRM'}</span>
-                  <span className="inline-flex items-center rounded-full border border-slate-200 bg-white/90 px-3 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-slate-600">
-                    {selectedBranchId ? 'Branch scope active' : 'Tenant-wide command'}
-                  </span>
-                  <span className="inline-flex items-center rounded-full bg-slate-950 px-3 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-white">
-                    Premium workflow OS
-                  </span>
+          <DashboardPanel
+            eyebrow="Intelligence"
+            title="Demand and channel signals"
+            description="Where demand is coming from, where it wants to go, and what it wants to study."
+          >
+            <div className="space-y-6">
+              <div>
+                <div className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
+                  <Activity className="h-4 w-4" />
+                  Lead sources
                 </div>
-
-                <h1 className="mt-4 text-[clamp(2rem,1.5rem+1.35vw,3.35rem)] font-semibold tracking-[-0.055em] text-slate-950">
-                  {getGreeting()}, {user?.name || 'team'}.
-                </h1>
-                <p className="mt-3 max-w-4xl text-sm leading-7 text-slate-600 sm:text-[0.96rem]">
-                  Run intake, follow-ups, applications, documents, billing, and team execution from one
-                  workflow-first operating layer that stays clear on both branch and tenant scopes.
-                </p>
-
-                <div className="mt-5 flex flex-wrap gap-3">
-                  <Link
-                    href="/tenant/leads/create"
-                    className="inline-flex items-center gap-2 rounded-2xl bg-slate-950 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
-                  >
-                    Add lead
-                  </Link>
-                  <Link
-                    href="/tenant/follow-ups"
-                    className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-                  >
-                    Clear follow-ups
-                  </Link>
-                  <Link
-                    href="/tenant/cash-received"
-                    className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-                  >
-                    Open collections
-                  </Link>
-                </div>
-
-                <div className="mt-6 grid gap-3 md:grid-cols-3">
-                  <div className="brand-metric-glow rounded-[1.45rem] border border-white/80 px-4 py-4 shadow-sm">
-                    <p className="text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-slate-500">
-                      Operator role
-                    </p>
-                    <p className="mt-2 text-xl font-semibold tracking-[-0.04em] text-slate-950">
-                      {formatRoleLabel(user?.primaryRoleKey || user?.role || '')}
-                    </p>
-                    <p className="mt-2 text-xs leading-5 text-slate-500">
-                      Tenant-safe permissions keep every action inside the correct workspace boundary.
-                    </p>
-                  </div>
-                  <div className="brand-metric-glow rounded-[1.45rem] border border-white/80 px-4 py-4 shadow-sm">
-                    <p className="text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-slate-500">
-                      Scope
-                    </p>
-                    <p className="mt-2 text-xl font-semibold tracking-[-0.04em] text-slate-950">
-                      {selectedBranchId ? 'Branch focused' : 'Tenant overview'}
-                    </p>
-                    <p className="mt-2 text-xs leading-5 text-slate-500">
-                      {selectedBranchId || 'All accessible branches and operational queues are visible.'}
-                    </p>
-                  </div>
-                  <div className="brand-metric-glow rounded-[1.45rem] border border-white/80 px-4 py-4 shadow-sm">
-                    <p className="text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-slate-500">
-                      Response pressure
-                    </p>
-                    <p className="mt-2 text-xl font-semibold tracking-[-0.04em] text-slate-950">
-                      {remindersDue} live reminders
-                    </p>
-                    <p className="mt-2 text-xs leading-5 text-slate-500">
-                      Keep warm leads active and stop overdue follow-ups from leaking conversion.
-                    </p>
-                  </div>
-                </div>
+                <DashboardBarList
+                  items={leadSources.map((item) => ({
+                    ...item,
+                    tone: 'teal' as const,
+                  }))}
+                  emptyTitle="No source signal yet"
+                  emptyDescription="Lead source insights appear once visible leads carry source metadata."
+                />
               </div>
 
-              <div className="space-y-4">
-                <div className="rounded-[1.65rem] bg-slate-950 px-5 py-5 text-white shadow-[0_26px_80px_rgba(15,23,42,0.22)]">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-[0.68rem] font-semibold uppercase tracking-[0.24em] text-slate-300">
-                        Today&apos;s operating pulse
-                      </p>
-                      <h2 className="mt-2 text-2xl font-semibold tracking-[-0.04em]">
-                        Tenant execution brief
-                      </h2>
-                    </div>
-                    <Sparkles className="h-5 w-5 text-amber-300" />
-                  </div>
-                  <div className="mt-5 grid grid-cols-3 gap-3">
-                    <div className="rounded-2xl bg-white/10 px-4 py-4">
-                      <p className="text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-slate-300">
-                        Leads today
-                      </p>
-                      <p className="mt-2 text-2xl font-semibold">{leadsToday}</p>
-                    </div>
-                    <div className="rounded-2xl bg-white/10 px-4 py-4">
-                      <p className="text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-slate-300">
-                        Reminders
-                      </p>
-                      <p className="mt-2 text-2xl font-semibold">{remindersDue}</p>
-                    </div>
-                    <div className="rounded-2xl bg-white/10 px-4 py-4">
-                      <p className="text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-slate-300">
-                        Pending invoices
-                      </p>
-                      <p className="mt-2 text-2xl font-semibold">{pendingInvoices}</p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="rounded-[1.65rem] border border-slate-200 bg-white/95 px-5 py-5 shadow-sm">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-amber-600" />
-                    <p className="text-[0.68rem] font-semibold uppercase tracking-[0.24em] text-slate-500">
-                      Watchlist
-                    </p>
-                  </div>
-                  <div className="mt-4 space-y-3">
-                    {warningItems.length ? (
-                      warningItems.slice(0, 4).map((item) => (
-                        <div
-                          key={item}
-                          className="rounded-2xl border border-amber-100 bg-amber-50/80 px-4 py-3 text-sm text-amber-900"
-                        >
-                          {item}
-                        </div>
-                      ))
-                    ) : (
-                      <div className="rounded-2xl border border-emerald-100 bg-emerald-50/80 px-4 py-3 text-sm text-emerald-900">
-                        No critical blockers are visible. The workspace is clear for outbound follow-through.
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
-            <DashboardKpiCard
-              tone="sky"
-              icon={Users}
-              label="Leads today"
-              value={leadsToday.toLocaleString()}
-              helper={`${toNumber(data.stats.totalLeads).toLocaleString()} active leads in the visible workspace`}
-              href="/tenant/leads"
-            />
-            <DashboardKpiCard
-              tone="amber"
-              icon={BellRing}
-              label="Pending follow-ups"
-              value={pendingFollowUps.toLocaleString()}
-              helper="Needs outbound action, callbacks, or next-step confirmation"
-              href="/tenant/follow-ups"
-            />
-            <DashboardKpiCard
-              tone="rose"
-              icon={Clock3}
-              label="Overdue tasks"
-              value={overdueTasks.toLocaleString()}
-              helper={`${tasksDueToday.toLocaleString()} tasks are due today`}
-              href="/tenant/tasks"
-            />
-            <DashboardKpiCard
-              tone="indigo"
-              icon={Workflow}
-              label="Applications in motion"
-              value={toNumber(data.stats.totalApplications).toLocaleString()}
-              helper="Records currently active inside admissions execution"
-              href="/tenant/applications"
-            />
-            <DashboardKpiCard
-              tone="teal"
-              icon={CreditCard}
-              label="Cash collected"
-              value={canViewAccounting ? formatCurrency(toNumber(data.stats.revenue)) : '--'}
-              helper={
-                canViewAccounting
-                  ? `${pendingInvoices} invoices still waiting for action`
-                  : 'Finance access required'
-              }
-              href="/tenant/cash-received"
-            />
-            <DashboardKpiCard
-              tone="slate"
-              icon={TrendingUp}
-              label="Team available"
-              value={canViewAttendance ? presentToday.toLocaleString() : '--'}
-              helper={
-                canViewAttendance
-                  ? `${leaveToday.toLocaleString()} team members unavailable today`
-                  : 'Attendance access required'
-              }
-              href="/tenant/attendance"
-            />
-          </div>
-
-          <div className="grid gap-6 xl:grid-cols-[0.9fr_1.15fr_0.95fr]">
-            <DashboardPanel
-              eyebrow="Urgent operational items"
-              title="Act before conversion slows"
-              description="These queues need intervention first so the tenant stays responsive."
-            >
-              {prioritySignals.length ? (
-                <div className="space-y-3">
-                  {prioritySignals.map((signal) => (
-                    <Link
-                      key={`${signal.label}-${signal.href}`}
-                      href={signal.href}
-                      className="flex items-start justify-between gap-4 rounded-2xl border border-slate-100 bg-[linear-gradient(180deg,#ffffff_0%,#f8fbff_100%)] p-4 transition hover:-translate-y-0.5 hover:shadow-sm"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-slate-950">{signal.label}</p>
-                        <p className="mt-1 text-sm leading-6 text-slate-500">{signal.detail}</p>
-                      </div>
-                      <div className="flex flex-col items-end gap-2">
-                        <StatusPill tone={signal.tone}>{signal.tone.replace(/_/g, ' ')}</StatusPill>
-                        <p className="text-xl font-semibold tracking-[-0.04em] text-slate-950">
-                          {signal.value}
-                        </p>
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState
-                  title="No urgent operational items"
-                  description="Immediate queues are under control for the current tenant scope."
-                />
-              )}
-            </DashboardPanel>
-
-            <DashboardPanel
-              eyebrow="Workflow quick actions"
-              title="Move the day forward"
-              description="Shortcuts tuned to the real education operations workflow."
-            >
-              {commandActions.length ? (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {commandActions.map((action) => (
-                    <Link
-                      key={`${action.label}-${action.href}`}
-                      href={action.href}
-                      className="group rounded-[1.35rem] border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-sm"
-                    >
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-950 text-white">
-                          <action.icon className="h-5 w-5" />
-                        </div>
-                        <Sparkles className="h-4 w-4 text-slate-400 transition group-hover:text-slate-900" />
-                      </div>
-                      <p className="mt-4 text-sm font-semibold text-slate-950">{action.label}</p>
-                      <p className="mt-2 text-sm leading-6 text-slate-500">{action.detail}</p>
-                    </Link>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState
-                  title="No quick actions available"
-                  description="Additional workflow shortcuts appear here as role permissions expand."
-                />
-              )}
-            </DashboardPanel>
-
-            <TenantCalendarPanel
-              title="Today's operating agenda"
-              description="Calendar pressure across reminders, tasks, and due execution moments."
-              eventCounts={eventCounts}
-              agendaItems={agendaItems}
-            />
-          </div>
-
-          <div className="grid gap-6 xl:grid-cols-[0.9fr_1fr_1fr]">
-            <DashboardPanel
-              eyebrow="Lead Queues"
-              title="Operational pressure"
-              description="See which live lead queues are building up fastest."
-            >
-              <DashboardBarList
-                items={pipelineRows.map((item) => ({ ...item, tone: 'indigo' as const }))}
-                emptyTitle="No pipeline records"
-                emptyDescription="Lead stages will appear once visible records enter the workflow."
-              />
-            </DashboardPanel>
-
-            <DashboardPanel
-              eyebrow="Follow-up queue"
-              title="Priority outreach"
-              description="Calls, reminders, and pending conversations that need attention."
-            >
-              {followUpRows.length ? (
-                <div className="space-y-3">
-                  {followUpRows.map((row) => (
-                    <Link
-                      key={row.id}
-                      href={row.href}
-                      className="flex items-start justify-between gap-4 rounded-2xl border border-slate-100 bg-white p-4 transition hover:bg-slate-50/80"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-slate-950">{row.title}</p>
-                        <p className="mt-1 text-sm text-slate-500">{row.detail}</p>
-                        <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">
-                          Assigned to {row.assignedTo}
-                        </p>
-                      </div>
-                      <StatusPill tone={row.tone}>{row.tone.replace(/_/g, ' ')}</StatusPill>
-                    </Link>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState
-                  title="No urgent follow-ups"
-                  description="The outreach queue is clear in the active tenant scope."
-                />
-              )}
-            </DashboardPanel>
-
-            <DashboardPanel
-              eyebrow="Task execution"
-              title="Delivery stack"
-              description="Tasks that keep applications, documents, and finance handoffs moving."
-            >
-              {tasks.length ? (
-                <div className="space-y-3">
-                  {tasks.map((task) => (
-                    <Link
-                      key={String(task._id || task.id)}
-                      href="/tenant/tasks"
-                      className="flex items-start justify-between gap-4 rounded-2xl border border-slate-100 bg-white p-4 transition hover:bg-slate-50/80"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-slate-950">{task.title || 'Task'}</p>
-                        <p className="mt-1 text-sm text-slate-500">
-                          {task.assignedTo?.name || 'Assigned team member'} - {formatDateOnly(task.dueDate)}
-                        </p>
-                      </div>
-                      <StatusPill tone={resolveTone(task.derivedStatus || task.status || 'pending')}>
-                        {String(task.derivedStatus || task.status || 'pending').replace(/_/g, ' ')}
-                      </StatusPill>
-                    </Link>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState
-                  title="No open tasks"
-                  description="The execution stack will populate when tasks are assigned to the team."
-                />
-              )}
-            </DashboardPanel>
-          </div>
-
-          <div className="grid gap-6 xl:grid-cols-[0.95fr_0.95fr_1.1fr]">
-            <DashboardPanel
-              eyebrow="Performance board"
-              title="Branch and counsellor momentum"
-              description="Measure where volume and ownership are converting best."
-            >
-              <div className="space-y-6">
+              <div className="grid gap-6 lg:grid-cols-2">
                 <div>
                   <div className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
-                    <Target className="h-4 w-4" />
-                    Branch performance
+                    <Globe2 className="h-4 w-4" />
+                    Destination countries
                   </div>
                   <DashboardBarList
-                    items={branchPerformance.map((branch) => ({
-                      label: branch.branchName || 'Unassigned',
-                      value: toNumber(branch.leads),
-                      helper: `${toNumber(branch.converted)} converted - ${toNumber(branch.overdueFollowUps)} overdue follow-ups`,
+                    items={topCountries.map((item) => ({
+                      ...item,
                       tone: 'sky' as const,
                     }))}
-                    emptyTitle="No branch insight yet"
-                    emptyDescription="Branch performance will appear once lead volume is grouped."
+                    emptyTitle="No country trend yet"
+                    emptyDescription="Destination demand appears here once records include geography."
                   />
                 </div>
-
-                <div className="border-t border-slate-100 pt-6">
+                <div>
                   <div className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
-                    <UserCog className="h-4 w-4" />
-                    Counsellor performance
+                    <BookOpen className="h-4 w-4" />
+                    Course interests
                   </div>
                   <DashboardBarList
-                    items={counsellorPerformance.map((item) => ({
+                    items={topCourses.map((item) => ({
                       ...item,
-                      tone: 'teal' as const,
+                      tone: 'amber' as const,
                     }))}
-                    emptyTitle="No counsellor data yet"
-                    emptyDescription="Counsellor performance appears when visible leads have ownership assigned."
+                    emptyTitle="No course trend yet"
+                    emptyDescription="Program demand appears when visible records include academic intent."
                   />
                 </div>
               </div>
-            </DashboardPanel>
-
-            <DashboardPanel
-              eyebrow="Application stages"
-              title="Admissions readiness"
-              description="Stage counts plus the most recent applications now in motion."
-            >
-              <DashboardBarList
-                items={stageBreakdown.map((item) => ({ ...item, tone: 'violet' as const }))}
-                emptyTitle="No status data yet"
-                emptyDescription="Application status distribution will appear here."
-              />
-
-              <div className="mt-6 border-t border-slate-100 pt-6">
-                <div className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
-                  <Workflow className="h-4 w-4" />
-                  Recent applications
-                </div>
-                {applications.length ? (
-                  <div className="space-y-3">
-                    {applications.slice(0, 4).map((item) => (
-                      <Link
-                        key={String(item._id || item.id)}
-                        href="/tenant/applications"
-                        className="flex items-start justify-between gap-3 rounded-2xl border border-slate-100 bg-white p-4 transition hover:bg-slate-50/80"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-slate-950">
-                            {item.studentId?.fullName || item.studentId?.name || item.leadId?.fullName || 'Applicant'}
-                          </p>
-                          <p className="mt-1 text-sm text-slate-500">
-                            {formatDateTime(item.updatedAt || item.createdAt)}
-                          </p>
-                        </div>
-                        <StatusPill tone={resolveTone(item.status || 'pending')}>
-                          {String(item.status || 'pending').replace(/_/g, ' ')}
-                        </StatusPill>
-                      </Link>
-                    ))}
-                  </div>
-                ) : (
-                  <EmptyState
-                    title="No recent applications"
-                    description="Applications will appear here once leads enter the admissions workflow."
-                  />
-                )}
-              </div>
-            </DashboardPanel>
-
-            <div className="space-y-6">
-              <DashboardPanel
-                eyebrow="Intelligence"
-                title="Demand and channel signals"
-                description="Where demand is coming from, where it wants to go, and what it wants to study."
-              >
-                <div className="space-y-6">
-                  <div>
-                    <div className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
-                      <Activity className="h-4 w-4" />
-                      Lead sources
-                    </div>
-                    <DashboardBarList
-                      items={leadSources.map((item) => ({ ...item, tone: 'teal' as const }))}
-                      emptyTitle="No source signal yet"
-                      emptyDescription="Lead source insights appear once visible leads carry source metadata."
-                    />
-                  </div>
-
-                  <div className="grid gap-6 lg:grid-cols-2">
-                    <div>
-                      <div className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
-                        <Globe2 className="h-4 w-4" />
-                        Destination countries
-                      </div>
-                      <DashboardBarList
-                        items={topCountries.map((item) => ({ ...item, tone: 'sky' as const }))}
-                        emptyTitle="No country trend yet"
-                        emptyDescription="Destination demand appears here once records include geography."
-                      />
-                    </div>
-                    <div>
-                      <div className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
-                        <BookOpen className="h-4 w-4" />
-                        Course interests
-                      </div>
-                      <DashboardBarList
-                        items={topCourses.map((item) => ({ ...item, tone: 'amber' as const }))}
-                        emptyTitle="No course trend yet"
-                        emptyDescription="Program demand appears when visible records include academic intent."
-                      />
-                    </div>
-                  </div>
-                </div>
-              </DashboardPanel>
-
-              <DashboardPanel
-                eyebrow="Recent activity"
-                title="Alerts and movement"
-                description="Notifications, workflow activity, and tenant-side changes."
-              >
-                <DashboardTimeline
-                  items={activityItems}
-                  emptyTitle="No recent activity"
-                  emptyDescription="Recent notifications and workflow changes will appear here."
-                />
-              </DashboardPanel>
             </div>
-          </div>
+          </DashboardPanel>
+
+          <DashboardPanel
+            eyebrow="Recent activity"
+            title="Alerts and movement"
+            description="Notifications, workflow activity, and tenant-side changes."
+          >
+            <DashboardTimeline
+              items={activityItems}
+              emptyTitle="No recent activity"
+              emptyDescription="Recent notifications and workflow changes will appear here."
+            />
+          </DashboardPanel>
         </div>
       </div>
     </div>

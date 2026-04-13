@@ -254,7 +254,7 @@ function QueueCard({
       onClick={onClick}
       className={`rounded-[1.5rem] border p-4 text-left shadow-sm transition ${
         active
-          ? 'border-slate-900 bg-slate-900 text-white'
+          ? 'border-slate-900 bg-slate-950 text-white shadow-[var(--ds-shadow-medium)]'
           : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
       }`}
     >
@@ -265,7 +265,7 @@ function QueueCard({
           </p>
           <p className="mt-2 text-lg font-semibold">{queue.label}</p>
         </div>
-        <StatusPill tone={queue.tone || 'pending'} className={active ? 'ring-white/20' : ''}>
+        <StatusPill tone={queue.tone || 'pending'}>
           {queue.count}
         </StatusPill>
       </div>
@@ -457,7 +457,7 @@ export default function LeadsRoute() {
           />
         </div>
 
-        <section className="rounded-[1.9rem] border border-slate-200/90 bg-white/95 p-6 shadow-[0_24px_80px_rgba(15,23,42,0.08)]">
+        <section className="ds-surface">
           <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
@@ -471,7 +471,7 @@ export default function LeadsRoute() {
               </p>
             </div>
             <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700">
-              {selectedBranchId ? `Branch scope: ${selectedBranchId}` : 'Tenant-wide scope'}
+              {selectedBranchId ? 'Branch scoped workspace' : 'Tenant-wide scope'}
             </div>
           </div>
 
@@ -548,6 +548,7 @@ export default function LeadsRoute() {
                       [field]: event.target.checked,
                     }))
                   }
+                  className="h-4 w-4 rounded border-slate-300 text-slate-950 focus:ring-slate-300"
                 />
                 {label}
               </label>

@@ -231,7 +231,7 @@ export default function LoginPage() {
           ].map(([title, detail]) => (
             <div
               key={title}
-              className="rounded-[1.4rem] border border-white/10 bg-white/8 p-4"
+              className="rounded-[1.4rem] border border-white/10 bg-white/[0.06] p-4"
             >
               <p className="text-sm font-semibold text-white">{title}</p>
               <p className="mt-2 text-sm leading-6 text-slate-100/80">
@@ -269,7 +269,7 @@ export default function LoginPage() {
           <span className="text-sm font-semibold text-slate-700">Email</span>
           <input
             autoComplete="username"
-            className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white"
+            className="ds-field w-full"
             name="email"
             onChange={handleChange}
             placeholder="you@company.com"
@@ -283,7 +283,7 @@ export default function LoginPage() {
           <div className="relative">
             <input
               autoComplete="current-password"
-              className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 pr-12 text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white"
+              className="ds-field w-full pr-12"
               name="password"
               onChange={handleChange}
               placeholder="Enter your secure password"
@@ -311,7 +311,7 @@ export default function LoginPage() {
           </span>
           <input
             autoComplete="organization"
-            className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white"
+            className="ds-field w-full"
             name="companyId"
             onChange={handleChange}
             placeholder="Paste companyId if your invite prefilled it"
@@ -324,7 +324,7 @@ export default function LoginPage() {
             checked={rememberLogin}
             onChange={(event) => setRememberLogin(event.target.checked)}
             type="checkbox"
-            className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+            className="h-4 w-4 rounded border-slate-300 text-slate-950 focus:ring-slate-300"
           />
           <span>Remember email and workspace on this device</span>
         </label>
@@ -370,7 +370,7 @@ export default function LoginPage() {
         ) : null}
 
         <button
-          className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-950 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+          className="ds-button-primary w-full"
           disabled={submitting || !form.email.trim() || !form.password}
           type="submit"
         >
@@ -381,7 +381,7 @@ export default function LoginPage() {
         <div className="flex items-center justify-between gap-3 text-sm text-slate-500">
           <span>Need access recovery?</span>
           <Link
-            className="font-semibold text-sky-700 hover:text-sky-800"
+            className="font-semibold text-slate-950 hover:text-slate-700"
             href="/forgot-password"
           >
             Forgot password

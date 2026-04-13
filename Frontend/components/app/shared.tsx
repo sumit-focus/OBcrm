@@ -21,58 +21,65 @@ export const LEAD_STAGES = [
 ];
 
 export const STAGE_STYLES = {
-  new: 'bg-slate-100 text-slate-700',
-  contacted: 'bg-blue-100 text-blue-700',
-  qualified: 'bg-cyan-100 text-cyan-700',
-  counselling_scheduled: 'bg-violet-100 text-violet-700',
-  counselling_done: 'bg-purple-100 text-purple-700',
-  application_started: 'bg-amber-100 text-amber-700',
-  documents_pending: 'bg-orange-100 text-orange-700',
-  application_submitted: 'bg-indigo-100 text-indigo-700',
-  offer_received: 'bg-emerald-100 text-emerald-700',
-  visa_applied: 'bg-teal-100 text-teal-700',
-  enrolled: 'bg-green-100 text-green-700',
-  lost: 'bg-rose-100 text-rose-700',
-  cold: 'bg-sky-100 text-sky-700',
-  hot: 'bg-rose-100 text-rose-700',
-  pending: 'bg-amber-100 text-amber-700',
-  due_today: 'bg-blue-100 text-blue-700',
-  overdue: 'bg-rose-100 text-rose-700',
-  completed: 'bg-emerald-100 text-emerald-700',
-  converted: 'bg-emerald-100 text-emerald-700',
-  converted_to_student: 'bg-emerald-100 text-emerald-700',
-  closed_not_interested: 'bg-slate-200 text-slate-700',
-  no_response: 'bg-orange-100 text-orange-700',
-  sent: 'bg-blue-100 text-blue-700',
-  paid: 'bg-emerald-100 text-emerald-700',
-  approved: 'bg-emerald-100 text-emerald-700',
-  rejected: 'bg-rose-100 text-rose-700',
-  cancelled: 'bg-slate-200 text-slate-700',
-  draft: 'bg-slate-100 text-slate-700',
-  enquiry: 'bg-slate-100 text-slate-700',
-  counselling: 'bg-blue-100 text-blue-700',
-  docs: 'bg-amber-100 text-amber-700',
-  lodge: 'bg-indigo-100 text-indigo-700',
-  visa: 'bg-teal-100 text-teal-700',
-  conditional: 'bg-violet-100 text-violet-700',
-  final_offer: 'bg-emerald-100 text-emerald-700',
-  cas: 'bg-cyan-100 text-cyan-700',
-  coe: 'bg-sky-100 text-sky-700',
-  submission: 'bg-indigo-100 text-indigo-700',
-  pal: 'bg-fuchsia-100 text-fuchsia-700',
-  review: 'bg-slate-100 text-slate-700',
-  reminder: 'bg-orange-100 text-orange-700',
-  approval: 'bg-violet-100 text-violet-700',
-  document: 'bg-blue-100 text-blue-700',
-  billing: 'bg-amber-100 text-amber-700',
-  system: 'bg-slate-100 text-slate-700',
-  crm: 'bg-cyan-100 text-cyan-700',
+  new: 'border-slate-200 bg-slate-100/90 text-slate-700',
+  contacted: 'border-sky-200 bg-sky-50 text-sky-800',
+  qualified: 'border-amber-200 bg-amber-50 text-amber-800',
+  counselling_scheduled: 'border-sky-200 bg-sky-50 text-sky-800',
+  counselling_done: 'border-slate-200 bg-slate-100/90 text-slate-700',
+  application_started: 'border-amber-200 bg-amber-50 text-amber-800',
+  documents_pending: 'border-amber-200 bg-amber-50 text-amber-800',
+  application_submitted: 'border-sky-200 bg-sky-50 text-sky-800',
+  offer_received: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  visa_applied: 'border-sky-200 bg-sky-50 text-sky-800',
+  enrolled: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  lost: 'border-rose-200 bg-rose-50 text-rose-800',
+  cold: 'border-slate-200 bg-slate-100/90 text-slate-700',
+  hot: 'border-rose-200 bg-rose-50 text-rose-800',
+  pending: 'border-amber-200 bg-amber-50 text-amber-800',
+  due_today: 'border-sky-200 bg-sky-50 text-sky-800',
+  overdue: 'border-rose-200 bg-rose-50 text-rose-800',
+  completed: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  converted: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  converted_to_student: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  closed_not_interested: 'border-slate-200 bg-slate-100/90 text-slate-700',
+  no_response: 'border-amber-200 bg-amber-50 text-amber-800',
+  sent: 'border-sky-200 bg-sky-50 text-sky-800',
+  paid: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  approved: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  rejected: 'border-rose-200 bg-rose-50 text-rose-800',
+  cancelled: 'border-slate-200 bg-slate-100/90 text-slate-700',
+  draft: 'border-slate-200 bg-slate-100/90 text-slate-700',
+  enquiry: 'border-slate-200 bg-slate-100/90 text-slate-700',
+  counselling: 'border-sky-200 bg-sky-50 text-sky-800',
+  docs: 'border-amber-200 bg-amber-50 text-amber-800',
+  lodge: 'border-sky-200 bg-sky-50 text-sky-800',
+  visa: 'border-sky-200 bg-sky-50 text-sky-800',
+  conditional: 'border-amber-200 bg-amber-50 text-amber-800',
+  final_offer: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  cas: 'border-sky-200 bg-sky-50 text-sky-800',
+  coe: 'border-sky-200 bg-sky-50 text-sky-800',
+  submission: 'border-sky-200 bg-sky-50 text-sky-800',
+  pal: 'border-slate-200 bg-slate-100/90 text-slate-700',
+  review: 'border-slate-200 bg-slate-100/90 text-slate-700',
+  reminder: 'border-amber-200 bg-amber-50 text-amber-800',
+  approval: 'border-sky-200 bg-sky-50 text-sky-800',
+  document: 'border-sky-200 bg-sky-50 text-sky-800',
+  billing: 'border-amber-200 bg-amber-50 text-amber-800',
+  system: 'border-slate-200 bg-slate-100/90 text-slate-700',
+  crm: 'border-sky-200 bg-sky-50 text-sky-800',
+  indigo: 'border-sky-200 bg-sky-50 text-sky-800',
+  violet: 'border-slate-200 bg-slate-100/90 text-slate-700',
+  teal: 'border-sky-200 bg-sky-50 text-sky-800',
+  amber: 'border-amber-200 bg-amber-50 text-amber-800',
+  rose: 'border-rose-200 bg-rose-50 text-rose-800',
+  sky: 'border-sky-200 bg-sky-50 text-sky-800',
+  slate: 'border-slate-200 bg-slate-100/90 text-slate-700',
 };
 
 export const CATEGORY_STYLES = {
-  hot: 'bg-rose-100 text-rose-700',
-  warm: 'bg-amber-100 text-amber-700',
-  cold: 'bg-sky-100 text-sky-700',
+  hot: 'border-rose-200 bg-rose-50 text-rose-800',
+  warm: 'border-amber-200 bg-amber-50 text-amber-800',
+  cold: 'border-slate-200 bg-slate-100/90 text-slate-700',
 };
 
 export const getLeadStageLabel = (status) =>
@@ -157,8 +164,8 @@ export function StatusPill({ children, tone = 'new', className = '' }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold shadow-sm ring-1 ring-inset ring-white/60',
-        STAGE_STYLES[tone] || 'bg-slate-100 text-slate-700',
+        'inline-flex items-center whitespace-nowrap rounded-full border px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em]',
+        STAGE_STYLES[tone] || 'border-slate-200 bg-slate-100/90 text-slate-700',
         className
       )}
     >
@@ -178,20 +185,21 @@ export function MetricCard({
   accent = 'bg-slate-900',
 }) {
   return (
-    <div className="ds-surface overflow-hidden">
+    <div className="relative overflow-hidden rounded-[1.6rem] border border-slate-200/90 bg-white/96 p-5 shadow-[var(--ds-shadow-soft)]">
+      <div className={cn('absolute inset-x-0 top-0 h-1.5', accent)} />
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="ds-stat-label">
-            {label}
+          <p className="ds-stat-label">{label}</p>
+          <p className="mt-3 text-[clamp(1.7rem,1.35rem+0.7vw,2.4rem)] font-semibold tracking-[-0.05em] text-slate-950">
+            {value}
           </p>
-          <p className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">{value}</p>
           {helper ? (
             <p className="mt-2 text-sm text-slate-500">{helper}</p>
           ) : null}
         </div>
         <div
           className={cn(
-            'flex h-12 w-12 items-center justify-center rounded-2xl text-white shadow-lg shadow-slate-200/70',
+            'flex h-12 w-12 items-center justify-center rounded-[1.1rem] text-white shadow-lg shadow-slate-200/70',
             accent
           )}
         >
@@ -208,8 +216,8 @@ export function MetricCard({
 export function LoadingState({ label = 'Loading workspace...' }: { label?: string }) {
   return (
     <div className="ds-empty-panel flex min-h-[280px] items-center justify-center">
-      <div className="flex items-center gap-3 rounded-full border border-slate-200 bg-slate-50 px-5 py-3 text-slate-600 shadow-sm">
-        <Loader2 className="h-5 w-5 animate-spin text-teal-600" />
+      <div className="flex items-center gap-3 rounded-full border border-slate-200 bg-white px-5 py-3 text-slate-600 shadow-sm">
+        <Loader2 className="h-5 w-5 animate-spin text-slate-700" />
         <span className="text-sm font-medium">{label}</span>
       </div>
     </div>
@@ -227,13 +235,13 @@ export function ErrorState({
   onRetry?: null | (() => void | Promise<void>);
 }) {
   return (
-    <div className="rounded-[1.75rem] border border-rose-200 bg-[linear-gradient(135deg,#fff5f5_0%,#fff1f2_100%)] p-6 shadow-[var(--ds-shadow-soft)]">
+    <div className="rounded-[1.75rem] border border-rose-200 bg-white p-6 shadow-[var(--ds-shadow-soft)]">
       <div className="flex items-start gap-3">
-        <AlertCircle className="mt-0.5 h-5 w-5 text-rose-600" />
+        <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
+          <AlertCircle className="h-5 w-5" />
+        </div>
         <div>
-          <p className="text-sm font-semibold text-rose-700">
-            Something went wrong
-          </p>
+          <p className="text-sm font-semibold text-rose-700">Something went wrong</p>
           <p className="mt-1 text-sm text-rose-600">{message}</p>
           {onRetry ? (
             <button
@@ -268,7 +276,7 @@ export function EmptyState({
 }) {
   return (
     <div className="ds-empty-panel">
-      <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-slate-100 text-slate-500 shadow-inner">
+      <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl border border-slate-200 bg-slate-50 text-slate-500 shadow-inner">
         <Icon className="h-6 w-6" />
       </div>
       <h3 className="mt-5 text-lg font-semibold text-slate-900">{title}</h3>

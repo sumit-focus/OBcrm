@@ -185,7 +185,7 @@ export default function DataTable<T extends Record<string, any>>({
     typeof rowKey === 'function' ? rowKey(row) : String(row[rowKey]);
 
   return (
-    <section className={cn('rounded-[1.9rem] border border-slate-200/90 bg-white/95 p-6 shadow-[0_24px_80px_rgba(15,23,42,0.08)]', className)}>
+    <section className={cn('rounded-[1.75rem] border border-slate-200/90 bg-white/96 p-6 shadow-[var(--ds-shadow-soft)]', className)}>
       <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div>
           {title ? <h2 className="text-xl font-semibold tracking-[-0.03em] text-slate-950">{title}</h2> : null}
@@ -205,7 +205,7 @@ export default function DataTable<T extends Record<string, any>>({
       </div>
 
       <div className="mt-5 grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
-        <label className="flex items-center gap-3 rounded-[1.25rem] border border-slate-200 bg-slate-50/90 px-4 py-3 shadow-sm">
+        <label className="flex items-center gap-3 rounded-[1.2rem] border border-slate-200 bg-slate-50/90 px-4 py-3 shadow-sm">
           <Search className="h-4 w-4 text-slate-400" />
           <input
             className="w-full bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400"
@@ -226,10 +226,10 @@ export default function DataTable<T extends Record<string, any>>({
         </div>
       ) : (
         <>
-          <div className="mt-6 overflow-hidden rounded-[1.5rem] border border-slate-200">
+          <div className="mt-6 overflow-hidden rounded-[1.45rem] border border-slate-200">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[1024px] text-left">
-                <thead className="bg-slate-50/90">
+                <thead className="bg-slate-50/95">
                   <tr>
                     {columns.map((column) => {
                       const isSorted = sortState?.columnId === column.id;

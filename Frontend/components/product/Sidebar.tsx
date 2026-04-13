@@ -38,12 +38,14 @@ type SidebarProps = {
 };
 
 function initialsFrom(value?: string) {
-  return String(value || 'TE')
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join('') || 'TE';
+  return (
+    String(value || 'TE')
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join('') || 'TE'
+  );
 }
 
 export default function Sidebar({
@@ -65,17 +67,24 @@ export default function Sidebar({
   return (
     <div
       className={cn(
-        'flex h-full flex-col overflow-hidden rounded-[2rem] border border-white/10 shadow-[0_36px_110px_rgba(15,23,42,0.34)] transition-all duration-300',
-        collapsed ? 'w-[92px]' : 'w-[320px]'
+        'flex h-full flex-col overflow-hidden rounded-[2rem] border border-slate-800/70 shadow-[0_32px_96px_rgba(15,23,42,0.3)] transition-all duration-300',
+        collapsed ? 'w-[96px]' : 'w-[304px]'
       )}
       style={{
-        background: `linear-gradient(180deg, ${brandSecondary} 0%, ${brandPrimary} 58%, ${brandSecondary} 100%)`,
+        background: `linear-gradient(180deg, ${brandSecondary} 0%, ${brandPrimary} 100%)`,
       }}
     >
-      <div className="flex h-full flex-col gap-5 overflow-y-auto px-4 py-5">
+      <div
+        className="h-1 w-full"
+        style={{
+          background: `linear-gradient(90deg, ${brandAccent} 0%, rgba(255,255,255,0) 68%)`,
+        }}
+      />
+
+      <div className="flex h-full flex-col gap-6 overflow-y-auto px-4 py-5">
         <div className="flex items-start justify-between gap-3">
           <div className={cn('flex min-w-0 items-center gap-3', collapsed && 'justify-center')}>
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[1.1rem] border border-white/10 bg-white/10 text-white shadow-lg">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[1.1rem] border border-white/10 bg-white/8 text-white shadow-lg">
               {brandLogo ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img alt={`${brandName} logo`} className="h-full w-full object-cover" src={brandLogo} />
@@ -83,6 +92,7 @@ export default function Sidebar({
                 <span className="text-sm font-semibold">{initialsFrom(brandName)}</span>
               )}
             </div>
+
             {!collapsed ? (
               <div className="min-w-0">
                 <p
@@ -92,7 +102,7 @@ export default function Sidebar({
                   {workspaceLabel}
                 </p>
                 <h1 className="truncate text-lg font-semibold text-white">{brandName}</h1>
-                <p className="truncate text-xs text-slate-300">Premium operations console</p>
+                <p className="truncate text-xs text-slate-300">Enterprise operating workspace</p>
               </div>
             ) : null}
           </div>
@@ -101,15 +111,20 @@ export default function Sidebar({
             <button
               type="button"
               onClick={onToggleCollapse}
-              className="hidden h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-white transition hover:bg-white/10 lg:inline-flex"
+              className="hidden h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.05] text-white transition hover:bg-white/[0.1] lg:inline-flex"
             >
-              {collapsed ? <ChevronsRight className="h-4 w-4" /> : <ChevronsLeft className="h-4 w-4" />}
+              {collapsed ? (
+                <ChevronsRight className="h-4 w-4" />
+              ) : (
+                <ChevronsLeft className="h-4 w-4" />
+              )}
             </button>
+
             {onCloseMobile ? (
               <button
                 type="button"
                 onClick={onCloseMobile}
-                className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-white lg:hidden"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.05] text-white lg:hidden"
               >
                 <ChevronsLeft className="h-4 w-4" />
               </button>
@@ -117,11 +132,17 @@ export default function Sidebar({
           </div>
         </div>
 
-        <div className={cn('rounded-[1.7rem] border border-white/10 bg-white/8 p-4 backdrop-blur', collapsed && 'px-3')}>
+        <div
+          className={cn(
+            'rounded-[1.6rem] border border-white/10 bg-white/[0.05] p-4 backdrop-blur',
+            collapsed && 'px-3'
+          )}
+        >
           <div className={cn('flex items-center gap-3', collapsed && 'justify-center')}>
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[1rem] bg-white/12 text-sm font-semibold text-white">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[1rem] border border-white/10 bg-white/10 text-sm font-semibold text-white">
               {initialsFrom(userName)}
             </div>
+
             {!collapsed ? (
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-white">{userName || 'Workspace User'}</p>
@@ -143,20 +164,31 @@ export default function Sidebar({
                     {section.label}
                   </p>
                 ) : null}
+
                 <div className="mt-2 space-y-1.5">
                   {section.items.map((item) => (
                     <Link
                       key={item.href}
                       href={item.href}
                       className={cn(
-                        'group flex items-center gap-3 rounded-[1.1rem] px-3.5 py-3 text-sm font-medium transition',
+                        'group flex items-center gap-3 rounded-[1.2rem] border px-3.5 py-3.5 text-sm font-medium transition',
                         collapsed && 'justify-center px-2.5',
                         item.active
-                          ? 'bg-white text-slate-950 shadow-[0_20px_44px_rgba(15,23,42,0.18)]'
-                          : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                          ? 'border-white/80 bg-white text-slate-950 shadow-[0_18px_42px_rgba(15,23,42,0.2)]'
+                          : 'border-transparent text-slate-200 hover:border-white/10 hover:bg-white/[0.06] hover:text-white'
                       )}
                     >
-                      <item.icon className="h-4 w-4 shrink-0" />
+                      <div
+                        className={cn(
+                          'flex h-10 w-10 shrink-0 items-center justify-center rounded-[0.95rem] transition',
+                          item.active
+                            ? 'bg-slate-950 text-white'
+                            : 'bg-white/[0.06] text-slate-200 group-hover:bg-white/[0.1] group-hover:text-white'
+                        )}
+                      >
+                        <item.icon className="h-4 w-4 shrink-0" />
+                      </div>
+
                       {!collapsed ? (
                         <>
                           <div className="min-w-0 flex-1">
@@ -172,6 +204,7 @@ export default function Sidebar({
                               </div>
                             ) : null}
                           </div>
+
                           {item.badge !== undefined ? (
                             <span
                               className={cn(
@@ -192,12 +225,7 @@ export default function Sidebar({
         </nav>
 
         {!collapsed && footerNote ? (
-          <div
-            className="rounded-[1.6rem] border border-white/10 px-4 py-4 text-sm text-slate-300"
-            style={{
-              background: `linear-gradient(135deg, ${brandAccent}22 0%, rgba(255,255,255,0.06) 100%)`,
-            }}
-          >
+          <div className="rounded-[1.55rem] border border-white/10 bg-white/[0.05] px-4 py-4 text-sm text-slate-300">
             {footerNote}
           </div>
         ) : null}
@@ -206,7 +234,7 @@ export default function Sidebar({
           type="button"
           onClick={onLogout}
           className={cn(
-            'mt-auto inline-flex items-center justify-center gap-2 rounded-[1.15rem] border border-white/10 bg-white/8 px-4 py-3 text-sm font-semibold text-white transition hover:bg-white/12',
+            'mt-auto inline-flex items-center justify-center gap-2 rounded-[1.15rem] border border-white/10 bg-white/[0.05] px-4 py-3 text-sm font-semibold text-white transition hover:bg-white/[0.1]',
             collapsed && 'px-2.5'
           )}
         >

@@ -30,9 +30,9 @@ export default function PortalShell({
   children,
   aside = null,
 }: PortalShellProps) {
-  const primaryColor = branding?.primaryColor || '#0ea5e9';
+  const primaryColor = branding?.primaryColor || '#18324f';
   const secondaryColor = branding?.secondaryColor || '#0f172a';
-  const accentColor = branding?.accentColor || '#14b8a6';
+  const accentColor = branding?.accentColor || '#a88446';
   const companyName = branding?.companyName || 'Trust Education CRM';
   const brandInitial = companyName.charAt(0).toUpperCase() || 'T';
 
@@ -40,30 +40,41 @@ export default function PortalShell({
     <div
       className="min-h-screen px-4 py-10"
       style={{
-        background: `radial-gradient(circle at top left, ${primaryColor}22 0%, transparent 34%), radial-gradient(circle at bottom right, ${accentColor}22 0%, transparent 30%), linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%)`,
+        background: `radial-gradient(circle at top left, ${primaryColor}14 0%, transparent 26%), linear-gradient(180deg, #f8fafc 0%, #eef2f6 100%)`,
         fontFamily: branding?.fontFamily,
       }}
     >
       <div className="mx-auto grid min-h-[calc(100vh-5rem)] max-w-7xl items-center gap-8 lg:grid-cols-[1.05fr_0.95fr]">
         <section
-          className="hidden rounded-[2rem] border border-white/50 p-10 text-white shadow-[0_30px_90px_rgba(15,23,42,0.2)] lg:block"
+          className="hidden rounded-[2rem] border border-slate-800/70 p-10 text-white shadow-[0_32px_96px_rgba(15,23,42,0.24)] lg:block"
           style={{
-            background: `linear-gradient(150deg, ${secondaryColor} 0%, ${primaryColor} 58%, ${accentColor} 100%)`,
+            background: `linear-gradient(180deg, ${secondaryColor} 0%, ${primaryColor} 100%)`,
           }}
         >
-          <div className="inline-flex items-center gap-3 rounded-full border border-white/15 bg-white/8 px-4 py-2 text-xs font-semibold uppercase tracking-[0.24em] text-slate-100/90">
+          <div className="inline-flex items-center gap-3 rounded-full border border-white/10 bg-white/[0.06] px-4 py-2 text-xs font-semibold uppercase tracking-[0.24em] text-slate-100/90">
             {branding?.logo ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img alt={companyName || 'Tenant logo'} className="h-7 w-7 rounded-full bg-white/90 object-cover p-1" src={branding.logo} />
+              <img
+                alt={companyName || 'Tenant logo'}
+                className="h-7 w-7 rounded-full bg-white/90 object-cover p-1"
+                src={branding.logo}
+              />
             ) : null}
             {companyName}
           </div>
-          <h1 className="mt-8 max-w-xl text-4xl font-semibold tracking-[-0.04em]">{title}</h1>
+
+          <h1 className="mt-8 max-w-xl text-4xl font-semibold tracking-[-0.045em]">{title}</h1>
           <p className="mt-5 max-w-xl text-sm leading-7 text-slate-100/85">{description}</p>
+
           {aside ? <div className="mt-10">{aside}</div> : null}
+
+          <div className="mt-10 rounded-[1.6rem] border border-white/10 bg-white/[0.05] px-5 py-4 text-sm text-slate-200/85">
+            Sessions remain scoped to the correct tenant context, with the existing backend
+            authentication, RBAC, and workspace routing preserved.
+          </div>
         </section>
 
-        <section className="mx-auto w-full max-w-2xl rounded-[2rem] border border-slate-200 bg-white/95 p-8 shadow-[0_24px_70px_rgba(15,23,42,0.12)] backdrop-blur sm:p-10">
+        <section className="mx-auto w-full max-w-2xl rounded-[2rem] border border-slate-200/90 bg-white/95 p-8 shadow-[var(--ds-shadow-medium)] backdrop-blur sm:p-10">
           <div
             className="inline-flex items-center gap-3 rounded-full border px-3 py-2 text-xs font-semibold uppercase tracking-[0.22em]"
             style={{
@@ -89,6 +100,7 @@ export default function PortalShell({
             )}
             {companyName}
           </div>
+
           <p className="mt-6 text-xs font-semibold uppercase tracking-[0.24em]" style={{ color: primaryColor }}>
             {eyebrow}
           </p>

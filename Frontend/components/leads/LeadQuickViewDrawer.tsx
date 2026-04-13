@@ -11,7 +11,6 @@ import {
   Phone,
   Sparkles,
   UserRound,
-  Workflow,
 } from 'lucide-react';
 import ActionDrawer from '@/components/workspace/ActionDrawer';
 import {
@@ -57,7 +56,9 @@ const resolveLeadName = (lead: LeadRecord | null) =>
 
 const pendingFollowUps = (lead: LeadRecord | null) =>
   toArray<any>(lead?.followUps)
-    .filter((followUp) => ['pending', 'overdue'].includes(String(followUp?.status || '').toLowerCase()))
+    .filter((followUp) =>
+      ['pending', 'overdue'].includes(String(followUp?.status || '').toLowerCase())
+    )
     .sort(
       (left, right) =>
         new Date(left?.scheduledAt || 0).getTime() - new Date(right?.scheduledAt || 0).getTime()
@@ -73,9 +74,9 @@ function DetailStack({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-[1.6rem] border border-slate-200 bg-white p-4 shadow-sm">
+    <section className="rounded-[1.6rem] border border-slate-200 bg-white p-4 shadow-[var(--ds-shadow-soft)]">
       <div className="flex items-center gap-2">
-        <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-slate-100 text-slate-700">
+        <div className="flex h-9 w-9 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-700">
           <Icon className="h-4 w-4" />
         </div>
         <div>
@@ -157,7 +158,7 @@ export default function LeadQuickViewDrawer({
       open={open}
       onClose={onClose}
       title={leadName}
-      description="Review the lead’s live status, next action, recent notes, and workflow movement without leaving the queue."
+      description="Review the lead's live status, next action, recent notes, and workflow movement without leaving the queue."
       widthClassName="w-full max-w-[760px]"
     >
       {loading ? <LoadingState label="Loading lead quick view..." /> : null}
@@ -165,7 +166,7 @@ export default function LeadQuickViewDrawer({
 
       {!loading && !error && lead ? (
         <div className="space-y-4">
-          <section className="overflow-hidden rounded-[1.8rem] border border-slate-200 bg-[linear-gradient(145deg,rgba(17,58,99,0.06)_0%,rgba(255,255,255,0.98)_34%,rgba(196,155,42,0.08)_100%)] p-5 shadow-sm">
+          <section className="overflow-hidden rounded-[1.8rem] border border-slate-200 bg-white p-5 shadow-[var(--ds-shadow-soft)]">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
               <div className="min-w-0">
                 <div className="flex flex-wrap gap-2">
@@ -178,6 +179,7 @@ export default function LeadQuickViewDrawer({
                     <StatusPill tone="converted">Converted</StatusPill>
                   ) : null}
                 </div>
+
                 <h2 className="mt-4 text-2xl font-semibold tracking-[-0.04em] text-slate-950">
                   {leadName}
                 </h2>
@@ -198,7 +200,7 @@ export default function LeadQuickViewDrawer({
               </div>
 
               <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-2xl bg-white/90 px-4 py-4 shadow-sm ring-1 ring-slate-200">
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4">
                   <p className="text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-slate-500">
                     Score
                   </p>
@@ -206,7 +208,7 @@ export default function LeadQuickViewDrawer({
                     {lead.leadScore || 0}
                   </p>
                 </div>
-                <div className="rounded-2xl bg-white/90 px-4 py-4 shadow-sm ring-1 ring-slate-200">
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4">
                   <p className="text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-slate-500">
                     Pending
                   </p>
@@ -214,7 +216,7 @@ export default function LeadQuickViewDrawer({
                     {nextPending.length}
                   </p>
                 </div>
-                <div className="rounded-2xl bg-white/90 px-4 py-4 shadow-sm ring-1 ring-slate-200">
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4">
                   <p className="text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-slate-500">
                     Last Activity
                   </p>
@@ -340,7 +342,9 @@ export default function LeadQuickViewDrawer({
                         </StatusPill>
                       </div>
                       <p className="mt-3 text-sm leading-6 text-slate-600">
-                        {followUp.notes || followUp.completionNotes || 'No follow-up notes recorded.'}
+                        {followUp.notes ||
+                          followUp.completionNotes ||
+                          'No follow-up notes recorded.'}
                       </p>
                     </div>
                   ))}
@@ -362,9 +366,14 @@ export default function LeadQuickViewDrawer({
                   <div className="mt-3 space-y-3">
                     {notes.length ? (
                       notes.slice(0, 3).map((note) => (
-                        <div key={String(note._id || note.createdAt)} className="rounded-2xl bg-slate-50 px-4 py-3">
+                        <div
+                          key={String(note._id || note.createdAt)}
+                          className="rounded-2xl bg-slate-50 px-4 py-3"
+                        >
                           <p className="text-sm leading-6 text-slate-700">{note.content}</p>
-                          <p className="mt-2 text-xs text-slate-400">{formatDateTime(note.createdAt)}</p>
+                          <p className="mt-2 text-xs text-slate-400">
+                            {formatDateTime(note.createdAt)}
+                          </p>
                         </div>
                       ))
                     ) : (
@@ -388,7 +397,9 @@ export default function LeadQuickViewDrawer({
                             {String(activity.type || 'activity').replace(/_/g, ' ')}
                           </p>
                           <p className="mt-1 text-sm text-slate-600">{activity.description}</p>
-                          <p className="mt-2 text-xs text-slate-400">{formatDateTime(activity.createdAt)}</p>
+                          <p className="mt-2 text-xs text-slate-400">
+                            {formatDateTime(activity.createdAt)}
+                          </p>
                         </div>
                       ))
                     ) : (
@@ -410,7 +421,8 @@ export default function LeadQuickViewDrawer({
                   {String(lead.stage || lead.status || 'new').replace(/_/g, ' ')}
                 </p>
                 <p className="mt-2 text-sm text-slate-500">
-                  Documents move into the admissions workspace once the lead reaches application stages.
+                  Documents move into the admissions workspace once the lead reaches application
+                  stages.
                 </p>
               </div>
               <div className="rounded-2xl bg-slate-50 px-4 py-4">

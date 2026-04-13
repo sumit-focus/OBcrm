@@ -28,24 +28,18 @@ export default function TenantCard({
   compact = false,
 }: TenantCardProps) {
   const brandPrimary = tenant?.primaryColor || tenant?.branding?.primaryColor || '#113a63';
-  const brandSecondary = tenant?.secondaryColor || tenant?.branding?.secondaryColor || '#0f172a';
-  const brandAccent = tenant?.accentColor || tenant?.branding?.accentColor || '#c49b2a';
 
   return (
     <article
       className={cn(
-        'overflow-hidden rounded-[1.9rem] border bg-white shadow-[0_24px_80px_rgba(15,23,42,0.08)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_30px_96px_rgba(15,23,42,0.12)]',
+        'overflow-hidden rounded-[1.9rem] border bg-white shadow-[var(--ds-shadow-soft)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[var(--ds-shadow-medium)]',
         selected ? 'border-slate-900' : 'border-slate-200/90'
       )}
     >
-      <div
-        className="relative px-5 py-5 text-white"
-        style={{
-          background: `linear-gradient(135deg, ${brandSecondary} 0%, ${brandPrimary} 62%, ${brandAccent} 100%)`,
-        }}
-      >
-        <div className="absolute right-0 top-0 h-24 w-24 rounded-full bg-white/10 blur-3xl" />
-        <div className="relative flex items-start justify-between gap-4">
+      <div className="h-1.5 w-full" style={{ backgroundColor: brandPrimary }} />
+
+      <div className="border-b border-slate-200 bg-white px-5 py-5">
+        <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
             {onSelect ? (
               <button
@@ -53,26 +47,35 @@ export default function TenantCard({
                 onClick={onSelect}
                 className={cn(
                   'inline-flex h-10 w-10 items-center justify-center rounded-2xl border transition',
-                  selected ? 'border-white/30 bg-white/20' : 'border-white/20 bg-white/10'
+                  selected
+                    ? 'border-slate-900 bg-slate-950 text-white'
+                    : 'border-slate-200 bg-slate-50 text-slate-700'
                 )}
               >
                 <CheckCircle2 className="h-4 w-4" />
               </button>
             ) : (
-              <div className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-white/20 bg-white/10">
+              <div className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-700">
                 <Building2 className="h-4 w-4" />
               </div>
             )}
+
             <div className="min-w-0">
-              <p className="truncate text-[0.72rem] font-semibold uppercase tracking-[0.22em] text-white/70">
+              <p
+                className="truncate text-[0.72rem] font-semibold uppercase tracking-[0.22em]"
+                style={{ color: brandPrimary }}
+              >
                 Multi-tenant workspace
               </p>
-              <h3 className="truncate text-xl font-semibold">{tenant?.name || 'Unnamed tenant'}</h3>
-              <p className="truncate text-sm text-white/75">
+              <h3 className="truncate text-xl font-semibold text-slate-950">
+                {tenant?.name || 'Unnamed tenant'}
+              </h3>
+              <p className="truncate text-sm text-slate-500">
                 {tenant?.plan || 'Custom'} plan / {tenant?.billingStatus || 'billing pending'}
               </p>
             </div>
           </div>
+
           <StatusPill tone={toneForStatus(tenant?.status || tenant?.billingStatus)}>
             {tenant?.status || 'active'}
           </StatusPill>
@@ -81,18 +84,28 @@ export default function TenantCard({
 
       <div className="space-y-4 p-5">
         <div className={cn('grid gap-3', compact ? 'grid-cols-2' : 'grid-cols-3')}>
-          <div className="rounded-2xl bg-slate-50 p-4">
-            <p className="text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-slate-500">Users</p>
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+            <p className="text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-slate-500">
+              Users
+            </p>
             <p className="mt-2 text-2xl font-semibold text-slate-950">{tenant?.usersCount || 0}</p>
           </div>
-          <div className="rounded-2xl bg-slate-50 p-4">
-            <p className="text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-slate-500">Branches</p>
-            <p className="mt-2 text-2xl font-semibold text-slate-950">{tenant?.branchCount || 0}</p>
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+            <p className="text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-slate-500">
+              Branches
+            </p>
+            <p className="mt-2 text-2xl font-semibold text-slate-950">
+              {tenant?.branchCount || 0}
+            </p>
           </div>
           {!compact ? (
-            <div className="rounded-2xl bg-slate-50 p-4">
-              <p className="text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-slate-500">Health</p>
-              <p className="mt-2 text-2xl font-semibold text-slate-950">{tenant?.healthScore || 0}</p>
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+              <p className="text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-slate-500">
+                Health
+              </p>
+              <p className="mt-2 text-2xl font-semibold text-slate-950">
+                {tenant?.healthScore || 0}
+              </p>
             </div>
           ) : null}
         </div>
@@ -104,11 +117,14 @@ export default function TenantCard({
                 {country}
               </StatusPill>
             ))}
-            {tenant?.moduleCount ? <StatusPill tone="indigo">{tenant.moduleCount} modules</StatusPill> : null}
+            {tenant?.moduleCount ? (
+              <StatusPill tone="indigo">{tenant.moduleCount} modules</StatusPill>
+            ) : null}
           </div>
+
           {tenant?.warnings?.length ? (
             <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              {tenant.warnings.slice(0, 2).join(' • ')}
+              {tenant.warnings.slice(0, 2).join(' | ')}
             </div>
           ) : (
             <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-500">
