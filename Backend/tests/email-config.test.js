@@ -23,7 +23,7 @@ describe('production email configuration validation', () => {
     jest.unmock('dotenv');
   });
 
-  it('fails fast when required SMTP settings are missing in production', () => {
+  it('keeps startup env loading alive when required SMTP settings are missing in production', () => {
     process.env = {
       ...buildBaseEnv(),
       SMTP_HOST: '',
@@ -40,18 +40,26 @@ describe('production email configuration validation', () => {
       config: jest.fn(),
     }));
 
-    const exitSpy = jest.spyOn(process, 'exit').mockImplementation((code) => {
-      throw new Error(`process.exit:${code}`);
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    let loadedEnv;
+    jest.isolateModules(() => {
+      const { loadEnv } = require('../src/config/loadEnv');
+      loadedEnv = loadEnv();
     });
 
-    expect(() => {
-      jest.isolateModules(() => {
-        const { loadEnv } = require('../src/config/loadEnv');
-        loadEnv();
-      });
-    }).toThrow('process.exit:1');
-
-    expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(loadedEnv.EMAIL_DELIVERY_MODE).toBe('smtp');
+    expect(loadedEnv.EMAIL_STARTUP_WARNINGS).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('SMTP delivery is not launch-ready'),
+      ])
+    );
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      '[env] Non-fatal email configuration issue(s)',
+      expect.objectContaining({
+        mode: 'smtp',
+      })
+    );
   });
 
   it('accepts a fully configured SMTP production environment', () => {
@@ -83,7 +91,7 @@ describe('production email configuration validation', () => {
     expect(loadedEnv.EMAIL_FROM).toBe('Trust Education CRM <mailer@example.com>');
   });
 
-  it('fails fast when EMAIL_FROM is not a valid sender address in production SMTP mode', () => {
+  it('keeps startup env loading alive when EMAIL_FROM is invalid in production SMTP mode', () => {
     process.env = {
       ...buildBaseEnv(),
       SMTP_HOST: 'smtp.example.com',
@@ -91,6 +99,35 @@ describe('production email configuration validation', () => {
       SMTP_USER: 'mailer@example.com',
       SMTP_PASS: 'secret-password',
       EMAIL_FROM: 'not-a-real-address',
+    };
+
+    jest.doMock('fs', () => ({
+      existsSync: () => false,
+    }));
+    jest.doMock('dotenv', () => ({
+      config: jest.fn(),
+    }));
+
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    let loadedEnv;
+    jest.isolateModules(() => {
+      const { loadEnv } = require('../src/config/loadEnv');
+      loadedEnv = loadEnv();
+    });
+
+    expect(loadedEnv.EMAIL_STARTUP_WARNINGS).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('EMAIL_FROM must contain a valid sender email address'),
+      ])
+    );
+    expect(consoleErrorSpy).toHaveBeenCalled();
+  });
+
+  it('still fails fast when a critical auth setting is missing', () => {
+    process.env = {
+      ...buildBaseEnv(),
+      JWT_SECRET: '',
     };
 
     jest.doMock('fs', () => ({

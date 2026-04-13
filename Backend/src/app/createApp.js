@@ -6,6 +6,7 @@ const compression = require('compression');
 const rateLimit = require('express-rate-limit');
 const mongoSanitize = require('express-mongo-sanitize');
 const { buildOriginList, isOriginAllowed } = require('../../utils/origins');
+const EmailService = require('../../utils/EmailService');
 const { registerRoutes } = require('./registerRoutes');
 const { getRuntimeMetadata } = require('../config/runtimeMetadata');
 
@@ -16,6 +17,14 @@ const buildHealthPayload = ({ nodeEnv, isMongoConnected, isMongoConfigured }) =>
     : isMongoConnected
       ? 'healthy'
       : 'degraded';
+
+  const emailReadiness = EmailService.getReadiness();
+  const emailCheckStatus =
+    emailReadiness.mode === 'smtp'
+      ? emailReadiness.productionReady
+        ? 'healthy'
+        : 'degraded'
+      : 'warning';
 
   return {
     status: overallStatus,
@@ -28,8 +37,19 @@ const buildHealthPayload = ({ nodeEnv, isMongoConnected, isMongoConfigured }) =>
     checks: {
       app: 'healthy',
       database: !isMongoConfigured ? 'warning' : isMongoConnected ? 'healthy' : 'degraded',
+      email: emailCheckStatus,
     },
     mongo: !isMongoConfigured ? 'not_configured' : isMongoConnected ? 'connected' : 'disconnected',
+    email: {
+      mode: emailReadiness.mode,
+      smtpConfigured: emailReadiness.smtpConfigured,
+      smtpVerificationPassed: emailReadiness.smtpVerificationPassed,
+      fromAddressConfigured: emailReadiness.fromAddressConfigured,
+      fromAddressValid: emailReadiness.fromAddressValid,
+      productionReady: emailReadiness.productionReady,
+      checkedAt: emailReadiness.checkedAt ? emailReadiness.checkedAt.toISOString() : null,
+      lastError: emailReadiness.lastError || null,
+    },
     renderServiceId: runtime.renderServiceId,
     renderServiceName: runtime.renderServiceName,
   };

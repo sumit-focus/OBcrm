@@ -118,12 +118,12 @@ const buildEnvSchema = () =>
       const effectiveSmtpUser = String(value.SMTP_USER || value.EMAIL_USER || '').trim();
       const effectiveSmtpPass = String(value.SMTP_PASS || value.EMAIL_PASS || '');
       const effectiveEmailFrom = String(value.EMAIL_FROM || effectiveSmtpUser).trim();
+      const emailWarnings = [];
 
       if (value.NODE_ENV === 'production' && effectiveEmailMode !== 'smtp') {
-        return helpers.error('any.invalid', {
-          message:
-            'EMAIL_DELIVERY_MODE must be smtp in production so tenant invites use live email delivery.',
-        });
+        emailWarnings.push(
+          `EMAIL_DELIVERY_MODE is ${effectiveEmailMode}; live SMTP delivery is disabled for this process.`
+        );
       }
 
       if (effectiveEmailMode === 'smtp') {
@@ -146,16 +146,18 @@ const buildEnvSchema = () =>
           .map(([fieldName]) => fieldName);
 
         if (missingEmailFields.length) {
-          return helpers.error('any.invalid', {
-            message: `Missing required email configuration for SMTP delivery: ${missingEmailFields.join(', ')}`,
-          });
+          emailWarnings.push(
+            `SMTP delivery is not launch-ready. Missing required email configuration: ${missingEmailFields.join(', ')}`
+          );
         }
 
-        if (!EMAIL_ADDRESS_PATTERN.test(extractEmailAddress(effectiveEmailFrom))) {
-          return helpers.error('any.invalid', {
-            message:
-              'EMAIL_FROM must contain a valid sender email address when SMTP delivery is enabled.',
-          });
+        if (
+          effectiveEmailFrom &&
+          !EMAIL_ADDRESS_PATTERN.test(extractEmailAddress(effectiveEmailFrom))
+        ) {
+          emailWarnings.push(
+            'SMTP delivery is not launch-ready. EMAIL_FROM must contain a valid sender email address when SMTP delivery is enabled.'
+          );
         }
       }
 
@@ -168,6 +170,7 @@ const buildEnvSchema = () =>
         SMTP_USER: effectiveSmtpUser,
         SMTP_PASS: effectiveSmtpPass,
         EMAIL_FROM: effectiveEmailFrom,
+        EMAIL_STARTUP_WARNINGS: emailWarnings,
       };
     })
     .messages({
@@ -212,6 +215,13 @@ function loadEnv() {
     process.exit(1);
   }
 
+  if (Array.isArray(value.EMAIL_STARTUP_WARNINGS) && value.EMAIL_STARTUP_WARNINGS.length) {
+    console.error('[env] Non-fatal email configuration issue(s)', {
+      mode: value.EMAIL_DELIVERY_MODE,
+      warnings: value.EMAIL_STARTUP_WARNINGS,
+    });
+  }
+
   return {
     loadedEnvFile,
     NODE_ENV: value.NODE_ENV,
@@ -230,6 +240,7 @@ function loadEnv() {
     EMAIL_FROM: value.EMAIL_FROM,
     PLATFORM_NAME: value.PLATFORM_NAME,
     TENANT_ADMIN_INVITE_TTL_HOURS: value.TENANT_ADMIN_INVITE_TTL_HOURS,
+    EMAIL_STARTUP_WARNINGS: value.EMAIL_STARTUP_WARNINGS,
   };
 }
 

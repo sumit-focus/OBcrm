@@ -3,10 +3,15 @@ const ejs = require('ejs');
 const path = require('path');
 const fs = require('fs');
 
-const normalizeBoolean = (value) => ['1', 'true', 'yes', 'on'].includes(String(value).toLowerCase());
+const normalizeBoolean = (value) =>
+  ['1', 'true', 'yes', 'on'].includes(String(value).toLowerCase());
 const RETRYABLE_SMTP_RESPONSE_CODES = new Set([421, 450, 451, 452]);
 const RETRYABLE_ERROR_CODES = new Set(['ECONNECTION', 'ETIMEDOUT', 'ESOCKET', 'EDNS']);
 const EMAIL_ADDRESS_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const DEFAULT_SMTP_VERIFY_TIMEOUT_MS = 5000;
+const DEFAULT_SMTP_CONNECTION_TIMEOUT_MS = 5000;
+const DEFAULT_SMTP_GREETING_TIMEOUT_MS = 5000;
+const DEFAULT_SMTP_SOCKET_TIMEOUT_MS = 10000;
 
 class EmailService {
   static _extractEmailAddress(value = '') {
@@ -21,6 +26,39 @@ class EmailService {
 
   static _isValidEmailAddress(value = '') {
     return EMAIL_ADDRESS_PATTERN.test(EmailService._extractEmailAddress(value));
+  }
+
+  static _normalizeTimeout(value, fallback, minimum = 1000, maximum = 60000) {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) {
+      return fallback;
+    }
+
+    return Math.min(Math.max(parsed, minimum), maximum);
+  }
+
+  static _getVerifyTimeoutMs() {
+    return EmailService._normalizeTimeout(
+      process.env.SMTP_VERIFY_TIMEOUT_MS,
+      DEFAULT_SMTP_VERIFY_TIMEOUT_MS
+    );
+  }
+
+  static _getTransportTimeouts() {
+    return {
+      connectionTimeout: EmailService._normalizeTimeout(
+        process.env.SMTP_CONNECTION_TIMEOUT_MS,
+        DEFAULT_SMTP_CONNECTION_TIMEOUT_MS
+      ),
+      greetingTimeout: EmailService._normalizeTimeout(
+        process.env.SMTP_GREETING_TIMEOUT_MS,
+        DEFAULT_SMTP_GREETING_TIMEOUT_MS
+      ),
+      socketTimeout: EmailService._normalizeTimeout(
+        process.env.SMTP_SOCKET_TIMEOUT_MS,
+        DEFAULT_SMTP_SOCKET_TIMEOUT_MS
+      ),
+    };
   }
 
   static _getDefaultMode() {
@@ -119,6 +157,11 @@ class EmailService {
   static _buildSafeErrorMessage(error = {}) {
     const errorCode = String(error.code || '').trim().toUpperCase();
     const responseCode = Number(error.responseCode || 0);
+    const explicitMessage = String(error.message || error.errorMessageSafe || '').trim();
+
+    if (['EMAIL_CONFIG_INVALID', 'EMAIL_NOT_READY'].includes(errorCode) && explicitMessage) {
+      return explicitMessage;
+    }
 
     if (errorCode === 'EAUTH') {
       return 'SMTP authentication failed. Check SMTP credentials, sender permissions, and EMAIL_FROM.';
@@ -144,6 +187,10 @@ class EmailService {
       return 'The SMTP server could not accept the message right now. Try again later or review SMTP policy limits.';
     }
 
+    if (explicitMessage) {
+      return explicitMessage;
+    }
+
     return 'Email delivery failed. Review SMTP configuration and provider readiness.';
   }
 
@@ -160,6 +207,107 @@ class EmailService {
     };
   }
 
+  static _createError({
+    code = 'EMAIL_NOT_READY',
+    command = '',
+    message = 'Email delivery is unavailable.',
+    transportMode = '',
+    responseCode = null,
+    cause = null,
+  } = {}) {
+    const error = new Error(message);
+    error.code = code;
+    error.command = command;
+    error.transportMode = transportMode;
+    error.errorMessageSafe = message;
+
+    if (responseCode) {
+      error.responseCode = responseCode;
+    }
+
+    if (cause) {
+      error.cause = cause;
+    }
+
+    return error;
+  }
+
+  static _buildConfigurationMessage({ mode, missingFields }) {
+    if (mode !== 'smtp') {
+      return `Email delivery is configured for ${mode} mode.`;
+    }
+
+    if (missingFields.length > 0) {
+      return `Missing required email configuration: ${missingFields.join(', ')}`;
+    }
+
+    return 'Email delivery is configured for smtp mode.';
+  }
+
+  static _buildReadinessState(status, overrides = {}) {
+    const smtpVerificationPassed = Boolean(overrides.smtpVerificationPassed);
+    const checkedAt =
+      overrides.checkedAt instanceof Date
+        ? overrides.checkedAt
+        : overrides.checkedAt
+          ? new Date(overrides.checkedAt)
+          : null;
+    const lastError = overrides.lastError || null;
+    const productionReady = status.mode === 'smtp' ? status.ready && smtpVerificationPassed : false;
+
+    return {
+      mode: status.mode,
+      smtpConfigured: status.smtpConfigured,
+      smtpVerificationPassed,
+      fromAddressConfigured: status.fromAddressConfigured,
+      fromAddressValid: status.fromAddressValid,
+      productionReady,
+      available: status.mode === 'smtp' ? productionReady : status.ready,
+      lastError,
+      checkedAt,
+      deliveryModeExplicit: status.deliveryModeExplicit,
+      secureProtocol: status.secureProtocol,
+    };
+  }
+
+  static _setReadinessState(status, overrides = {}) {
+    const readinessKey = EmailService._getTransportKey({
+      mode: status.mode,
+      config: status.config,
+    });
+    const previous =
+      EmailService._readiness && EmailService._readinessKey === readinessKey
+        ? EmailService._readiness
+        : null;
+
+    const nextState = EmailService._buildReadinessState(status, {
+      smtpVerificationPassed:
+        typeof overrides.smtpVerificationPassed === 'boolean'
+          ? overrides.smtpVerificationPassed
+          : Boolean(
+              previous?.smtpVerificationPassed &&
+                EmailService._verifiedTransportKey === readinessKey
+            ),
+      lastError:
+        Object.prototype.hasOwnProperty.call(overrides, 'lastError')
+          ? overrides.lastError
+          : previous?.lastError || null,
+      checkedAt:
+        Object.prototype.hasOwnProperty.call(overrides, 'checkedAt')
+          ? overrides.checkedAt
+          : previous?.checkedAt || null,
+    });
+
+    EmailService._readiness = nextState;
+    EmailService._readinessKey = readinessKey;
+
+    if (!nextState.smtpVerificationPassed && EmailService._verifiedTransportKey === readinessKey) {
+      EmailService._verifiedTransportKey = '';
+    }
+
+    return { ...nextState };
+  }
+
   static getConfigurationStatus() {
     const mode = EmailService._getMode();
     const config = EmailService._getConfig();
@@ -174,63 +322,60 @@ class EmailService {
       Boolean(config.pass);
 
     if (mode === 'smtp') {
-      if (!config.host) {
-        missingFields.push('SMTP_HOST');
-      }
-      if (!config.port) {
-        missingFields.push('SMTP_PORT');
-      }
-      if (!config.user) {
-        missingFields.push('SMTP_USER');
-      }
-      if (!config.pass) {
-        missingFields.push('SMTP_PASS');
-      }
-      if (!config.from) {
-        missingFields.push('EMAIL_FROM');
-      } else if (!fromAddressValid) {
-        missingFields.push('EMAIL_FROM_FORMAT');
-      }
+      if (!config.host) missingFields.push('SMTP_HOST');
+      if (!config.port) missingFields.push('SMTP_PORT');
+      if (!config.user) missingFields.push('SMTP_USER');
+      if (!config.pass) missingFields.push('SMTP_PASS');
+      if (!config.from) missingFields.push('EMAIL_FROM');
+      else if (!fromAddressValid) missingFields.push('EMAIL_FROM_FORMAT');
     }
 
     const ready = missingFields.length === 0;
-    const productionReady = mode === 'smtp' && ready;
 
     return {
       mode,
       config,
       missingFields,
       ready,
-      supportsLiveDelivery: productionReady,
+      configValid: ready,
+      supportsLiveDelivery: mode === 'smtp' && ready,
       smtpConfigured,
       fromAddressConfigured,
       fromAddressValid,
-      productionReady,
+      productionReady: false,
       deliveryModeExplicit: Boolean(String(process.env.EMAIL_DELIVERY_MODE || '').trim()),
       secureProtocol: config.secure ? 'implicit_tls' : 'starttls_or_plain',
-      message:
-        missingFields.length > 0
-          ? `Missing required email configuration: ${missingFields.join(', ')}`
-          : `Email delivery is configured for ${mode} mode.`,
+      message: EmailService._buildConfigurationMessage({ mode, missingFields }),
     };
+  }
+
+  static getReadiness() {
+    return EmailService._setReadinessState(EmailService.getConfigurationStatus());
   }
 
   static assertConfiguration() {
     const status = EmailService.getConfigurationStatus();
     if (!status.ready) {
-      throw new Error(status.message);
+      throw EmailService._createError({
+        code: 'EMAIL_CONFIG_INVALID',
+        command: 'CONFIG',
+        message: status.message,
+        transportMode: status.mode,
+      });
     }
 
     return status;
   }
 
   static isConfigured() {
-    return EmailService.getConfigurationStatus().ready;
+    return EmailService.getReadiness().available;
   }
 
   static resetCache() {
     EmailService._transportBundle = null;
     EmailService._verifiedTransportKey = '';
+    EmailService._readiness = null;
+    EmailService._readinessKey = '';
   }
 
   static _createTransportBundle() {
@@ -262,6 +407,7 @@ class EmailService {
     }
 
     EmailService.assertConfiguration();
+    const transportTimeouts = EmailService._getTransportTimeouts();
 
     return {
       transporter: nodemailer.createTransport({
@@ -272,6 +418,7 @@ class EmailService {
           user: config.user,
           pass: config.pass,
         },
+        ...transportTimeouts,
       }),
       config,
       mode,
@@ -316,14 +463,40 @@ class EmailService {
     });
   }
 
+  static async _withTimeout(promise, timeoutMs, { command = '', transportMode = '' } = {}) {
+    let timeoutHandle = null;
+
+    try {
+      return await Promise.race([
+        promise,
+        new Promise((_, reject) => {
+          timeoutHandle = setTimeout(() => {
+            reject(
+              EmailService._createError({
+                code: 'ETIMEDOUT',
+                command,
+                message:
+                  'SMTP connection timed out. Check SMTP host, port, and network reachability.',
+                transportMode,
+              })
+            );
+          }, timeoutMs);
+        }),
+      ]);
+    } finally {
+      if (timeoutHandle) {
+        clearTimeout(timeoutHandle);
+      }
+    }
+  }
+
   static async _sendWithRetries(transporter, mailOptions, mode) {
     const maxAttempts = mode === 'smtp' ? 2 : 1;
     let lastError = null;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       try {
-        const info = await transporter.sendMail(mailOptions);
-        return info;
+        return await transporter.sendMail(mailOptions);
       } catch (error) {
         lastError = error;
         lastError.transportMode = mode;
@@ -340,101 +513,314 @@ class EmailService {
     throw lastError;
   }
 
-  static async verifyConnection({ force = false } = {}) {
-    const { transporter, config, mode, key } = EmailService._getTransporter();
+  static _logReadinessSummary(context, readiness) {
+    console.info(`[email] ${context}`, {
+      mode: readiness.mode,
+      smtpConfigured: readiness.smtpConfigured,
+      smtpVerificationPassed: readiness.smtpVerificationPassed,
+      fromAddressConfigured: readiness.fromAddressConfigured,
+      fromAddressValid: readiness.fromAddressValid,
+      productionReady: readiness.productionReady,
+      checkedAt: readiness.checkedAt ? readiness.checkedAt.toISOString() : null,
+    });
+  }
 
-    if (mode !== 'smtp') {
+  static async verifyConnection({
+    force = false,
+    timeoutMs = EmailService._getVerifyTimeoutMs(),
+    reason = 'verify',
+  } = {}) {
+    const status = EmailService.getConfigurationStatus();
+
+    if (status.mode !== 'smtp') {
       return {
         ok: true,
         skipped: true,
-        mode,
+        mode: status.mode,
+        readiness: EmailService._setReadinessState(status, {
+          smtpVerificationPassed: false,
+          lastError: null,
+          checkedAt: new Date(),
+        }),
       };
     }
+
+    if (!status.ready) {
+      const error = EmailService._createError({
+        code: 'EMAIL_CONFIG_INVALID',
+        command: 'CONFIG',
+        message: status.message,
+        transportMode: status.mode,
+      });
+      const sanitizedError = EmailService._sanitizeError(error);
+      EmailService._setReadinessState(status, {
+        smtpVerificationPassed: false,
+        lastError: sanitizedError,
+        checkedAt: new Date(),
+      });
+      throw error;
+    }
+
+    const { transporter, config, mode, key } = EmailService._getTransporter();
 
     if (!force && EmailService._verifiedTransportKey === key) {
       return {
         ok: true,
         mode,
+        cached: true,
+        readiness: EmailService._setReadinessState(status, {
+          smtpVerificationPassed: true,
+          lastError: null,
+          checkedAt: new Date(),
+        }),
       };
     }
 
-    await transporter.verify();
-    EmailService._verifiedTransportKey = key;
-
-    console.info('[email] SMTP connection verified', {
-      mode,
-      host: config.host,
-      port: config.port,
-      from: EmailService._maskEmailAddress(config.from),
-    });
-
-    return {
-      ok: true,
-      mode,
-    };
-  }
-
-  static async reportStartupStatus({ failOnError = false, verifySmtp = true } = {}) {
     try {
-      const status = EmailService.assertConfiguration();
-      let smtpVerificationPassed = false;
+      await EmailService._withTimeout(transporter.verify(), timeoutMs, {
+        command: 'CONN',
+        transportMode: mode,
+      });
+      EmailService._verifiedTransportKey = key;
 
-      if (verifySmtp && status.mode === 'smtp') {
-        await EmailService.verifyConnection({ force: true });
-        smtpVerificationPassed = true;
-      }
+      const readiness = EmailService._setReadinessState(status, {
+        smtpVerificationPassed: true,
+        lastError: null,
+        checkedAt: new Date(),
+      });
 
-      const readiness = {
-        emailMode: status.mode,
-        smtpConfigured: status.smtpConfigured,
-        smtpVerificationPassed: status.mode === 'smtp' ? smtpVerificationPassed : false,
-        fromAddressConfigured: status.fromAddressConfigured,
-        fromAddressValid: status.fromAddressValid,
-        usingLiveSmtp: status.supportsLiveDelivery,
-        secureProtocol: status.secureProtocol,
-        productionReady: status.productionReady,
-      };
-
-      console.info('[email] Startup readiness', readiness);
-
-      if (status.mode !== 'smtp') {
-        console.warn('[email] Live invite delivery is disabled for this process', {
-          emailMode: status.mode,
-          productionReady: false,
-        });
-      }
+      console.info('[email] SMTP connection verified', {
+        reason,
+        mode,
+        host: config.host,
+        port: config.port,
+        from: EmailService._maskEmailAddress(config.from),
+        timeoutMs,
+      });
 
       return {
-        ...status,
-        ...readiness,
+        ok: true,
+        mode,
+        readiness,
       };
     } catch (error) {
-      console.error('[email] Startup validation failed', EmailService._sanitizeError(error));
+      const sanitizedError = EmailService._sanitizeError({
+        ...error,
+        command: error.command || 'CONN',
+        transportMode: mode,
+      });
+
+      EmailService._verifiedTransportKey = '';
+      EmailService._setReadinessState(status, {
+        smtpVerificationPassed: false,
+        lastError: sanitizedError,
+        checkedAt: new Date(),
+      });
+      transporter.close?.();
+
+      throw EmailService._createError({
+        code: sanitizedError.code || 'EMAIL_NOT_READY',
+        command: sanitizedError.command || 'CONN',
+        message: sanitizedError.message,
+        transportMode: mode,
+        responseCode: sanitizedError.responseCode || null,
+        cause: error,
+      });
+    }
+  }
+
+  static async refreshReadiness({
+    failOnError = false,
+    verifySmtp = true,
+    timeoutMs = EmailService._getVerifyTimeoutMs(),
+    reason = 'startup',
+  } = {}) {
+    const status = EmailService.getConfigurationStatus();
+
+    if (status.mode !== 'smtp') {
+      const readiness = EmailService._setReadinessState(status, {
+        smtpVerificationPassed: false,
+        lastError: null,
+        checkedAt: new Date(),
+      });
+
+      EmailService._logReadinessSummary('Startup readiness', readiness);
+      console.warn('[email] Live SMTP delivery is disabled for this process', {
+        emailMode: status.mode,
+        productionReady: false,
+      });
+
+      return readiness;
+    }
+
+    if (!status.ready) {
+      const error = EmailService._createError({
+        code: 'EMAIL_CONFIG_INVALID',
+        command: 'CONFIG',
+        message: status.message,
+        transportMode: status.mode,
+      });
+      const sanitizedError = EmailService._sanitizeError(error);
+      const readiness = EmailService._setReadinessState(status, {
+        smtpVerificationPassed: false,
+        lastError: sanitizedError,
+        checkedAt: new Date(),
+      });
+
+      console.error('[email] Email readiness degraded', {
+        stage: reason,
+        ...sanitizedError,
+        smtpConfigured: readiness.smtpConfigured,
+        fromAddressConfigured: readiness.fromAddressConfigured,
+        fromAddressValid: readiness.fromAddressValid,
+      });
+
       if (failOnError) {
         throw error;
       }
 
-      return {
-        ok: false,
-        error,
-      };
+      return readiness;
+    }
+
+    if (!verifySmtp) {
+      const readiness = EmailService._setReadinessState(status, {
+        smtpVerificationPassed: false,
+        lastError: null,
+        checkedAt: new Date(),
+      });
+      EmailService._logReadinessSummary('Startup readiness', readiness);
+      return readiness;
+    }
+
+    try {
+      const result = await EmailService.verifyConnection({
+        force: true,
+        timeoutMs,
+        reason,
+      });
+      EmailService._logReadinessSummary('Startup readiness', result.readiness);
+      return result.readiness;
+    } catch (error) {
+      const readiness = EmailService.getReadiness();
+
+      console.error('[email] Email readiness degraded', {
+        stage: reason,
+        ...(readiness.lastError || EmailService._sanitizeError(error)),
+        smtpConfigured: readiness.smtpConfigured,
+        fromAddressConfigured: readiness.fromAddressConfigured,
+        fromAddressValid: readiness.fromAddressValid,
+      });
+
+      if (failOnError) {
+        throw error;
+      }
+
+      return readiness;
     }
   }
 
-  static async send({ to, subject, html, text }) {
+  static async reportStartupStatus(options = {}) {
+    return EmailService.refreshReadiness(options);
+  }
+
+  static async _ensureMailDeliveryAvailable({ operation = 'send' } = {}) {
+    const status = EmailService.getConfigurationStatus();
+
+    if (status.mode !== 'smtp') {
+      return {
+        status,
+        readiness: EmailService._setReadinessState(status, {
+          smtpVerificationPassed: false,
+          lastError: null,
+          checkedAt: new Date(),
+        }),
+      };
+    }
+
+    if (!status.ready) {
+      const error = EmailService._createError({
+        code: 'EMAIL_CONFIG_INVALID',
+        command: 'CONFIG',
+        message: status.message,
+        transportMode: status.mode,
+      });
+      const sanitizedError = EmailService._sanitizeError(error);
+      EmailService._setReadinessState(status, {
+        smtpVerificationPassed: false,
+        lastError: sanitizedError,
+        checkedAt: new Date(),
+      });
+
+      console.error('[email] Live SMTP delivery unavailable', {
+        operation,
+        ...sanitizedError,
+        smtpConfigured: status.smtpConfigured,
+        fromAddressConfigured: status.fromAddressConfigured,
+        fromAddressValid: status.fromAddressValid,
+      });
+
+      throw error;
+    }
+
+    const readiness = EmailService.getReadiness();
+    if (readiness.smtpVerificationPassed) {
+      return {
+        status,
+        readiness,
+      };
+    }
+
+    try {
+      await EmailService.verifyConnection({
+        force: true,
+        timeoutMs: EmailService._getVerifyTimeoutMs(),
+        reason: operation,
+      });
+
+      return {
+        status,
+        readiness: EmailService.getReadiness(),
+      };
+    } catch (error) {
+      const degradedReadiness = EmailService.getReadiness();
+
+      console.error('[email] Live SMTP delivery unavailable', {
+        operation,
+        ...(degradedReadiness.lastError || EmailService._sanitizeError(error)),
+        smtpConfigured: degradedReadiness.smtpConfigured,
+        fromAddressConfigured: degradedReadiness.fromAddressConfigured,
+        fromAddressValid: degradedReadiness.fromAddressValid,
+      });
+
+      throw EmailService._createError({
+        code: degradedReadiness.lastError?.code || 'EMAIL_NOT_READY',
+        command: degradedReadiness.lastError?.command || 'READY',
+        message: degradedReadiness.lastError?.message || 'Email delivery is unavailable.',
+        transportMode: degradedReadiness.mode,
+        responseCode: degradedReadiness.lastError?.responseCode || null,
+      });
+    }
+  }
+
+  static async _dispatchMail({
+    to,
+    mailOptions,
+    operation = 'send',
+    successLogLabel = '[email] Message dispatched',
+    failureLogLabel = '[email] Message delivery failed',
+  }) {
     let mode = '';
 
     try {
+      await EmailService._ensureMailDeliveryAvailable({ operation });
       const { transporter, config, mode: transportMode } = EmailService._getTransporter();
       mode = transportMode;
+
       const info = await EmailService._sendWithRetries(
         transporter,
         {
           from: config.from,
-          to,
-          subject,
-          html,
-          text,
+          ...mailOptions,
         },
         mode
       );
@@ -446,7 +832,15 @@ class EmailService {
         status: 'sent',
       });
 
-      console.info('[email] Message dispatched', {
+      if (mode === 'smtp') {
+        EmailService._setReadinessState(EmailService.getConfigurationStatus(), {
+          smtpVerificationPassed: true,
+          lastError: null,
+          checkedAt: new Date(),
+        });
+      }
+
+      console.info(successLogLabel, {
         mode,
         to: EmailService._maskEmailAddress(to),
         messageId: delivery.messageId,
@@ -461,13 +855,21 @@ class EmailService {
         transportMode: error.transportMode || mode,
       });
 
-      console.error('[email] Message delivery failed', {
+      if ((error.transportMode || mode || EmailService.getConfigurationStatus().mode) === 'smtp') {
+        EmailService._setReadinessState(EmailService.getConfigurationStatus(), {
+          smtpVerificationPassed: false,
+          lastError: normalizedError,
+          checkedAt: new Date(),
+        });
+      }
+
+      console.error(failureLogLabel, {
         ...normalizedError,
         to: EmailService._maskEmailAddress(to),
       });
 
       const wrappedError = new Error(`Email delivery failed: ${normalizedError.message}`);
-      wrappedError.code = normalizedError.code;
+      wrappedError.code = normalizedError.code || 'EMAIL_NOT_READY';
       wrappedError.responseCode = normalizedError.responseCode;
       wrappedError.command = normalizedError.command;
       wrappedError.transportMode = normalizedError.transportMode || mode;
@@ -477,12 +879,27 @@ class EmailService {
     }
   }
 
+  static async send({ to, subject, html, text }) {
+    return EmailService._dispatchMail({
+      to,
+      operation: 'send',
+      successLogLabel: '[email] Message dispatched',
+      failureLogLabel: '[email] Message delivery failed',
+      mailOptions: {
+        to,
+        subject,
+        html,
+        text,
+      },
+    });
+  }
+
   static async sendInvoice(to, invoiceData, pdfPath) {
     const templatePath = path.join(__dirname, '../templates/invoice_email.ejs');
     const html = fs.existsSync(templatePath)
       ? await ejs.renderFile(templatePath, invoiceData)
       : await ejs.render(
-        `<!DOCTYPE html>
+          `<!DOCTYPE html>
 <html>
 <body>
   <h1>Invoice #<%= invoiceNumber %></h1>
@@ -493,56 +910,31 @@ class EmailService {
   <p>Best Regards,<br><%= companyName %></p>
 </body>
 </html>`,
-        invoiceData
-      );
+          invoiceData
+        );
 
-    let mode = '';
+    const fromAddress = EmailService._extractEmailAddress(EmailService._getConfig().from);
 
-    try {
-      const { transporter, config, mode: transportMode } = EmailService._getTransporter();
-      mode = transportMode;
-      const info = await EmailService._sendWithRetries(
-        transporter,
-        {
-          from: `"${invoiceData.companyName}" <${config.from}>`,
-          to,
-          subject: `Invoice #${invoiceData.invoiceNumber} from ${invoiceData.companyName}`,
-          html,
-          attachments: [
-            {
-              filename: `invoice_${invoiceData.invoiceNumber}.pdf`,
-              path: pdfPath,
-            },
-          ],
-        },
-        mode
-      );
-
-      console.info('[email] Invoice message dispatched', {
-        mode,
-        to: EmailService._maskEmailAddress(to),
-        messageId: String(info.messageId || '').trim(),
-      });
-
-      return EmailService._sanitizeDeliveryInfo({
-        ...info,
-        attemptedAt: new Date(),
-        transportMode: mode,
-        status: 'sent',
-      });
-    } catch (error) {
-      const normalizedError = EmailService._sanitizeError({
-        ...error,
-        transportMode: error.transportMode || mode,
-      });
-
-      console.error('[email] Invoice delivery failed', {
-        ...normalizedError,
-        to: EmailService._maskEmailAddress(to),
-      });
-
-      throw error;
-    }
+    return EmailService._dispatchMail({
+      to,
+      operation: 'sendInvoice',
+      successLogLabel: '[email] Invoice message dispatched',
+      failureLogLabel: '[email] Invoice delivery failed',
+      mailOptions: {
+        from: fromAddress
+          ? `"${invoiceData.companyName}" <${fromAddress}>`
+          : EmailService._getConfig().from,
+        to,
+        subject: `Invoice #${invoiceData.invoiceNumber} from ${invoiceData.companyName}`,
+        html,
+        attachments: [
+          {
+            filename: `invoice_${invoiceData.invoiceNumber}.pdf`,
+            path: pdfPath,
+          },
+        ],
+      },
+    });
   }
 
   static async sendFollowUpReminder({
@@ -567,18 +959,18 @@ class EmailService {
           <tr><td style="padding: 6px 12px 6px 0;"><strong>Mobile</strong></td><td>${leadPhone || 'Not provided'}</td></tr>
           <tr><td style="padding: 6px 12px 6px 0;"><strong>Email</strong></td><td>${leadEmail || 'Not provided'}</td></tr>
           <tr><td style="padding: 6px 12px 6px 0;"><strong>Scheduled for</strong></td><td>${new Date(
-    scheduledAt
-  ).toLocaleString()}</td></tr>
+            scheduledAt
+          ).toLocaleString()}</td></tr>
           <tr><td style="padding: 6px 12px 6px 0;"><strong>Method</strong></td><td>${method || 'Call'}</td></tr>
           <tr><td style="padding: 6px 12px 6px 0;"><strong>Reminder count</strong></td><td>${
-  reminderCount || 1
-}</td></tr>
+            reminderCount || 1
+          }</td></tr>
         </table>
         ${
-  leadUrl
-    ? `<p><a href="${leadUrl}" style="display:inline-block; background:#0f172a; color:#fff; text-decoration:none; padding:10px 16px; border-radius:10px;">Open lead in CRM</a></p>`
-    : ''
-}
+          leadUrl
+            ? `<p><a href="${leadUrl}" style="display:inline-block; background:#0f172a; color:#fff; text-decoration:none; padding:10px 16px; border-radius:10px;">Open lead in CRM</a></p>`
+            : ''
+        }
         <p style="margin-top: 18px;">Please complete or reschedule the follow-up to keep the pipeline current.</p>
       </div>
     `;
@@ -603,11 +995,11 @@ class EmailService {
           <tr>
             <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;">${item.leadName}</td>
             <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;">${
-  item.counsellorName || '-'
-}</td>
+              item.counsellorName || '-'
+            }</td>
             <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;">${new Date(
-    item.scheduledAt
-  ).toLocaleString()}</td>
+              item.scheduledAt
+            ).toLocaleString()}</td>
             <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;">${item.status}</td>
           </tr>
         `
@@ -646,5 +1038,7 @@ class EmailService {
 
 EmailService._transportBundle = null;
 EmailService._verifiedTransportKey = '';
+EmailService._readiness = null;
+EmailService._readinessKey = '';
 
 module.exports = EmailService;
