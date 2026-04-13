@@ -10,8 +10,15 @@ const Company = require('../models/Company');
 const AuditLog = require('../models/AuditLog');
 const { sendSuccess, sendError } = require('../utils/responseHandler');
 const { getEffectiveBranding } = require('../utils/branding');
+const {
+  clearPortalSessionCookie,
+  setPortalSessionCookie,
+} = require('../src/modules/auth/auth.cookie');
+const { logSecurityEvent } = require('../utils/securityLog');
 
 const JWT_SECRET = process.env.JWT_SECRET;
+const LOCKED_PORTAL_MESSAGE =
+  'Too many failed portal login attempts. Please try again later.';
 
 const splitName = (value = '') => {
   const parts = String(value || '')
@@ -41,6 +48,27 @@ const buildPortalToken = (credential) =>
   );
 
 const normalizeEmail = (value) => String(value || '').trim().toLowerCase();
+
+const logPortalFailure = ({
+  event,
+  email,
+  companyId,
+  subjectType,
+  req,
+  credentialId = null,
+  lockUntil = null,
+}) => {
+  logSecurityEvent(event, {
+    email,
+    companyId,
+    subjectType,
+    credentialId: credentialId ? String(credentialId) : '',
+    ip: req.ip,
+    path: req.originalUrl || req.url,
+    userAgent: req.get('user-agent') || '',
+    lockUntil: lockUntil ? new Date(lockUntil).toISOString() : null,
+  });
+};
 
 const resolveCompanyFilter = async ({ companyId, companyName }) => {
   if (companyId && mongoose.Types.ObjectId.isValid(String(companyId))) {
@@ -216,20 +244,69 @@ const loginSubject = async (subjectType, req, res) => {
     }).select('+passwordHash');
 
     if (!credentials.length) {
+      logPortalFailure({
+        event: 'portal_login_unknown_email',
+        email,
+        companyId: companyFilter.companyId || req.body.companyId || '',
+        subjectType,
+        req,
+      });
       return sendError(res, 401, 'Invalid portal credentials');
     }
 
     if (credentials.length > 1 && !companyFilter.companyId) {
+      logPortalFailure({
+        event: 'portal_login_tenant_conflict',
+        email,
+        subjectType,
+        req,
+      });
       return sendError(res, 409, 'Multiple tenant matches found. Provide companyId to continue.');
     }
 
     const credential = credentials[0];
-    const matches = await credential.comparePassword(password);
-    if (!matches) {
-      return sendError(res, 401, 'Invalid portal credentials');
+    if (typeof credential.isLocked === 'function' && credential.isLocked()) {
+      logPortalFailure({
+        event: 'portal_login_locked',
+        email,
+        companyId: credential.companyId,
+        subjectType,
+        req,
+        credentialId: credential._id,
+        lockUntil: credential.lockUntil,
+      });
+      return sendError(res, 429, LOCKED_PORTAL_MESSAGE);
     }
 
-    credential.lastLoginAt = new Date();
+    const matches = await credential.comparePassword(password);
+    if (!matches) {
+      if (typeof credential.incLoginAttempts === 'function') {
+        await credential.incLoginAttempts();
+      }
+
+      logPortalFailure({
+        event: credential.isLocked()
+          ? 'portal_login_locked_after_failure'
+          : 'portal_login_invalid_password',
+        email,
+        companyId: credential.companyId,
+        subjectType,
+        req,
+        credentialId: credential._id,
+        lockUntil: credential.lockUntil,
+      });
+
+      return sendError(
+        res,
+        credential.isLocked() ? 429 : 401,
+        credential.isLocked() ? LOCKED_PORTAL_MESSAGE : 'Invalid portal credentials'
+      );
+    }
+
+    if (typeof credential.resetLoginAttempts === 'function') {
+      await credential.resetLoginAttempts();
+    }
+
     credential.lastLoginIp = req.ip || '';
     await credential.save();
 
@@ -248,8 +325,11 @@ const loginSubject = async (subjectType, req, res) => {
       return sendError(res, 404, `${subjectType} record not found for this portal credential`);
     }
 
+    const portalToken = buildPortalToken(credential);
+    setPortalSessionCookie(res, portalToken, subjectType);
+
     return sendSuccess(res, 200, 'Portal login successful', {
-      token: buildPortalToken(credential),
+      token: portalToken,
       portalType: subjectType,
       ...payload,
     });
@@ -260,6 +340,14 @@ const loginSubject = async (subjectType, req, res) => {
 
 exports.studentLogin = async (req, res) => loginSubject('student', req, res);
 exports.agentLogin = async (req, res) => loginSubject('agent', req, res);
+exports.studentLogout = async (req, res) => {
+  clearPortalSessionCookie(res, 'student');
+  return sendSuccess(res, 200, 'Student portal logout successful');
+};
+exports.agentLogout = async (req, res) => {
+  clearPortalSessionCookie(res, 'agent');
+  return sendSuccess(res, 200, 'Agent portal logout successful');
+};
 
 exports.createStudentPortalAccess = async (req, res) => {
   try {

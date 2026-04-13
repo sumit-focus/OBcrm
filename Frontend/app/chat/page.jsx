@@ -64,7 +64,7 @@ const getGroupSummary = (conversation) =>
     .join(', ');
 
 export default function ChatPage() {
-  const { token, user } = useAuth();
+  const { isAuthenticated, token, user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [error, setError] = useState('');
@@ -180,7 +180,7 @@ export default function ChatPage() {
   };
 
   const loadWorkspace = async () => {
-    if (!token) {
+    if (!isAuthenticated) {
       return;
     }
 
@@ -221,15 +221,15 @@ export default function ChatPage() {
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!token) {
+    if (!isAuthenticated) {
       return;
     }
 
     loadWorkspace();
-  }, [token]);
+  }, [isAuthenticated, user?.id]);
 
   useEffect(() => {
-    if (!token) {
+    if (!isAuthenticated || !token) {
       return;
     }
 
@@ -312,7 +312,7 @@ export default function ChatPage() {
       socket.off('user-online', handleOnline);
       socket.off('user-offline', handleOffline);
     };
-  }, [token, user?.id]);
+  }, [isAuthenticated, token, user?.id]);
 
   const startConversation = async (participantId) => {
     try {

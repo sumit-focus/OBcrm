@@ -1,6 +1,8 @@
 const Branch = require('../../../models/Branch');
 const { buildEffectiveAccess } = require('../../../services/accessControl.service');
 const {
+  isPlatformOwnerRole,
+  isPlatformWorkspaceRole,
   resolveCanonicalRole,
   resolveWorkspaceZone,
 } = require('../../../utils/workspaceRoles');
@@ -34,6 +36,17 @@ const serializeAuthUser = async (user, company = null, options = {}) => {
     options.subscription ||
     null;
   const impersonation = options.impersonation || {};
+  const roleCandidates = [effectiveAccess.roleKey, user.primaryRoleKey, user.role];
+  const workspaceZone = resolveWorkspaceZone(...roleCandidates);
+  const isPlatformWorkspaceUser =
+    isPlatformWorkspaceRole(...roleCandidates) && !Boolean(impersonation.isOwnerImpersonation);
+  const tenantScopedCompanyId = isPlatformWorkspaceUser ? null : user.companyId;
+  const branchId = isPlatformWorkspaceUser ? null : user.branchId || null;
+  const serializedBranch = isPlatformWorkspaceUser ? null : branch;
+  const serializedSubscription = isPlatformWorkspaceUser ? null : subscription;
+  const featureAccess = isPlatformWorkspaceUser
+    ? {}
+    : subscription?.featureAccess || company?.subscription?.featureAccess || {};
 
   return {
     _id: user._id,
@@ -41,29 +54,26 @@ const serializeAuthUser = async (user, company = null, options = {}) => {
     name: user.name,
     email: user.email,
     role: user.role,
-    isSuperAdmin: user.role === 'super_admin',
+    isSuperAdmin: isPlatformOwnerRole(...roleCandidates),
     primaryRoleKey: effectiveAccess.roleKey,
     roleName: effectiveAccess.roleName,
     canonicalRole: resolveCanonicalRole(effectiveAccess.roleKey, user.primaryRoleKey, user.role),
-    workspaceZone: resolveWorkspaceZone(effectiveAccess.roleKey, user.primaryRoleKey, user.role),
-    companyId: user.companyId,
-    tenantId: user.companyId,
-    branchId: user.branchId || null,
-    branch,
+    workspaceZone,
+    companyId: tenantScopedCompanyId,
+    tenantId: tenantScopedCompanyId,
+    branchId,
+    branch: serializedBranch,
     countries: Array.isArray(user.countries) ? user.countries : [],
-    isHeadOffice: effectiveAccess.isHeadOffice,
+    isHeadOffice: isPlatformWorkspaceUser ? false : effectiveAccess.isHeadOffice,
     managerEnabled: effectiveAccess.managerEnabled,
     effectivePermissions: effectiveAccess.permissions,
     fieldAccess: effectiveAccess.fieldAccess,
     permissionBundles: effectiveAccess.bundles,
     isOwnerImpersonation: Boolean(impersonation.isOwnerImpersonation),
     impersonatedBy: impersonation.impersonatedBy || null,
-    subscription,
-    featureAccess:
-      subscription?.featureAccess ||
-      company?.subscription?.featureAccess ||
-      {},
-    company: company
+    subscription: serializedSubscription,
+    featureAccess,
+    company: company && !isPlatformWorkspaceUser
       ? {
         id: company._id,
         name: company.name,

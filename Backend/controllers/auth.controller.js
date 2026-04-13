@@ -8,10 +8,16 @@ const Branch = require('../models/Branch');
 const AuditLog = require('../models/AuditLog');
 const { sendSuccess, sendError } = require('../utils/responseHandler');
 const { serializeAuthUser, serializeCompactUser } = require('../src/modules/auth/auth.presenter');
+const { normalizeRoleKey } = require('../constants/rbac');
 const {
   clearAuthSessionCookie,
   setAuthSessionCookie,
 } = require('../src/modules/auth/auth.cookie');
+const {
+  getWorkspaceRedirectPath,
+  isPlatformOwnerRole,
+  isPlatformWorkspaceRole,
+} = require('../utils/workspaceRoles');
 
 const {
   ensureCompanySaaSSetup,
@@ -23,6 +29,7 @@ const {
   buildTenantLoginUrl,
   getInviteValidationPayload,
 } = require('../services/tenantAdminInvite.service');
+const { logSecurityEvent } = require('../utils/securityLog');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
@@ -31,6 +38,8 @@ if (!JWT_SECRET) {
 }
 const TOKEN_EXPIRES = '7d';
 const PASSWORD_RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
+const LOCKED_AUTH_MESSAGE =
+  'Too many failed login attempts. Please try again later.';
 
 const buildPasswordResetTokenHash = (token) =>
   crypto.createHash('sha256').update(String(token || '')).digest('hex');
@@ -40,6 +49,82 @@ const buildPasswordResetResponse = ({ token, frontendBaseUrl }) => ({
   resetUrl: `${frontendBaseUrl.replace(/\/+$/, '')}/reset-password?token=${encodeURIComponent(token)}`,
   expiresInMinutes: Math.round(PASSWORD_RESET_TOKEN_TTL_MS / (60 * 1000)),
 });
+
+const getResolvedRoleKey = (user = null) =>
+  normalizeRoleKey(user?.primaryRoleKey || user?.role || '');
+
+const dedupeUsersById = (users = []) => {
+  const seenIds = new Set();
+  return users.filter((user) => {
+    const key = String(user?._id || '');
+    if (!key || seenIds.has(key)) {
+      return false;
+    }
+    seenIds.add(key);
+    return true;
+  });
+};
+
+const resolveLoginCandidate = ({ matchedUsers = [], companyId = '' }) => {
+  if (!matchedUsers.length) {
+    return {
+      user: null,
+      conflictMessage: '',
+    };
+  }
+
+  const platformOwners = matchedUsers.filter((candidate) =>
+    isPlatformOwnerRole(candidate.primaryRoleKey, candidate.role)
+  );
+
+  if (platformOwners.length === 1) {
+    return {
+      user: platformOwners[0],
+      conflictMessage: '',
+    };
+  }
+
+  if (companyId || matchedUsers.length === 1) {
+    return {
+      user: matchedUsers[0],
+      conflictMessage: '',
+    };
+  }
+
+  return {
+    user: null,
+    conflictMessage:
+      'Multiple tenant accounts use this email. Reopen your tenant invite link or use the tenant-specific login link.',
+  };
+};
+
+const normalizeDateOrNull = (value) => {
+  if (!value) {
+    return null;
+  }
+
+  const parsed = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+const logAuthFailure = ({
+  event,
+  email,
+  companyId,
+  req,
+  userId = null,
+  lockUntil = null,
+}) => {
+  logSecurityEvent(event, {
+    email,
+    companyId,
+    userId: userId ? String(userId) : '',
+    ip: req.ip,
+    path: req.originalUrl || req.url,
+    userAgent: req.get('user-agent') || '',
+    lockUntil: normalizeDateOrNull(lockUntil)?.toISOString() || null,
+  });
+};
 
 // ==================== COMPANY REGISTRATION ====================
 exports.registerCompany = async (req, res) => {
@@ -220,56 +305,143 @@ exports.login = async (req, res) => {
       email,
       ...(mongoose.Types.ObjectId.isValid(companyId) ? { companyId } : {}),
     };
-    const matchedUsers = await User.find(lookupQuery).select('+password').limit(companyId ? 1 : 2);
+    let matchedUsers = await User.find(lookupQuery).select('+password');
+
+    if (mongoose.Types.ObjectId.isValid(companyId)) {
+      const platformOwnerMatches = await User.find({
+        email,
+        $or: [{ primaryRoleKey: 'super_admin' }, { role: 'super_admin' }],
+      }).select('+password');
+      matchedUsers = dedupeUsersById([...matchedUsers, ...platformOwnerMatches]);
+    }
 
     if (!matchedUsers.length) {
+      logAuthFailure({
+        event: 'staff_login_unknown_email',
+        email,
+        companyId,
+        req,
+      });
       return sendError(res, 401, 'Invalid credentials');
     }
 
-    if (!companyId && matchedUsers.length > 1) {
-      return sendError(
-        res,
-        409,
-        'Multiple tenant accounts use this email. Reopen your tenant invite link or use the tenant-specific login link.'
-      );
+    const { user, conflictMessage } = resolveLoginCandidate({
+      matchedUsers,
+      companyId,
+    });
+
+    if (!user) {
+      logAuthFailure({
+        event: 'staff_login_tenant_conflict',
+        email,
+        companyId,
+        req,
+      });
+      return sendError(res, 409, conflictMessage);
     }
 
-    const user = matchedUsers[0];
-
-    const company = await Company.findById(user.companyId);
-    if (!company) {
-      return sendError(res, 401, 'Company is inactive');
-    }
-
-    if (!company.isActive && !['super_admin', 'super_admin_manager'].includes(user.role)) {
-      return sendError(res, 401, 'Company is inactive');
-    }
-
-    if (!user.isActive) {
-      return sendError(res, 401, 'User account is inactive');
+    if (typeof user.isLocked === 'function' && user.isLocked()) {
+      logAuthFailure({
+        event: 'staff_login_locked',
+        email,
+        companyId,
+        req,
+        userId: user._id,
+        lockUntil: user.lockUntil,
+      });
+      return sendError(res, 429, LOCKED_AUTH_MESSAGE);
     }
 
     const match = await bcrypt.compare(password, user.password);
     if (!match) {
-      return sendError(res, 401, 'Invalid credentials');
+      if (typeof user.incLoginAttempts === 'function') {
+        await user.incLoginAttempts();
+      }
+
+      logAuthFailure({
+        event: user.isLocked() ? 'staff_login_locked_after_failure' : 'staff_login_invalid_password',
+        email,
+        companyId,
+        req,
+        userId: user._id,
+        lockUntil: user.lockUntil,
+      });
+
+      return sendError(
+        res,
+        user.isLocked() ? 429 : 401,
+        user.isLocked() ? LOCKED_AUTH_MESSAGE : 'Invalid credentials'
+      );
     }
 
-    await ensureCompanySaaSSetup(user.companyId);
-    const subscription = await getEffectiveSubscription(user.companyId, {
-      includeUsage: false,
-    });
+    const roleKey = getResolvedRoleKey(user);
+    const isPlatformWorkspaceUser = isPlatformWorkspaceRole(roleKey);
+    const company = user.companyId ? await Company.findById(user.companyId) : null;
+    if (!company && !isPlatformWorkspaceUser) {
+      logAuthFailure({
+        event: 'staff_login_missing_company',
+        email,
+        companyId,
+        req,
+        userId: user._id,
+      });
+      return sendError(res, 401, 'Company is inactive');
+    }
+
+    if (company && !company.isActive && !isPlatformWorkspaceUser) {
+      logAuthFailure({
+        event: 'staff_login_inactive_company',
+        email,
+        companyId: company._id,
+        req,
+        userId: user._id,
+      });
+      return sendError(res, 401, 'Company is inactive');
+    }
+
+    if (!user.isActive) {
+      logAuthFailure({
+        event: 'staff_login_inactive_user',
+        email,
+        companyId: user.companyId,
+        req,
+        userId: user._id,
+      });
+      return sendError(res, 401, 'User account is inactive');
+    }
+
+    if (typeof user.resetLoginAttempts === 'function') {
+      await user.resetLoginAttempts();
+    }
+
+    if (user.companyId && !isPlatformWorkspaceUser) {
+      await ensureCompanySaaSSetup(user.companyId);
+    }
+
+    const subscription =
+      user.companyId && !isPlatformWorkspaceUser
+        ? await getEffectiveSubscription(user.companyId, {
+          includeUsage: false,
+        })
+        : null;
     const fullUser = await User.findById(user._id).select('-password');
-    const serializedUser = await serializeAuthUser(fullUser, company, {
-      subscription,
-    });
+    const serializedUser = await serializeAuthUser(
+      fullUser,
+      isPlatformWorkspaceUser ? null : company,
+      {
+        subscription,
+      }
+    );
+    const redirectPath = getWorkspaceRedirectPath(roleKey);
 
     const token = jwt.sign(
       {
         userId: user._id,
-        companyId: user.companyId,
+        companyId: user.companyId || null,
         role: user.role,
         primaryRoleKey: fullUser.primaryRoleKey || user.role,
         email: user.email,
+        workspaceZone: isPlatformWorkspaceUser ? 'platform' : 'tenant',
       },
       JWT_SECRET,
       { expiresIn: TOKEN_EXPIRES }
@@ -280,6 +452,7 @@ exports.login = async (req, res) => {
     sendSuccess(res, 200, 'Login successful', {
       token,
       user: serializedUser,
+      redirectPath,
     });
   } catch (error) {
     sendError(res, 500, 'Login failed', error.message);
@@ -531,19 +704,27 @@ exports.getMe = async (req, res) => {
       return sendError(res, 401, 'Authentication required');
     }
 
-    if (!req.user.isActive || !req.company) {
+    const roleKey = getResolvedRoleKey(req.user);
+    const isPlatformWorkspaceUser =
+      isPlatformWorkspaceRole(roleKey) && !Boolean(req.isOwnerImpersonation);
+
+    if (!req.user.isActive || (!req.company && !isPlatformWorkspaceUser)) {
       return sendError(res, 404, 'User not found');
     }
 
-    const serializedUser = await serializeAuthUser(req.user, req.company, {
-      branch: req.user.branchId,
-      effectiveAccess: req.user.effectiveAccess,
-      subscription: req.subscription || null,
-      impersonation: {
-        isOwnerImpersonation: req.isOwnerImpersonation,
-        impersonatedBy: req.impersonatedBy,
+    const serializedUser = await serializeAuthUser(
+      req.user,
+      isPlatformWorkspaceUser ? null : req.company,
+      {
+        branch: req.user.branchId,
+        effectiveAccess: req.user.effectiveAccess,
+        subscription: isPlatformWorkspaceUser ? null : req.subscription || null,
+        impersonation: {
+          isOwnerImpersonation: req.isOwnerImpersonation,
+          impersonatedBy: req.impersonatedBy,
+        },
       },
-    });
+    );
     res.set('Cache-Control', 'no-store');
     res.set('Vary', 'Authorization, Cookie');
     sendSuccess(res, 200, 'User profile retrieved', serializedUser);

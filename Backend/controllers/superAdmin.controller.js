@@ -56,6 +56,12 @@ const {
   issueTenantAdminInvite,
   resendTenantAdminInvite,
 } = require('../services/tenantAdminInvite.service');
+const {
+  getWorkspaceRedirectPath,
+  isPlatformOwnerRole,
+  isPlatformWorkspaceRole,
+  resolveWorkspaceZone,
+} = require('../utils/workspaceRoles');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 const PLATFORM_TEAM_ROLES = ['super_admin', 'super_admin_manager'];
@@ -282,32 +288,42 @@ const serializeTenantUser = async (user, company = null, options = {}) => {
     options.subscription ||
     null;
   const impersonation = options.impersonation || {};
+  const roleCandidates = [effectiveAccess.roleKey, user.primaryRoleKey, user.role];
+  const workspaceZone = resolveWorkspaceZone(...roleCandidates);
+  const isPlatformWorkspaceUser =
+    isPlatformWorkspaceRole(...roleCandidates) && !Boolean(impersonation.isOwnerImpersonation);
+  const tenantScopedCompanyId = isPlatformWorkspaceUser ? null : user.companyId;
+  const serializedBranch = isPlatformWorkspaceUser ? null : branch;
+  const serializedSubscription = isPlatformWorkspaceUser ? null : subscription;
+  const featureAccess = isPlatformWorkspaceUser
+    ? {}
+    : subscription?.featureAccess || company?.subscription?.featureAccess || {};
 
   return {
     id: user._id,
     name: user.name,
     email: user.email,
     role: user.role,
+    isSuperAdmin: isPlatformOwnerRole(...roleCandidates),
     primaryRoleKey: effectiveAccess.roleKey,
     roleName: effectiveAccess.roleName,
-    companyId: user.companyId,
-    tenantId: user.companyId,
-    branchId: user.branchId || null,
-    branch,
+    workspaceZone,
+    redirectPath: getWorkspaceRedirectPath(...roleCandidates),
+    companyId: tenantScopedCompanyId,
+    tenantId: tenantScopedCompanyId,
+    branchId: isPlatformWorkspaceUser ? null : user.branchId || null,
+    branch: serializedBranch,
     countries: Array.isArray(user.countries) ? user.countries : [],
-    isHeadOffice: effectiveAccess.isHeadOffice,
+    isHeadOffice: isPlatformWorkspaceUser ? false : effectiveAccess.isHeadOffice,
     managerEnabled: effectiveAccess.managerEnabled,
     effectivePermissions: effectiveAccess.permissions,
     fieldAccess: effectiveAccess.fieldAccess,
     permissionBundles: effectiveAccess.bundles,
     isOwnerImpersonation: Boolean(impersonation.isOwnerImpersonation),
     impersonatedBy: impersonation.impersonatedBy || null,
-    subscription,
-    featureAccess:
-      subscription?.featureAccess ||
-      company?.subscription?.featureAccess ||
-      {},
-    company: company
+    subscription: serializedSubscription,
+    featureAccess,
+    company: company && !isPlatformWorkspaceUser
       ? {
         id: company._id,
         name: company.name,
@@ -579,6 +595,48 @@ const logOwnerAction = async (req, payload) => {
     },
     payload.metadata || {}
   );
+};
+
+const persistTenantAdminOnboardingStatus = async ({
+  companyId,
+  adminUser,
+  inviteResult,
+  actorUserId = null,
+}) => {
+  if (!companyId || !adminUser?._id || !inviteResult?.invite?._id) {
+    return;
+  }
+
+  const safeFailureMessage =
+    inviteResult.deliveryError?.message ||
+    inviteResult.delivery?.errorMessageSafe ||
+    inviteResult.delivery?.errorMessage ||
+    '';
+
+  await Company.findByIdAndUpdate(companyId, {
+    $set: {
+      'metadata.adminOnboarding': {
+        userId: adminUser._id,
+        loginEmail: adminUser.email,
+        credentialStrategy: 'password_setup_link',
+        inviteId: inviteResult.invite._id,
+        inviteState: inviteResult.presentation?.state || 'pending',
+        loginUrl: inviteResult.loginUrl || '',
+        sendStatus: inviteResult.sendStatus || 'pending',
+        replacementStatus: inviteResult.replacementStatus || 'not_applicable',
+        emailDelivery: {
+          status: inviteResult.delivery?.status || 'pending',
+          mode: inviteResult.delivery?.mode || '',
+          attemptedAt: inviteResult.delivery?.attemptedAt || inviteResult.invite.sentAt || null,
+          messageId: inviteResult.delivery?.messageId || '',
+          errorCode: inviteResult.delivery?.errorCode || '',
+          errorMessageSafe: safeFailureMessage,
+        },
+        updatedAt: new Date(),
+        updatedBy: actorUserId,
+      },
+    },
+  });
 };
 
 exports.getOverview = async (req, res) => {
@@ -1187,6 +1245,12 @@ exports.createTenant = async (req, res) => {
       actor: req.user,
       source: 'super_admin_tenant_creation',
     });
+    await persistTenantAdminOnboardingStatus({
+      companyId: company._id,
+      adminUser: admin,
+      inviteResult: adminInvite,
+      actorUserId: req.user?._id || null,
+    });
 
     await logOwnerAction(req, {
       companyId: company._id,
@@ -1263,6 +1327,14 @@ exports.createTenant = async (req, res) => {
           name: admin.name,
           email: admin.email,
         },
+        onboarding: {
+          loginEmail: admin.email,
+          credentialStrategy: 'password_setup_link',
+          loginUrl: adminInvite.loginUrl || '',
+          emailStatus: adminInvite.delivery?.status || 'pending',
+          emailMode: adminInvite.delivery?.mode || '',
+          emailSent: !adminInvite.deliveryFailed,
+        },
         adminInvite: adminInvite.presentation,
         inviteStatus: adminInvite.sendStatus,
         inviteReplacementStatus: adminInvite.replacementStatus,
@@ -1287,6 +1359,12 @@ exports.resendTenantInvite = async (req, res) => {
       company,
       actor: req.user,
       source: 'super_admin_resend',
+    });
+    await persistTenantAdminOnboardingStatus({
+      companyId: company._id,
+      adminUser: resendResult.user,
+      inviteResult: resendResult,
+      actorUserId: req.user?._id || null,
     });
 
     await logOwnerAction(req, {
@@ -1322,6 +1400,14 @@ exports.resendTenantInvite = async (req, res) => {
         : 'Tenant admin invite resent successfully',
       {
         adminInvite: resendResult.presentation,
+        onboarding: {
+          loginEmail: resendResult.user?.email || resendResult.invite.email,
+          credentialStrategy: 'password_setup_link',
+          loginUrl: resendResult.loginUrl || '',
+          emailStatus: resendResult.delivery?.status || 'pending',
+          emailMode: resendResult.delivery?.mode || '',
+          emailSent: !resendResult.deliveryFailed,
+        },
         status: resendResult.sendStatus,
         replacementStatus: resendResult.replacementStatus,
         revokedInviteIds: resendResult.revokedInviteIds,

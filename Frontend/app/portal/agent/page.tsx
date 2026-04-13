@@ -6,7 +6,6 @@ import { Briefcase, LogOut, PlusCircle } from 'lucide-react';
 import PortalShell from '@/components/portal/PortalShell';
 import { portalAPI } from '@/services/api';
 import { getApiErrorMessage } from '@/services/apiUtils';
-import { clearPortalToken, getPortalToken } from '@/services/portalSession';
 
 const INITIAL_REFERRAL = {
   name: '',
@@ -26,20 +25,13 @@ export default function AgentPortalDashboardPage() {
   const [referralForm, setReferralForm] = useState(INITIAL_REFERRAL);
 
   const loadProfile = useCallback(async () => {
-    const token = getPortalToken('agent');
-    if (!token) {
-      router.replace('/portal/agent/login');
-      return;
-    }
-
     setLoading(true);
     setError('');
 
     try {
-      const response = await portalAPI.getAgentProfile(token);
+      const response = await portalAPI.getAgentProfile();
       setPayload(response.data?.data || null);
     } catch (requestError) {
-      clearPortalToken('agent');
       setError(getApiErrorMessage(requestError, 'Failed to load the agent portal.'));
       router.replace('/portal/agent/login');
     } finally {
@@ -62,17 +54,11 @@ export default function AgentPortalDashboardPage() {
 
   const handleReferralSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const token = getPortalToken('agent');
-    if (!token) {
-      router.replace('/portal/agent/login');
-      return;
-    }
-
     setSubmitting(true);
     setError('');
 
     try {
-      await portalAPI.createAgentLead(token, {
+      await portalAPI.createAgentLead({
         name: referralForm.name.trim(),
         phone: referralForm.phone.trim(),
         email: referralForm.email.trim(),
@@ -147,8 +133,8 @@ export default function AgentPortalDashboardPage() {
         </div>
         <button
           className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"
-          onClick={() => {
-            clearPortalToken('agent');
+          onClick={async () => {
+            await portalAPI.agentLogout().catch(() => {});
             router.replace('/portal/agent/login');
           }}
           type="button"

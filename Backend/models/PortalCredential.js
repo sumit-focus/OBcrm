@@ -51,6 +51,14 @@ const portalCredentialSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    loginAttempts: {
+      type: Number,
+      default: 0,
+    },
+    lockUntil: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true }
 );
@@ -74,6 +82,31 @@ portalCredentialSchema.pre('save', async function hashPortalPassword(next) {
 
 portalCredentialSchema.methods.comparePassword = async function comparePassword(plainPassword) {
   return bcrypt.compare(plainPassword, this.passwordHash);
+};
+
+portalCredentialSchema.methods.isLocked = function isLocked() {
+  return Boolean(this.lockUntil && this.lockUntil > Date.now());
+};
+
+portalCredentialSchema.methods.incLoginAttempts = async function incLoginAttempts() {
+  if (this.lockUntil && this.lockUntil < Date.now()) {
+    this.loginAttempts = 1;
+    this.lockUntil = null;
+  } else {
+    this.loginAttempts += 1;
+    if (this.loginAttempts >= 5) {
+      this.lockUntil = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    }
+  }
+
+  return this.save();
+};
+
+portalCredentialSchema.methods.resetLoginAttempts = async function resetLoginAttempts() {
+  this.loginAttempts = 0;
+  this.lockUntil = null;
+  this.lastLoginAt = new Date();
+  return this.save();
 };
 
 portalCredentialSchema.virtual('tenantId').get(function tenantIdGetter() {

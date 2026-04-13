@@ -5,11 +5,18 @@ import { jest } from '@jest/globals';
 const mockReplace = jest.fn();
 const mockPush = jest.fn();
 const mockLogin = jest.fn();
+const mockAuthLogin = jest.fn();
 const mockValidateInvite = jest.fn();
 const mockAcceptInvite = jest.fn();
 const mockGetBranding = jest.fn();
 const mockSearchParams = {
   get: jest.fn(),
+};
+const mockAuthState = {
+  isAuthenticated: false,
+  isLoading: false,
+  login: mockAuthLogin,
+  user: null,
 };
 
 jest.mock('next/navigation', () => ({
@@ -32,12 +39,7 @@ jest.mock('@/components/portal/PortalShell', () => ({
 }));
 
 jest.mock('@/context/AuthContext', () => ({
-  useAuth: () => ({
-    isAuthenticated: false,
-    isLoading: false,
-    login: jest.fn(),
-    user: null,
-  }),
+  useAuth: () => mockAuthState,
 }));
 
 jest.mock('@/services/api', () => ({
@@ -61,6 +63,11 @@ const LoginPage = require('./page').default;
 describe('LoginPage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    localStorage.clear();
+    mockAuthState.isAuthenticated = false;
+    mockAuthState.isLoading = false;
+    mockAuthState.login = mockAuthLogin;
+    mockAuthState.user = null;
     mockSearchParams.get.mockImplementation((...args: unknown[]) => {
       const key = String(args[0] || '');
       if (key === 'companyId') {
@@ -109,5 +116,50 @@ describe('LoginPage', () => {
 
     expect(screen.getByText(/support@activation-hold.test/i)).toBeInTheDocument();
     expect(screen.getByText(/tenant-specific sign-in is enabled/i)).toBeInTheDocument();
+  });
+
+  it('routes a platform owner to the platform dashboard after login', async () => {
+    (mockLogin as any).mockResolvedValue({
+      data: {
+        data: {
+          token: 'jwt-token',
+          redirectPath: '/platform/dashboard',
+          user: {
+            id: 'platform-user-1',
+            role: 'super_admin',
+            primaryRoleKey: 'super_admin',
+            workspaceZone: 'platform',
+          },
+        },
+      },
+    });
+    (mockAuthLogin as any).mockResolvedValue({
+      id: 'platform-user-1',
+      role: 'super_admin',
+      primaryRoleKey: 'super_admin',
+      workspaceZone: 'platform',
+    });
+
+    render(<LoginPage />);
+
+    fireEvent.change(screen.getByPlaceholderText(/you@company\.com/i), {
+      target: { value: 'owner@example.com' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/enter your secure password/i), {
+      target: { value: 'Password123!' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /access workspace/i }));
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith('/platform/dashboard');
+    });
+
+    expect(JSON.parse(localStorage.getItem('trust-education-login-preferences') || '{}')).toEqual(
+      expect.objectContaining({
+        email: 'owner@example.com',
+        companyId: '',
+        remember: true,
+      })
+    );
   });
 });

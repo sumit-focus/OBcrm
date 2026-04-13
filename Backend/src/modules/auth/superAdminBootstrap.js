@@ -107,11 +107,7 @@ const shouldBootstrapSuperAdminOnStartup = (env = process.env) => {
     return false;
   }
 
-  return !['0', 'false', 'no', 'off'].includes(
-    String(env.SUPERADMIN_BOOTSTRAP_ON_STARTUP || '')
-      .trim()
-      .toLowerCase()
-  );
+  return readBoolean(env.SUPERADMIN_BOOTSTRAP_ON_STARTUP, false);
 };
 
 const bootstrapSuperAdmin = async ({

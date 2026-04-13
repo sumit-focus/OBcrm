@@ -114,11 +114,16 @@ const isPlatformRole = (userOrRole) => {
 
 const resolveRoleAndBundles = async (user) => {
   const normalizedRoleKey = normalizeRoleKey(user.primaryRoleKey || user.role);
+  const hasCompanyScope = Boolean(user.companyId);
   const [roleDoc, permissionBundles] = await Promise.all([
-    user.roleId
-      ? Role.findOne({ _id: user.roleId, companyId: user.companyId, isActive: true }).lean()
-      : Role.findOne({ companyId: user.companyId, key: normalizedRoleKey, isActive: true }).lean(),
-    Array.isArray(user.permissionBundleIds) && user.permissionBundleIds.length
+    hasCompanyScope
+      ? user.roleId
+        ? Role.findOne({ _id: user.roleId, companyId: user.companyId, isActive: true }).lean()
+        : Role.findOne({ companyId: user.companyId, key: normalizedRoleKey, isActive: true }).lean()
+      : null,
+    hasCompanyScope &&
+    Array.isArray(user.permissionBundleIds) &&
+    user.permissionBundleIds.length
       ? PermissionBundle.find({
         _id: { $in: user.permissionBundleIds },
         companyId: user.companyId,

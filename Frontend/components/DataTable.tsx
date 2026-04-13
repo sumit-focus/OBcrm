@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import * as XLSX from 'xlsx';
 import {
   ArrowDownAZ,
   ArrowUpAZ,
@@ -63,6 +62,15 @@ function readSearchValue<T>(row: T, key: SearchKey<T>) {
   }
 
   return row[key];
+}
+
+function escapeCsvValue(value: string | number) {
+  const normalizedValue = String(value ?? '');
+  if (!/[",\n]/.test(normalizedValue)) {
+    return normalizedValue;
+  }
+
+  return `"${normalizedValue.replace(/"/g, '""')}"`;
 }
 
 export default function DataTable<T extends Record<string, any>>({
@@ -147,23 +155,31 @@ export default function DataTable<T extends Record<string, any>>({
   const paginatedRows = sortedRows.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const exportRows = () => {
-    const worksheet = XLSX.utils.json_to_sheet(
-      sortedRows.map((row) => {
-        const exported: Record<string, string | number> = {};
-        columns.forEach((column) => {
-          exported[String(column.header)] = column.exportValue
-            ? column.exportValue(row)
-            : column.accessor
-              ? String(row[column.accessor] ?? '')
-              : '';
-        });
-        return exported;
-      })
+    const headerRow = columns.map((column) => escapeCsvValue(String(column.header)));
+    const bodyRows = sortedRows.map((row) =>
+      columns
+        .map((column) =>
+          escapeCsvValue(
+            column.exportValue
+              ? column.exportValue(row)
+              : column.accessor
+                ? String(row[column.accessor] ?? '')
+                : ''
+          )
+        )
+        .join(',')
     );
 
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Records');
-    XLSX.writeFile(workbook, `${exportFileName}.xlsx`);
+    const csvContent = [headerRow.join(','), ...bodyRows].join('\n');
+    const csvBlob = new Blob([csvContent], {
+      type: 'text/csv;charset=utf-8;',
+    });
+    const downloadUrl = URL.createObjectURL(csvBlob);
+    const anchor = document.createElement('a');
+    anchor.href = downloadUrl;
+    anchor.download = `${exportFileName}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(downloadUrl);
   };
 
   const toggleSort = (columnId: string) => {

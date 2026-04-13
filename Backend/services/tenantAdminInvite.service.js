@@ -163,6 +163,7 @@ const renderInviteHtml = async (payload) => {
       <h1 style="margin-bottom: 12px;">You have been invited to ${payload.tenantName}</h1>
       <p>Hello ${payload.recipientName},</p>
       <p>You have been invited to access ${payload.tenantName} on ${payload.platformName} as ${payload.roleLabel}.</p>
+      <p>Login email: <strong>${payload.loginEmail}</strong></p>
       <p>
         <a href="${payload.inviteUrl}" style="display:inline-block; padding:12px 18px; border-radius:12px; background:#113a63; color:#ffffff; text-decoration:none; font-weight:600;">
           Activate your workspace
@@ -171,6 +172,7 @@ const renderInviteHtml = async (payload) => {
       <p>This secure link expires on ${payload.expiresAtLabel}.</p>
       <p>If the button does not work, copy this URL into your browser:</p>
       <p><a href="${payload.inviteUrl}">${payload.inviteUrl}</a></p>
+      <p>After you set your password, sign in at <a href="${payload.loginUrl}">${payload.loginUrl}</a>.</p>
       <p>Support: ${payload.supportEmail || 'Contact your platform administrator'}</p>
     </div>
   `;
@@ -181,6 +183,7 @@ const buildInviteText = ({
   tenantName,
   platformName,
   roleLabel,
+  loginEmail,
   inviteUrl,
   loginUrl,
   expiresAtLabel,
@@ -189,6 +192,9 @@ const buildInviteText = ({
 Hello ${recipientName},
 
 You have been invited to access ${tenantName} on ${platformName} as ${roleLabel}.
+
+Login email:
+${loginEmail}
 
 Activate your workspace:
 ${inviteUrl}
@@ -470,6 +476,7 @@ const sendTenantAdminInviteEmail = async ({ company, user, inviteUrl, loginUrl, 
     tenantName: company.name,
     recipientName: user.name || user.email,
     roleLabel: 'Tenant Admin',
+    loginEmail: user.email,
     inviteUrl,
     loginUrl,
     expiresAtLabel,

@@ -2,11 +2,14 @@ const express = require('express');
 const portalController = require('../controllers/portal.controller');
 const { protect, requirePermission } = require('../middleware/AuthMiddleware');
 const { protectPortal } = require('../middleware/PortalAuthMiddleware');
+const { loginRateLimiter } = require('../src/modules/auth/auth.rate-limit');
 
 const router = express.Router();
 
-router.post('/student/login', portalController.studentLogin);
-router.post('/agent/login', portalController.agentLogin);
+router.post('/student/login', loginRateLimiter, portalController.studentLogin);
+router.post('/student/logout', portalController.studentLogout);
+router.post('/agent/login', loginRateLimiter, portalController.agentLogin);
+router.post('/agent/logout', portalController.agentLogout);
 
 router.use('/students/:id/access', protect, requirePermission('students', 'edit'));
 router.post('/students/:id/access', portalController.createStudentPortalAccess);

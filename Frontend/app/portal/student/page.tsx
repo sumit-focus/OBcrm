@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { GraduationCap, LogOut } from 'lucide-react';
 import PortalShell from '@/components/portal/PortalShell';
 import { portalAPI } from '@/services/api';
-import { clearPortalToken, getPortalToken } from '@/services/portalSession';
 import { getApiErrorMessage } from '@/services/apiUtils';
 
 export default function StudentPortalDashboardPage() {
@@ -15,20 +14,13 @@ export default function StudentPortalDashboardPage() {
   const [error, setError] = useState('');
 
   const loadProfile = useCallback(async () => {
-    const token = getPortalToken('student');
-    if (!token) {
-      router.replace('/portal/student/login');
-      return;
-    }
-
     setLoading(true);
     setError('');
 
     try {
-      const response = await portalAPI.getStudentProfile(token);
+      const response = await portalAPI.getStudentProfile();
       setPayload(response.data?.data || null);
     } catch (requestError) {
-      clearPortalToken('student');
       setError(getApiErrorMessage(requestError, 'Failed to load the student portal.'));
       router.replace('/portal/student/login');
     } finally {
@@ -104,8 +96,8 @@ export default function StudentPortalDashboardPage() {
         </div>
         <button
           className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"
-          onClick={() => {
-            clearPortalToken('student');
+          onClick={async () => {
+            await portalAPI.studentLogout().catch(() => {});
             router.replace('/portal/student/login');
           }}
           type="button"

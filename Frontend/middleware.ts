@@ -26,6 +26,7 @@ export function middleware(request: NextRequest) {
         secure: request.nextUrl.protocol === 'https:',
         maxAge: 60 * 60 * 24 * 7,
       });
+      response.cookies.delete(LEGACY_FRONTEND_TOKEN_COOKIE);
     }
 
     if (session.hasInvalidLegacyToken) {

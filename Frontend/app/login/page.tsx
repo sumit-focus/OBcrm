@@ -17,7 +17,9 @@ import PortalShell from '@/components/portal/PortalShell';
 import { useAuth } from '@/context/AuthContext';
 import { authAPI, publicAPI } from '@/services/api';
 import { getApiErrorMessage } from '@/services/apiUtils';
+import { getWorkspaceValueFromUser } from '@/services/authWorkspace';
 import { normalizeBranding } from '@/services/branding';
+import { getDefaultWorkspacePath } from '@/apps/shared/routing';
 
 const STORAGE_KEY = 'trust-education-login-preferences';
 
@@ -92,11 +94,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!isLoading && isAuthenticated && user) {
-      if (user.role === 'super_admin') {
-        router.replace('/platform/dashboard');
-      } else {
-        router.replace('/tenant/dashboard');
-      }
+      router.replace(getDefaultWorkspacePath(user));
     }
   }, [isAuthenticated, isLoading, router, user]);
 
@@ -144,7 +142,7 @@ export default function LoginPage() {
     }));
   };
 
-  const persistLoginPreferences = () => {
+  const persistLoginPreferences = (nextUser?: any | null) => {
     if (typeof window === 'undefined') return;
 
     if (!rememberLogin) {
@@ -152,9 +150,11 @@ export default function LoginPage() {
       return;
     }
 
+    const workspaceValue = getWorkspaceValueFromUser(nextUser);
+
     const payload: SavedLoginPreferences = {
       email: form.email.trim(),
-      companyId: normalizedCompanyId,
+      companyId: workspaceValue === 'platform' ? '' : normalizedCompanyId,
       remember: true,
     };
 
@@ -176,18 +176,9 @@ export default function LoginPage() {
       const payload = response?.data?.data || {};
       const authenticatedUser = await login(payload);
 
-      persistLoginPreferences();
+      persistLoginPreferences(authenticatedUser);
 
-      const role =
-        authenticatedUser?.role ||
-        payload?.user?.role ||
-        payload?.role;
-
-      if (role === 'super_admin') {
-        router.push('/platform/dashboard');
-      } else {
-        router.push('/tenant/dashboard');
-      }
+      router.push(payload?.redirectPath || getDefaultWorkspacePath(authenticatedUser));
     } catch (requestError: unknown) {
       if (axios.isAxiosError(requestError)) {
         console.error(requestError.response?.data || requestError.message);

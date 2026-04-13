@@ -14,6 +14,10 @@ const {
   isSubscriptionActive,
   isWithinLimit,
 } = require('../services/subscription.service');
+const {
+  isPlatformOwnerRole,
+  isPlatformWorkspaceRole,
+} = require('../utils/workspaceRoles');
 
 // JWT_SECRET is validated at server startup (server.js). Safe to use directly.
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -31,6 +35,14 @@ const routeMatchesPrefix = (routePath = '', prefixes = []) =>
   prefixes.some((prefix) => routePath.startsWith(prefix));
 
 const getResolvedRoleKey = (user) => user?.primaryRoleKey || user?.role || 'user';
+const getAuthRoleKey = (user, decoded = null) =>
+  normalizeRoleKey(
+    user?.primaryRoleKey ||
+      user?.effectiveAccess?.roleKey ||
+      decoded?.primaryRoleKey ||
+      user?.role ||
+      decoded?.role
+  );
 
 const pruneAuthContextCache = () => {
   const now = Date.now();
@@ -153,36 +165,47 @@ exports.protect = async (req, res, next) => {
     // Ensure company matches and is active
     const user = authContext.user;
     const company = authContext.company;
-    if (!company) {
+    const normalizedRoleKey = getAuthRoleKey(user, decoded);
+    const isPlatformUser = isPlatformWorkspaceRole(normalizedRoleKey);
+    const isPlatformOwner = isPlatformOwnerRole(normalizedRoleKey);
+    if (!company && !isPlatformOwner) {
       return sendError(res, 403, 'Access denied: company context missing');
     }
-
-    const normalizedRoleKey = normalizeRoleKey(
-      user.primaryRoleKey || user.effectiveAccess?.roleKey || user.role
-    );
-    const isPlatformUser = ['super_admin', 'super_admin_manager'].includes(normalizedRoleKey);
     const isOwnerImpersonation = Boolean(decoded.ownerImpersonation && decoded.impersonatedBy);
     const routePath = req.originalUrl || req.url || '';
     const isPlatformRoute = routeMatchesPrefix(routePath, PLATFORM_ROUTE_PREFIXES);
     const isSharedRoute = routeMatchesPrefix(routePath, SHARED_ROUTE_PREFIXES);
 
-    if (!company.isActive && !isPlatformUser && !isOwnerImpersonation) {
+    if (company && !company.isActive && !isPlatformUser && !isOwnerImpersonation) {
       return sendError(res, 403, 'Access denied: company is inactive');
     }
 
-    if (company._id.toString() !== decoded.companyId) {
+    if (
+      company &&
+      decoded.companyId &&
+      company._id.toString() !== String(decoded.companyId) &&
+      !isPlatformOwner &&
+      !isOwnerImpersonation
+    ) {
       return sendError(res, 403, 'Access denied: tenant mismatch');
     }
 
     req.subscription = authContext.subscription;
-    if (!isSubscriptionActive(req.subscription) && !isPlatformUser && !isOwnerImpersonation) {
+    if (
+      company &&
+      !isSubscriptionActive(req.subscription) &&
+      !isPlatformUser &&
+      !isOwnerImpersonation
+    ) {
       return sendError(res, 402, 'Subscription inactive. Please reactivate billing to continue.');
     }
+    const resolvedCompanyId = company?._id?.toString() || String(user.companyId || decoded.companyId || '');
+
     req.user = user;
-    req.company = company;
-    req.companyId = company._id.toString();
+    req.company = company || null;
+    req.companyId = resolvedCompanyId || null;
     req.userId = user._id.toString();
-    req.tenantId = company._id.toString();
+    req.tenantId = isPlatformUser && !isOwnerImpersonation ? null : resolvedCompanyId || null;
     req.isOwnerImpersonation = isOwnerImpersonation;
     req.impersonatedBy = decoded.impersonatedBy || null;
     req.workspaceZone = isPlatformUser && !isOwnerImpersonation ? 'platform' : 'tenant';

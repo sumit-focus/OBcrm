@@ -389,6 +389,9 @@ const nextConfig = {
   headers: async () => {
     const backendOrigin = backendApiUrl ? new URL(backendApiUrl).origin : '';
     const backendHost = backendApiUrl ? new URL(backendApiUrl).hostname : '';
+    const backendSocketOrigin = backendApiUrl
+      ? `${new URL(backendApiUrl).protocol === 'https:' ? 'wss:' : 'ws:'}//${new URL(backendApiUrl).host}`
+      : '';
 
     const scriptSrc =
       process.env.NODE_ENV === 'production'
@@ -403,8 +406,7 @@ const nextConfig = {
     const connectSrc = [
       "connect-src 'self'",
       backendOrigin,
-      'https://*.onrender.com',
-      'https://*.vercel.app',
+      backendSocketOrigin,
     ]
       .filter(Boolean)
       .join(' ');

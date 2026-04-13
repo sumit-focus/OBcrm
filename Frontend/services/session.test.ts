@@ -18,8 +18,8 @@ const buildToken = (payload: Record<string, unknown>) => {
 
 const platformUser = {
   id: 'user-1',
-  companyId: 'company-1',
-  tenantId: 'company-1',
+  companyId: null,
+  tenantId: null,
   primaryRoleKey: 'super_admin',
   workspaceZone: 'platform',
   name: 'Platform Owner',
@@ -32,7 +32,7 @@ describe('session storage', () => {
     document.cookie = `${WORKSPACE_SESSION_COOKIE}=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;
   });
 
-  it('stores the JWT in localStorage and the workspace in a dedicated cookie', () => {
+  it('does not persist the JWT and keeps only non-secret workspace state', () => {
     const token = buildToken({
       role: 'super_admin',
       primaryRoleKey: 'super_admin',
@@ -44,12 +44,15 @@ describe('session storage', () => {
       tenantId: platformUser.tenantId,
     });
 
-    expect(localStorage.getItem('token')).toBe(token);
+    expect(localStorage.getItem('token')).toBeNull();
+    expect(getStoredSession().token).toBeNull();
+    expect(localStorage.getItem('user')).toContain('Platform Owner');
+    expect(localStorage.getItem('tenantId')).toBeNull();
     expect(document.cookie).toContain(`${WORKSPACE_SESSION_COOKIE}=platform`);
     expect(document.cookie).not.toContain(`${LEGACY_FRONTEND_TOKEN_COOKIE}=${encodeURIComponent(token)}`);
   });
 
-  it('migrates the legacy frontend token cookie into localStorage', () => {
+  it('clears any legacy frontend token cookie instead of migrating it into storage', () => {
     const token = buildToken({
       role: 'super_admin',
       primaryRoleKey: 'super_admin',
@@ -57,12 +60,12 @@ describe('session storage', () => {
 
     document.cookie = `${LEGACY_FRONTEND_TOKEN_COOKIE}=${encodeURIComponent(token)}; Path=/`;
 
-    expect(getStoredToken()).toBe(token);
-    expect(localStorage.getItem('token')).toBe(token);
+    expect(getStoredToken()).toBeNull();
+    expect(localStorage.getItem('token')).toBeNull();
     expect(document.cookie).not.toContain(`${LEGACY_FRONTEND_TOKEN_COOKIE}=`);
   });
 
-  it('preserves an existing token when the user profile is refreshed without a new JWT', () => {
+  it('preserves the user profile when the session refreshes without persisting a JWT', () => {
     const token = buildToken({
       role: 'super_admin',
       primaryRoleKey: 'super_admin',
@@ -75,7 +78,7 @@ describe('session storage', () => {
     });
 
     setStoredSession({
-      token: undefined,
+      token: null,
       user: {
         ...platformUser,
         name: 'Updated Platform Owner',
@@ -83,7 +86,7 @@ describe('session storage', () => {
       tenantId: platformUser.tenantId,
     });
 
-    expect(getStoredSession().token).toBe(token);
+    expect(getStoredSession().token).toBeNull();
     expect(getStoredSession().user?.name).toBe('Updated Platform Owner');
   });
 

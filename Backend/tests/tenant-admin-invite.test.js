@@ -119,10 +119,26 @@ describe('Tenant admin invite provisioning flow', () => {
     expect(tenantCreateResponse.body.data.adminInvite?.delivery?.attemptedAt).toBeTruthy();
     expect(tenantCreateResponse.body.data.adminInvite?.resendEligibility?.canResendNow).toBe(true);
     expect(tenantCreateResponse.body.data.inviteStatus).toBe('sent');
+    expect(tenantCreateResponse.body.data.onboarding).toMatchObject({
+      loginEmail: 'tenant.owner@example.com',
+      credentialStrategy: 'password_setup_link',
+      emailStatus: 'sent',
+      emailMode: 'json',
+      emailSent: true,
+    });
 
     const createdCompany = await Company.findById(createdTenantId).lean();
     expect(createdCompany).toBeTruthy();
     expect(createdCompany.name).toBe('North Star Consultancy');
+    expect(createdCompany.metadata?.adminOnboarding).toMatchObject({
+      loginEmail: 'tenant.owner@example.com',
+      credentialStrategy: 'password_setup_link',
+      sendStatus: 'sent',
+      emailDelivery: {
+        status: 'sent',
+        mode: 'json',
+      },
+    });
 
     const tenantAdmin = await User.findOne({
       companyId: createdTenantId,
@@ -380,6 +396,79 @@ describe('Tenant admin invite provisioning flow', () => {
 
     expect(loginResponse.statusCode).toBe(401);
     expect(loginResponse.body.message).toBe('Company is inactive');
+  });
+
+  it('keeps tenant creation successful when invite email delivery is degraded and persists the failure state', async () => {
+    const sendSpy = jest
+      .spyOn(EmailService, 'send')
+      .mockRejectedValue(
+        Object.assign(new Error('SMTP connection timed out'), {
+          code: 'ETIMEDOUT',
+          transportMode: 'smtp',
+          errorMessageSafe:
+            'SMTP connection timed out. Check SMTP host, port, and network reachability.',
+        })
+      );
+    try {
+      const tenantCreateResponse = await request(app)
+        .post('/api/super-admin/tenants')
+        .set(auth(platformToken))
+        .send({
+          consultancy: {
+            name: 'Degraded Mail Consultancy',
+            email: 'degraded-mail@example.com',
+            country: 'Nepal',
+            timezone: 'Asia/Kathmandu',
+            currency: 'USD',
+          },
+          adminUser: {
+            name: 'Degraded Mail Admin',
+            email: 'tenant.degraded.owner@example.com',
+            phone: '9800000011',
+          },
+          plan: {
+            key: 'starter',
+            status: 'trial',
+            billingCycle: 'monthly',
+          },
+        });
+
+      expect(tenantCreateResponse.statusCode).toBe(201);
+      expect(tenantCreateResponse.body.message).toMatch(/invite email could not be delivered/i);
+      expect(tenantCreateResponse.body.data.inviteStatus).toBe('failed');
+      expect(tenantCreateResponse.body.data.onboarding).toMatchObject({
+        loginEmail: 'tenant.degraded.owner@example.com',
+        credentialStrategy: 'password_setup_link',
+        emailStatus: 'failed',
+        emailMode: 'smtp',
+        emailSent: false,
+      });
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+
+      const tenantId = String(tenantCreateResponse.body.data.tenant.id);
+      const createdCompany = await Company.findById(tenantId).lean();
+      expect(createdCompany.metadata?.adminOnboarding).toMatchObject({
+        loginEmail: 'tenant.degraded.owner@example.com',
+        credentialStrategy: 'password_setup_link',
+        sendStatus: 'failed',
+        emailDelivery: {
+          status: 'failed',
+          mode: 'smtp',
+          errorCode: 'ETIMEDOUT',
+        },
+      });
+
+      const inviteRecord = await AuthInvite.findOne({
+        companyId: tenantId,
+        email: 'tenant.degraded.owner@example.com',
+      }).lean();
+      expect(inviteRecord).toBeTruthy();
+      expect(inviteRecord.delivery.status).toBe('failed');
+      expect(inviteRecord.delivery.errorCode).toBe('ETIMEDOUT');
+      expect(inviteRecord.delivery.errorMessageSafe).toMatch(/SMTP connection timed out/i);
+    } finally {
+      sendSpy.mockRestore();
+    }
   });
 
   it('rate limits rapid resend attempts to prevent accidental invite spam', async () => {

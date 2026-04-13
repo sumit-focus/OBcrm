@@ -19,6 +19,11 @@ const CANONICAL_ROLE_MAP = {
   agent: 'OPERATIONS',
 };
 
+const PLATFORM_WORKSPACE_ROLE_KEYS = ['super_admin', 'super_admin_manager'];
+const PLATFORM_OWNER_ROLE_KEYS = ['super_admin'];
+const PLATFORM_DASHBOARD_PATH = '/platform/dashboard';
+const TENANT_DASHBOARD_PATH = '/tenant/dashboard';
+
 const normalizeRoleValue = (roleValue = '') =>
   String(roleValue || '')
     .trim()
@@ -29,14 +34,34 @@ const resolveCanonicalRole = (...roleCandidates) => {
   return CANONICAL_ROLE_MAP[normalizedRole] || 'OPERATIONS';
 };
 
+const resolveWorkspaceRoleKey = (...roleCandidates) =>
+  roleCandidates.map(normalizeRoleValue).find(Boolean) || '';
+
 const resolveWorkspaceZone = (...roleCandidates) =>
-  ['SUPER_ADMIN', 'SUPER_ADMIN_MANAGER'].includes(resolveCanonicalRole(...roleCandidates))
+  PLATFORM_WORKSPACE_ROLE_KEYS.includes(resolveWorkspaceRoleKey(...roleCandidates))
     ? 'platform'
     : 'tenant';
 
+const isPlatformWorkspaceRole = (...roleCandidates) =>
+  PLATFORM_WORKSPACE_ROLE_KEYS.includes(resolveWorkspaceRoleKey(...roleCandidates));
+
+const isPlatformOwnerRole = (...roleCandidates) =>
+  PLATFORM_OWNER_ROLE_KEYS.includes(resolveWorkspaceRoleKey(...roleCandidates));
+
+const getWorkspaceRedirectPath = (...roleCandidates) =>
+  resolveWorkspaceZone(...roleCandidates) === 'platform'
+    ? PLATFORM_DASHBOARD_PATH
+    : TENANT_DASHBOARD_PATH;
+
 module.exports = {
   CANONICAL_ROLE_MAP,
+  PLATFORM_DASHBOARD_PATH,
+  TENANT_DASHBOARD_PATH,
   normalizeRoleValue,
   resolveCanonicalRole,
+  resolveWorkspaceRoleKey,
   resolveWorkspaceZone,
+  isPlatformWorkspaceRole,
+  isPlatformOwnerRole,
+  getWorkspaceRedirectPath,
 };

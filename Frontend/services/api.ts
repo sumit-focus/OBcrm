@@ -367,26 +367,33 @@ export const portalAPI = {
       skipAuthHandling: true,
       skipGlobalErrorEvent: true,
     }),
+  studentLogout: () =>
+    apiClient.post('/portal/student/logout', {}, {
+      skipAuthHandling: true,
+      skipGlobalErrorEvent: true,
+    }),
   agentLogin: (data: Data) =>
     apiClient.post('/portal/agent/login', data, {
       skipAuthHandling: true,
       skipGlobalErrorEvent: true,
     }),
-  getStudentProfile: (token: string) =>
+  agentLogout: () =>
+    apiClient.post('/portal/agent/logout', {}, {
+      skipAuthHandling: true,
+      skipGlobalErrorEvent: true,
+    }),
+  getStudentProfile: () =>
     apiClient.get('/portal/student/me', {
-      headers: { Authorization: `Bearer ${token}` },
       skipAuthHandling: true,
       skipGlobalErrorEvent: true,
     }),
-  getAgentProfile: (token: string) =>
+  getAgentProfile: () =>
     apiClient.get('/portal/agent/me', {
-      headers: { Authorization: `Bearer ${token}` },
       skipAuthHandling: true,
       skipGlobalErrorEvent: true,
     }),
-  createAgentLead: (token: string, data: Data) =>
+  createAgentLead: (data: Data) =>
     apiClient.post('/portal/agent/leads', data, {
-      headers: { Authorization: `Bearer ${token}` },
       skipAuthHandling: true,
       skipGlobalErrorEvent: true,
     }),

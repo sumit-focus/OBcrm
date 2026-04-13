@@ -12,6 +12,11 @@ const BillingProfile = require('../models/BillingProfile');
 const OnboardingBatch = require('../models/OnboardingBatch');
 const OnboardingImportRow = require('../models/OnboardingImportRow');
 const AuditLog = require('../models/AuditLog');
+const {
+  buildTemporaryPassword,
+  buildTenantLoginUrl,
+  issueTenantAdminInvite,
+} = require('./tenantAdminInvite.service');
 const { ensureCompanySaaSSetup } = require('./tenantProvisioning.service');
 const { normalizeKey, getBillingPlanFallback } = require('./superAdminConfig.service');
 const { resolveCanonicalRole } = require('../utils/workspaceRoles');
@@ -57,7 +62,7 @@ const SECTION_DEFINITIONS = [
       {
         name: 'Aarav Admin',
         email: 'aarav.admin@trusteducation.org',
-        password: 'ChangeMe123!',
+        password: '',
         role: 'TENANT_ADMIN',
         branchCode: 'KTM-HO',
         status: 'active',
@@ -65,7 +70,7 @@ const SECTION_DEFINITIONS = [
       {
         name: 'Sita Counsellor',
         email: 'sita@trusteducation.org',
-        password: 'ChangeMe123!',
+        password: '',
         role: 'COUNSELLOR',
         branchCode: 'KTM-HO',
         status: 'active',
@@ -274,7 +279,7 @@ const normalizeUserRow = (row = {}) => {
   return {
     name: trimString(row.name),
     email: trimString(row.email).toLowerCase(),
-    password: trimString(row.password || 'ChangeMe123!'),
+    password: trimString(row.password),
     role: normalizedRole,
     canonicalRole: resolveCanonicalRole(normalizedRole),
     branchCode: trimString(row.branchCode).toUpperCase(),
@@ -368,8 +373,15 @@ const validateImportData = (normalizedSections) => {
       if (sectionKey === 'users') {
         if (!row.name) errors.push('User name is required.');
         if (!row.email) errors.push('User email is required.');
-        if (!row.password) errors.push('User password is required.');
         if (!row.role) errors.push('User role is required.');
+        if (!row.password && row.canonicalRole !== 'TENANT_ADMIN') {
+          errors.push('Password is required for non-tenant-admin imported users.');
+        }
+        if (!row.password && row.canonicalRole === 'TENANT_ADMIN') {
+          warnings.push(
+            'Tenant admin password omitted. A secure password setup invite will be issued during import.'
+          );
+        }
         if (row.email && seenUserEmails.has(row.email)) {
           errors.push(`Duplicate user email "${row.email}".`);
         }
@@ -542,6 +554,72 @@ const getResolvedBillingPlan = async (planKey) => {
   );
 };
 
+const persistImportedAdminOnboardingStatus = async ({
+  companyId,
+  adminUser,
+  inviteResult = null,
+  actorUserId = null,
+}) => {
+  if (!companyId || !adminUser?._id) {
+    return null;
+  }
+
+  const onboardingMetadata = inviteResult
+    ? {
+      userId: adminUser._id,
+      loginEmail: adminUser.email,
+      credentialStrategy: 'password_setup_link',
+      inviteId: inviteResult.invite?._id || null,
+      inviteState: inviteResult.presentation?.state || 'pending',
+      loginUrl: inviteResult.loginUrl || buildTenantLoginUrl({ companyId }),
+      sendStatus: inviteResult.sendStatus || 'pending',
+      replacementStatus: inviteResult.replacementStatus || 'not_applicable',
+      emailDelivery: {
+        status: inviteResult.delivery?.status || 'pending',
+        mode: inviteResult.delivery?.mode || '',
+        attemptedAt:
+          inviteResult.delivery?.attemptedAt || inviteResult.invite?.sentAt || null,
+        messageId: inviteResult.delivery?.messageId || '',
+        errorCode: inviteResult.delivery?.errorCode || '',
+        errorMessageSafe:
+          inviteResult.deliveryError?.message ||
+          inviteResult.delivery?.errorMessageSafe ||
+          inviteResult.delivery?.errorMessage ||
+          '',
+      },
+      updatedAt: new Date(),
+      updatedBy: actorUserId,
+    }
+    : {
+      userId: adminUser._id,
+      loginEmail: adminUser.email,
+      credentialStrategy: 'imported_password',
+      inviteId: null,
+      inviteState: 'not_applicable',
+      loginUrl: buildTenantLoginUrl({ companyId }),
+      sendStatus: 'not_applicable',
+      replacementStatus: 'not_applicable',
+      emailDelivery: {
+        status: 'not_applicable',
+        mode: 'manual_import',
+        attemptedAt: null,
+        messageId: '',
+        errorCode: '',
+        errorMessageSafe: '',
+      },
+      updatedAt: new Date(),
+      updatedBy: actorUserId,
+    };
+
+  await Company.findByIdAndUpdate(companyId, {
+    $set: {
+      'metadata.adminOnboarding': onboardingMetadata,
+    },
+  });
+
+  return onboardingMetadata;
+};
+
 const commitOnboardingBatch = async ({ batchId, actor, requestContext = {} }) => {
   const batch = await OnboardingBatch.findById(batchId);
   if (!batch) {
@@ -664,8 +742,15 @@ const commitOnboardingBatch = async ({ batchId, actor, requestContext = {} }) =>
   }
 
   const createdUsers = [];
+  let inviteEligibleTenantAdmin = null;
   for (const userRow of Array.isArray(preview.users) ? preview.users : []) {
-    if (!userRow.name || !userRow.email || !userRow.password) {
+    const requiresPasswordSetupInvite =
+      userRow.canonicalRole === 'TENANT_ADMIN' && !userRow.password;
+    const resolvedPassword =
+      userRow.password ||
+      (requiresPasswordSetupInvite ? buildTemporaryPassword() : '');
+
+    if (!userRow.name || !userRow.email || !resolvedPassword) {
       continue;
     }
 
@@ -675,7 +760,7 @@ const commitOnboardingBatch = async ({ batchId, actor, requestContext = {} }) =>
       branchId: branch?._id || null,
       name: userRow.name,
       email: userRow.email,
-      password: userRow.password,
+      password: resolvedPassword,
       phone: userRow.phone || '',
       role: userRow.role,
       primaryRoleKey: userRow.role,
@@ -686,6 +771,10 @@ const commitOnboardingBatch = async ({ batchId, actor, requestContext = {} }) =>
     });
     await createdUser.save();
     createdUsers.push(createdUser);
+
+    if (requiresPasswordSetupInvite && !inviteEligibleTenantAdmin) {
+      inviteEligibleTenantAdmin = createdUser;
+    }
   }
 
   const tenantAdmin =
@@ -777,6 +866,27 @@ const commitOnboardingBatch = async ({ batchId, actor, requestContext = {} }) =>
 
   await Company.findByIdAndUpdate(company._id, companyUpdate);
 
+  let adminInvite = null;
+  let onboardingMetadata = null;
+  if (inviteEligibleTenantAdmin) {
+    const companyForInvite = await Company.findById(company._id).lean();
+    adminInvite = await issueTenantAdminInvite({
+      company: companyForInvite,
+      user: inviteEligibleTenantAdmin,
+      actor,
+      source: 'platform_onboarding_import',
+    });
+  }
+
+  if (tenantAdmin) {
+    onboardingMetadata = await persistImportedAdminOnboardingStatus({
+      companyId: company._id,
+      adminUser: tenantAdmin,
+      inviteResult: adminInvite,
+      actorUserId: actor._id,
+    });
+  }
+
   batch.status = 'imported';
   batch.importedTenantId = company._id;
   batch.completionPercentage = 100;
@@ -820,6 +930,20 @@ const commitOnboardingBatch = async ({ batchId, actor, requestContext = {} }) =>
       branchCount: createdBranches.length,
       userCount: createdUsers.length,
     },
+    onboarding:
+      tenantAdmin && onboardingMetadata
+        ? {
+          loginEmail: tenantAdmin.email,
+          credentialStrategy: onboardingMetadata.credentialStrategy,
+          loginUrl: onboardingMetadata.loginUrl,
+          emailStatus: onboardingMetadata.emailDelivery?.status || 'not_applicable',
+          emailMode: onboardingMetadata.emailDelivery?.mode || '',
+          emailSent: onboardingMetadata.emailDelivery?.status === 'sent',
+          requiresSecureDistribution:
+            onboardingMetadata.credentialStrategy === 'imported_password',
+        }
+        : null,
+    adminInvite: adminInvite?.presentation || null,
   };
 };
 

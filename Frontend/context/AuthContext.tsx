@@ -3,18 +3,14 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { authAPI } from '@/services/api';
-import apiClient from '@/services/apiClient';
 import {
   AUTH_EXPIRED_EVENT,
   clearStoredSession,
   getStoredSession,
-  getStoredToken,
   setStoredSession,
 } from '@/services/session';
-import {
-  resolveAuthTokenState,
-  resolvePersistedAuthToken,
-} from '@/services/authTokenState';
+import { getWorkspaceValueFromUser } from '@/services/authWorkspace';
+import { resolvePersistedAuthToken } from '@/services/authTokenState';
 import { clearStoredWorkspaceSelection } from '@/services/workspace';
 
 interface User {
@@ -24,8 +20,8 @@ interface User {
   role: string;
   primaryRoleKey?: string;
   canonicalRole?: string;
-  companyId?: string;
-  tenantId?: string;
+  companyId?: string | null;
+  tenantId?: string | null;
   effectivePermissions?: Array<{ module?: string; actions?: string[] }>;
   [key: string]: any;
 }
@@ -35,8 +31,8 @@ interface LoginPayload {
   accessToken?: string;
   refreshToken?: string;
   user?: User | null;
-  tenantId?: string;
-  companyId?: string;
+  tenantId?: string | null;
+  companyId?: string | null;
 }
 
 interface AuthContextType {
@@ -60,7 +56,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const clearLocalAuthState = () => {
     clearStoredSession();
     clearStoredWorkspaceSelection();
-    delete apiClient.defaults.headers.common.Authorization;
     setToken(null);
     setUser(null);
   };
@@ -74,35 +69,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    const { persistedToken, activeToken } = resolveAuthTokenState(
-      nextToken,
-      getStoredToken()
-    );
+    const workspaceValue = getWorkspaceValueFromUser(nextUser);
+    const nextResolvedToken = resolvePersistedAuthToken(nextToken) || null;
 
     setStoredSession({
-      token: persistedToken,
+      token: nextResolvedToken,
       refreshToken: null,
       user: nextUser,
-      tenantId: nextUser?.tenantId || nextUser?.companyId,
+      tenantId:
+        workspaceValue === 'platform'
+          ? null
+          : nextUser?.tenantId || nextUser?.companyId || null,
     });
 
-    if (activeToken) {
-      apiClient.defaults.headers.common.Authorization = `Bearer ${activeToken}`;
-    } else {
-      delete apiClient.defaults.headers.common.Authorization;
-    }
-
-    setToken(activeToken);
+    setToken(nextResolvedToken);
     setUser(nextUser);
   };
 
   useEffect(() => {
     const storedSession = getStoredSession();
-    const hasStoredSession = Boolean(storedSession.token || storedSession.user);
-    if (storedSession.token) {
-      apiClient.defaults.headers.common.Authorization = `Bearer ${storedSession.token}`;
-      setToken(storedSession.token);
-    }
+    const hasStoredSession = Boolean(storedSession.user || storedSession.workspace);
+    setToken(null);
     if (storedSession.user) {
       setUser(storedSession.user as User | null);
     }
@@ -172,23 +159,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       const bearerToken = payload.token || payload.accessToken || null;
-      if (bearerToken) {
-        apiClient.defaults.headers.common.Authorization = `Bearer ${bearerToken}`;
-      }
 
       // Prime the session immediately so workspace-aware routing and follow-up navigations
-      // can use the new token/user before the auth/me refresh round-trip completes.
-      if (bearerToken || fallbackUser) {
+      // can use the new user before the auth/me refresh round-trip completes.
+      if (fallbackUser) {
+        const workspaceValue = getWorkspaceValueFromUser(fallbackUser);
         setStoredSession({
           token: resolvePersistedAuthToken(bearerToken),
           refreshToken: null,
           user: fallbackUser,
           tenantId:
-            payload.tenantId ||
-            payload.companyId ||
-            fallbackUser?.tenantId ||
-            fallbackUser?.companyId ||
-            null,
+            workspaceValue === 'platform'
+              ? null
+              : payload.tenantId ||
+                payload.companyId ||
+                fallbackUser?.tenantId ||
+                fallbackUser?.companyId ||
+                null,
         });
         setToken(resolvePersistedAuthToken(bearerToken) || null);
         if (fallbackUser) {
@@ -206,7 +193,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       applyAuthenticatedUser(nextUser, bearerToken);
       return nextUser;
     } catch (error) {
-      delete apiClient.defaults.headers.common.Authorization;
       clearLocalAuthState();
       throw error;
     } finally {
@@ -220,7 +206,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       // Clear local state even if the network request fails.
     } finally {
-      delete apiClient.defaults.headers.common.Authorization;
       clearLocalAuthState();
       router.push('/login');
     }

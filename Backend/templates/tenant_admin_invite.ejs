@@ -37,6 +37,10 @@
                     <td style="font-size:15px;color:#0f172a;"><%= roleLabel %></td>
                   </tr>
                   <tr>
+                    <td style="width:160px;font-size:13px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.08em;">Login email</td>
+                    <td style="font-size:15px;color:#0f172a;"><%= loginEmail %></td>
+                  </tr>
+                  <tr>
                     <td style="width:160px;font-size:13px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.08em;">Secure link expires</td>
                     <td style="font-size:15px;color:#0f172a;"><%= expiresAtLabel %></td>
                   </tr>
@@ -54,6 +58,11 @@
                 </p>
                 <p style="margin:0 0 20px;font-size:14px;line-height:1.7;word-break:break-word;">
                   <a href="<%= inviteUrl %>" style="color:<%= branding.primaryColor || '#113a63' %>;"><%= inviteUrl %></a>
+                </p>
+                <p style="margin:0 0 20px;font-size:14px;line-height:1.7;color:#475569;">
+                  After you set your password, sign in at
+                  <a href="<%= loginUrl %>" style="color:<%= branding.primaryColor || '#113a63' %>;"><%= loginUrl %></a>
+                  using <strong><%= loginEmail %></strong>.
                 </p>
                 <div style="border-radius:20px;background:#f8fafc;border:1px solid #e2e8f0;padding:18px 20px;">
                   <p style="margin:0 0 8px;font-size:13px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#475569;">

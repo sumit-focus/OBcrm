@@ -1,4 +1,5 @@
 import { getStoredTenantId, getStoredUser } from './session';
+import { isPlatformWorkspaceUser } from './authWorkspace';
 
 export const WORKSPACE_BRANCH_EVENT = 'trust-workspace-branch-change';
 const WORKSPACE_BRANCH_KEY_PREFIX = 'trust:selectedBranchId';
@@ -8,8 +9,11 @@ const canUseBrowserStorage = () => typeof window !== 'undefined';
 
 const getCurrentWorkspaceContext = () => {
   const user = getStoredUser();
+  const tenantWorkspaceId = isPlatformWorkspaceUser(user)
+    ? ''
+    : getStoredTenantId() || user?.tenantId || user?.companyId || '';
   const tenantId = String(
-    getStoredTenantId() || user?.tenantId || user?.companyId || ''
+    tenantWorkspaceId
   ).trim();
   const userId = String(user?.id || user?._id || '').trim();
 

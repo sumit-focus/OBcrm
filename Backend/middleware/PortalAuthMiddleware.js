@@ -1,6 +1,6 @@
 const jwt = require('jsonwebtoken');
 const { sendError } = require('../utils/responseHandler');
-const { getAuthTokenFromRequest } = require('../src/modules/auth/auth.cookie');
+const { getPortalTokenFromRequest } = require('../src/modules/auth/auth.cookie');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 
@@ -8,7 +8,7 @@ const protectPortal =
   (expectedSubjectType = null) =>
     (req, res, next) => {
       try {
-        const token = getAuthTokenFromRequest(req);
+        const token = getPortalTokenFromRequest(req, expectedSubjectType);
         if (!token) {
           return sendError(res, 401, 'Portal authorization token missing');
         }

@@ -6,7 +6,6 @@ import { AlertCircle, ArrowRight, GraduationCap } from 'lucide-react';
 import PortalShell from '@/components/portal/PortalShell';
 import { portalAPI, publicAPI } from '@/services/api';
 import { getApiErrorMessage } from '@/services/apiUtils';
-import { getPortalToken, setPortalToken } from '@/services/portalSession';
 import { normalizeBranding } from '@/services/branding';
 
 export default function StudentPortalLoginPage() {
@@ -19,9 +18,20 @@ export default function StudentPortalLoginPage() {
   const normalizedCompanyId = useMemo(() => form.companyId.trim(), [form.companyId]);
 
   useEffect(() => {
-    if (getPortalToken('student')) {
-      router.replace('/portal/student');
-    }
+    let active = true;
+
+    portalAPI
+      .getStudentProfile()
+      .then(() => {
+        if (active) {
+          router.replace('/portal/student');
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   useEffect(() => {
@@ -58,16 +68,11 @@ export default function StudentPortalLoginPage() {
     setError('');
 
     try {
-      const response = await portalAPI.studentLogin({
+      await portalAPI.studentLogin({
         email: form.email.trim(),
         password: form.password,
         ...(form.companyId.trim() ? { companyId: form.companyId.trim() } : {}),
       });
-      const token = response.data?.data?.token || '';
-      if (!token) {
-        throw new Error('Portal token missing from response.');
-      }
-      setPortalToken('student', token);
       router.replace('/portal/student');
     } catch (requestError) {
       setError(getApiErrorMessage(requestError, 'Failed to sign in to the student portal.'));

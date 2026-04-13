@@ -4,6 +4,7 @@ import {
   LEGACY_FRONTEND_TOKEN_COOKIE,
   WORKSPACE_SESSION_COOKIE,
   getWorkspaceValueFromUser,
+  isPlatformWorkspaceUser,
   normalizeWorkspaceValue,
 } from './authWorkspace';
 
@@ -109,16 +110,13 @@ export const getStoredToken = () => {
     return null;
   }
 
-  const storedToken = window.localStorage.getItem(STORAGE_KEYS.token);
-  if (isJwtValue(storedToken)) {
-    return storedToken;
+  if (window.localStorage.getItem(STORAGE_KEYS.token)) {
+    window.localStorage.removeItem(STORAGE_KEYS.token);
   }
 
   const legacyCookieToken = getLegacyFrontendTokenCookie();
   if (legacyCookieToken) {
-    window.localStorage.setItem(STORAGE_KEYS.token, legacyCookieToken);
     clearLegacyFrontendTokenCookie();
-    return legacyCookieToken;
   }
 
   return null;
@@ -174,11 +172,9 @@ export const setStoredSession = (session = {}) => {
 
   const { token, user, tenantId } = session;
 
-  if (typeof token === 'string' && isJwtValue(token)) {
-    window.localStorage.setItem(STORAGE_KEYS.token, token);
-    clearLegacyFrontendTokenCookie();
-  } else if (token === null) {
+  if (typeof token !== 'undefined') {
     window.localStorage.removeItem(STORAGE_KEYS.token);
+    clearLegacyFrontendTokenCookie();
   }
 
   if (user) {
@@ -191,7 +187,9 @@ export const setStoredSession = (session = {}) => {
     }
   }
 
-  const nextTenantId = tenantId || user?.tenantId || user?.companyId;
+  const nextTenantId = isPlatformWorkspaceUser(user)
+    ? ''
+    : tenantId || user?.tenantId || user?.companyId;
   if (nextTenantId) {
     localStorage.setItem(STORAGE_KEYS.tenantId, String(nextTenantId));
   } else {

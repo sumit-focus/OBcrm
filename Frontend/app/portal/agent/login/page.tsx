@@ -6,7 +6,6 @@ import { AlertCircle, ArrowRight, Briefcase } from 'lucide-react';
 import PortalShell from '@/components/portal/PortalShell';
 import { portalAPI, publicAPI } from '@/services/api';
 import { getApiErrorMessage } from '@/services/apiUtils';
-import { getPortalToken, setPortalToken } from '@/services/portalSession';
 import { normalizeBranding } from '@/services/branding';
 
 export default function AgentPortalLoginPage() {
@@ -19,9 +18,20 @@ export default function AgentPortalLoginPage() {
   const normalizedCompanyId = useMemo(() => form.companyId.trim(), [form.companyId]);
 
   useEffect(() => {
-    if (getPortalToken('agent')) {
-      router.replace('/portal/agent');
-    }
+    let active = true;
+
+    portalAPI
+      .getAgentProfile()
+      .then(() => {
+        if (active) {
+          router.replace('/portal/agent');
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   useEffect(() => {
@@ -58,16 +68,11 @@ export default function AgentPortalLoginPage() {
     setError('');
 
     try {
-      const response = await portalAPI.agentLogin({
+      await portalAPI.agentLogin({
         email: form.email.trim(),
         password: form.password,
         ...(form.companyId.trim() ? { companyId: form.companyId.trim() } : {}),
       });
-      const token = response.data?.data?.token || '';
-      if (!token) {
-        throw new Error('Portal token missing from response.');
-      }
-      setPortalToken('agent', token);
       router.replace('/portal/agent');
     } catch (requestError) {
       setError(getApiErrorMessage(requestError, 'Failed to sign in to the agent portal.'));

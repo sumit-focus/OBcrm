@@ -1,43 +1,40 @@
-const normalizeOrigin = (value = '') => String(value).trim().replace(/\/+$/, '');
-const DEFAULT_ALLOWED_ORIGINS = [
+const normalizeOrigin = (value = '') => String(value || '').trim().replace(/\/+$/, '');
+const normalizeNodeEnv = (value = process.env.NODE_ENV || 'development') =>
+  String(value || 'development').trim().toLowerCase();
+
+const DEFAULT_PRODUCTION_ORIGINS = ['https://obcrms-frontend.vercel.app'];
+const DEFAULT_LOCAL_ORIGINS = [
   'http://localhost:3000',
   'http://localhost:5173',
+  'http://localhost:5000',
   'http://127.0.0.1:3000',
   'http://127.0.0.1:5173',
-  'http://localhost:5000',
-  'https://obcrms-frontend.vercel.app',
-  'https://*.vercel.app',
+  'http://127.0.0.1:5000',
 ];
 
-const matchesOriginPattern = (origin, pattern) => {
-  const normalizedOrigin = normalizeOrigin(origin);
-  const normalizedPattern = normalizeOrigin(pattern);
-
-  if (!normalizedOrigin || !normalizedPattern) {
-    return false;
-  }
-
-  if (!normalizedPattern.includes('*')) {
-    return normalizedOrigin === normalizedPattern;
-  }
-
-  const escapedPattern = normalizedPattern
-    .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
-    .replace(/\*/g, '.*');
-
-  return new RegExp(`^${escapedPattern}$`, 'i').test(normalizedOrigin);
-};
-
-const buildOriginList = () => {
-  const configuredOrigins = [
-    process.env.FRONTEND_URL,
-    ...(process.env.FRONTEND_URLS || '').split(','),
-    process.env.SOCKET_ORIGIN,
+const buildConfiguredOrigins = (env = process.env) =>
+  [
+    env.FRONTEND_URL,
+    ...(String(env.FRONTEND_URLS || '')
+      .split(',')
+      .map((value) => value.trim())),
+    env.SOCKET_ORIGIN,
   ]
     .map(normalizeOrigin)
     .filter(Boolean);
 
-  return [...new Set([...configuredOrigins, ...DEFAULT_ALLOWED_ORIGINS])];
+const buildOriginList = ({
+  env = process.env,
+  nodeEnv = process.env.NODE_ENV || 'development',
+} = {}) => {
+  const normalizedNodeEnv = normalizeNodeEnv(nodeEnv);
+  const configuredOrigins = buildConfiguredOrigins(env);
+  const defaultOrigins =
+    normalizedNodeEnv === 'production'
+      ? DEFAULT_PRODUCTION_ORIGINS
+      : [...DEFAULT_PRODUCTION_ORIGINS, ...DEFAULT_LOCAL_ORIGINS];
+
+  return [...new Set([...configuredOrigins, ...defaultOrigins])];
 };
 
 const isOriginAllowed = (origin, allowedOrigins = buildOriginList()) => {
@@ -45,14 +42,22 @@ const isOriginAllowed = (origin, allowedOrigins = buildOriginList()) => {
     return true;
   }
 
-  return allowedOrigins.some((allowedOrigin) =>
-    matchesOriginPattern(origin, allowedOrigin)
+  const normalizedOrigin = normalizeOrigin(origin);
+  if (!normalizedOrigin) {
+    return false;
+  }
+
+  return allowedOrigins.some(
+    (allowedOrigin) => normalizeOrigin(allowedOrigin) === normalizedOrigin
   );
 };
 
 module.exports = {
+  DEFAULT_LOCAL_ORIGINS,
+  DEFAULT_PRODUCTION_ORIGINS,
+  buildConfiguredOrigins,
   buildOriginList,
   isOriginAllowed,
-  matchesOriginPattern,
+  normalizeNodeEnv,
   normalizeOrigin,
 };

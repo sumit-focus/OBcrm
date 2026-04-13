@@ -59,6 +59,7 @@ let stopReminderScheduler = () => {};
 let hasAttemptedStartupSuperAdminBootstrap = false;
 
 const startupSuperAdminBootstrapConfig = getSuperAdminBootstrapConfig(process.env);
+const startupBootstrapEnabled = shouldBootstrapSuperAdminOnStartup(process.env);
 
 const ensureReminderScheduler = () => {
   if (reminderSchedulerStarted) {
@@ -70,7 +71,15 @@ const ensureReminderScheduler = () => {
 };
 
 const maybeBootstrapSuperAdmin = async () => {
-  if (!shouldBootstrapSuperAdminOnStartup(process.env)) {
+  if (!startupSuperAdminBootstrapConfig) {
+    console.log('[startup] Super admin bootstrap skipped: SUPERADMIN_EMAIL not configured.');
+    return;
+  }
+
+  if (!startupBootstrapEnabled) {
+    console.log(
+      '[startup] Super admin bootstrap skipped: set SUPERADMIN_BOOTSTRAP_ON_STARTUP=true to allow manual recovery bootstrap.'
+    );
     return;
   }
 
@@ -79,6 +88,7 @@ const maybeBootstrapSuperAdmin = async () => {
   }
 
   hasAttemptedStartupSuperAdminBootstrap = true;
+  console.log('[startup] Super admin bootstrap allowed: executing explicit recovery bootstrap.');
 
   try {
     const result = await bootstrapSuperAdmin(startupSuperAdminBootstrapConfig);

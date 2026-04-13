@@ -4,9 +4,9 @@ const User = require('../models/User');
 const chatService = require('../services/ChatService');
 const { toConversationSummary } = require('../utils/chat');
 const { buildOriginList, isOriginAllowed } = require('../utils/origins');
+const { logSecurityEvent } = require('../utils/securityLog');
 
 const JWT_SECRET = process.env.JWT_SECRET;
-const allowedOrigins = buildOriginList();
 
 let ioInstance = null;
 const activeSocketsByUser = new Map();
@@ -115,13 +115,20 @@ const initSocket = (httpServer) => {
     return ioInstance;
   }
 
+  const allowedOrigins = buildOriginList({
+    nodeEnv: process.env.NODE_ENV || 'development',
+  });
+
   ioInstance = new Server(httpServer, {
     cors: {
       origin: (origin, callback) => {
-        if (isOriginAllowed(origin, allowedOrigins) || process.env.NODE_ENV !== 'production') {
+        if (!origin || isOriginAllowed(origin, allowedOrigins)) {
           return callback(null, true);
         }
 
+        logSecurityEvent('socket_cors_origin_blocked', {
+          origin,
+        });
         return callback(new Error(`Socket CORS: Origin ${origin} not allowed`), false);
       },
       credentials: true,

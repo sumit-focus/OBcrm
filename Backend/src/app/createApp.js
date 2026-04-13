@@ -6,6 +6,10 @@ const compression = require('compression');
 const rateLimit = require('express-rate-limit');
 const mongoSanitize = require('express-mongo-sanitize');
 const { buildOriginList, isOriginAllowed } = require('../../utils/origins');
+const { logSecurityEvent } = require('../../utils/securityLog');
+const {
+  enforceTrustedOriginForCookieAuth,
+} = require('../../middleware/trustedOriginGuard');
 const EmailService = require('../../utils/EmailService');
 const { registerRoutes } = require('./registerRoutes');
 const { getRuntimeMetadata } = require('../config/runtimeMetadata');
@@ -58,7 +62,7 @@ const buildHealthPayload = ({ nodeEnv, isMongoConnected, isMongoConfigured }) =>
 function createApp({ nodeEnv = process.env.NODE_ENV || 'development' } = {}) {
   const app = express();
   const isProduction = nodeEnv === 'production';
-  const allowedOrigins = buildOriginList();
+  const allowedOrigins = buildOriginList({ nodeEnv });
 
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -99,11 +103,14 @@ function createApp({ nodeEnv = process.env.NODE_ENV || 'development' } = {}) {
           return callback(null, true);
         }
 
-        if (!nodeEnv.includes('prod')) {
-          return callback(null, true);
-        }
+        logSecurityEvent('cors_origin_blocked', {
+          origin,
+          path: 'cors_preflight',
+        });
 
-        return callback(new Error(`CORS: Origin ${origin} not allowed`), false);
+        const corsError = new Error(`CORS: Origin ${origin} not allowed`);
+        corsError.status = 403;
+        return callback(corsError, false);
       },
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -115,6 +122,7 @@ function createApp({ nodeEnv = process.env.NODE_ENV || 'development' } = {}) {
   app.use(require('cookie-parser')());
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
   app.use(morgan(isProduction ? 'combined' : 'dev'));
+  app.use('/api', enforceTrustedOriginForCookieAuth({ allowedOrigins }));
 
   app.get('/', (req, res) => {
     res.status(200).json({
