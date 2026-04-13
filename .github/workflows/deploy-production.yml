@@ -10,6 +10,7 @@ on:
         description: Git ref or commit SHA to deploy
         required: false
         default: main
+        type: string
       run_rollback_on_failure:
         description: Trigger rollback to the latest stable tag if validation fails
         required: false

@@ -19,10 +19,12 @@ on:
         description: Git ref, SHA, latest-stable, or previous-stable
         required: false
         default: latest-stable
+        type: string
       reason:
         description: Why rollback is being triggered
         required: false
         default: Manual rollback requested
+        type: string
 
 concurrency:
   group: production-rollback
