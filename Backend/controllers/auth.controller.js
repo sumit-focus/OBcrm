@@ -40,6 +40,7 @@ const TOKEN_EXPIRES = '7d';
 const PASSWORD_RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
 const LOCKED_AUTH_MESSAGE =
   'Too many failed login attempts. Please try again later.';
+const BCRYPT_HASH_PATTERN = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
 
 const buildPasswordResetTokenHash = (token) =>
   crypto.createHash('sha256').update(String(token || '')).digest('hex');
@@ -105,6 +106,43 @@ const normalizeDateOrNull = (value) => {
 
   const parsed = value instanceof Date ? value : new Date(value);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+const looksLikeBcryptHash = (value = '') =>
+  BCRYPT_HASH_PATTERN.test(String(value || '').trim());
+
+const verifyAndUpgradePasswordIfNeeded = async (user, plainPassword) => {
+  const storedPassword = String(user?.password || '');
+
+  if (!storedPassword) {
+    return {
+      matches: false,
+      migratedLegacyPassword: false,
+    };
+  }
+
+  if (looksLikeBcryptHash(storedPassword)) {
+    return {
+      matches: await bcrypt.compare(plainPassword, storedPassword),
+      migratedLegacyPassword: false,
+    };
+  }
+
+  if (storedPassword !== plainPassword) {
+    return {
+      matches: false,
+      migratedLegacyPassword: false,
+    };
+  }
+
+  user.password = plainPassword;
+  user.markModified('password');
+  await user.save();
+
+  return {
+    matches: true,
+    migratedLegacyPassword: true,
+  };
 };
 
 const logAuthFailure = ({
@@ -352,8 +390,8 @@ exports.login = async (req, res) => {
       return sendError(res, 429, LOCKED_AUTH_MESSAGE);
     }
 
-    const match = await bcrypt.compare(password, user.password);
-    if (!match) {
+    const passwordVerification = await verifyAndUpgradePasswordIfNeeded(user, password);
+    if (!passwordVerification.matches) {
       if (typeof user.incLoginAttempts === 'function') {
         await user.incLoginAttempts();
       }
@@ -372,6 +410,17 @@ exports.login = async (req, res) => {
         user.isLocked() ? 429 : 401,
         user.isLocked() ? LOCKED_AUTH_MESSAGE : 'Invalid credentials'
       );
+    }
+
+    if (passwordVerification.migratedLegacyPassword) {
+      logSecurityEvent('staff_login_legacy_password_migrated', {
+        email,
+        companyId: user.companyId ? String(user.companyId) : '',
+        userId: String(user._id),
+        ip: req.ip,
+        path: req.originalUrl || req.url,
+        userAgent: req.get('user-agent') || '',
+      });
     }
 
     const roleKey = getResolvedRoleKey(user);

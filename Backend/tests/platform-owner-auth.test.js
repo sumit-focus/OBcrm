@@ -147,4 +147,42 @@ describe('Platform owner auth flow', () => {
     expect(loginResponse.statusCode).toBe(401);
     expect(loginResponse.body.message).toBe('Invalid credentials');
   });
+
+  it('migrates a legacy plaintext platform password to bcrypt after a successful login', async () => {
+    const headOfficeBranch = await Branch.findOne({
+      companyId: inactiveCompanyId,
+      isHeadOffice: true,
+    }).lean();
+
+    const legacyUser = {
+      companyId: new mongoose.Types.ObjectId(inactiveCompanyId),
+      branchId: headOfficeBranch?._id || null,
+      name: 'Legacy Platform Owner',
+      email: 'legacy.platform.owner@example.com',
+      password: 'LegacyOwnerPassword123!',
+      role: 'super_admin',
+      primaryRoleKey: 'super_admin',
+      isHeadOffice: true,
+      managerEnabled: true,
+      isActive: true,
+      loginAttempts: 0,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+
+    await User.collection.insertOne(legacyUser);
+
+    const loginResponse = await request(app).post('/api/auth/login').send({
+      email: legacyUser.email,
+      password: legacyUser.password,
+    });
+
+    expect(loginResponse.statusCode).toBe(200);
+    expect(loginResponse.body.data.user.workspaceZone).toBe('platform');
+    expect(loginResponse.body.data.redirectPath).toBe('/platform/dashboard');
+
+    const upgradedUser = await User.findOne({ email: legacyUser.email }).select('+password');
+    expect(upgradedUser.password).not.toBe(legacyUser.password);
+    expect(upgradedUser.password).toMatch(/^\$2[aby]\$/);
+  });
 });
