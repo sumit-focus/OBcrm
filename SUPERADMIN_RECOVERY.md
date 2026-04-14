@@ -32,12 +32,15 @@ SUPERADMIN_COUNTRY=Nepal
 SUPERADMIN_TIMEZONE=Asia/Kathmandu
 SUPERADMIN_RESET_PASSWORD=true
 SUPERADMIN_ALLOW_ROLE_UPGRADE=true
+SUPERADMIN_TARGET_COMPANY_ID=<optional-target-company-id>
+SUPERADMIN_TARGET_USER_ID=<optional-target-user-id>
 ```
 
 Notes:
 
 - `SUPERADMIN_RESET_PASSWORD=true` is required if you want to change the password of an existing account.
 - `SUPERADMIN_ALLOW_ROLE_UPGRADE=true` is required only if the email already belongs to a non-super-admin user and you want to elevate that user.
+- If the same email already exists in multiple tenant records, set `SUPERADMIN_TARGET_COMPANY_ID` or `SUPERADMIN_TARGET_USER_ID` so the bootstrap repairs the intended platform-owner record without guessing.
 - If the email does not exist yet, the script creates the account and tenant safely.
 
 ## Render One-Off Recovery
@@ -56,6 +59,10 @@ export SUPERADMIN_COUNTRY='Nepal'
 export SUPERADMIN_TIMEZONE='Asia/Kathmandu'
 export SUPERADMIN_RESET_PASSWORD='true'
 export SUPERADMIN_ALLOW_ROLE_UPGRADE='true'
+# Optional when duplicate legacy records share the same email:
+export SUPERADMIN_TARGET_COMPANY_ID='<company-id>'
+# or
+export SUPERADMIN_TARGET_USER_ID='<user-id>'
 ```
 
 4. Run:
@@ -82,6 +89,10 @@ $env:SUPERADMIN_COUNTRY='Nepal'
 $env:SUPERADMIN_TIMEZONE='Asia/Kathmandu'
 $env:SUPERADMIN_RESET_PASSWORD='true'
 $env:SUPERADMIN_ALLOW_ROLE_UPGRADE='true'
+# Optional when duplicate legacy records share the same email:
+$env:SUPERADMIN_TARGET_COMPANY_ID='<company-id>'
+# or
+$env:SUPERADMIN_TARGET_USER_ID='<user-id>'
 npm run bootstrap:super-admin
 ```
 

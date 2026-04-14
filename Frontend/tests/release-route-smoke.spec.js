@@ -158,8 +158,22 @@ async function establishTenantBrowserSession(page) {
 }
 
 test.describe('release route smoke', () => {
-  test('platform owner routes preserve redirects and impersonation flow', async ({ browser }) => {
+  test('platform owner routes preserve redirects and impersonation flow', async ({
+    browser,
+    request,
+  }) => {
     test.setTimeout(120000);
+
+    const superAdminToken = await apiLogin(request, ownerEmail, ownerPassword);
+    const overviewResponse = await apiGet(request, superAdminToken, '/super-admin/overview');
+    const availableTenants = Array.isArray(overviewResponse?.data?.tenants)
+      ? overviewResponse.data.tenants
+      : [];
+    const loginPinnedTenant =
+      availableTenants.find((tenant) => String(tenant?.status || '').toLowerCase() === 'active') ||
+      availableTenants[0];
+
+    expect(loginPinnedTenant?.id).toBeTruthy();
 
     const context = await browser.newContext({
       baseURL,
@@ -178,7 +192,35 @@ test.describe('release route smoke', () => {
     await page.waitForURL(/\/login/, { timeout: 30000 });
     await expect(loginHeading(page)).toBeVisible();
 
-    await login(page, ownerEmail, ownerPassword, /\/platform\/dashboard/);
+    await page.goto(`${baseURL}/login?companyId=${loginPinnedTenant.id}`, {
+      waitUntil: 'networkidle',
+    });
+    await expect(loginHeading(page)).toBeVisible();
+
+    await page.getByPlaceholder('you@company.com').fill(ownerEmail);
+    await page.getByPlaceholder('Enter your secure password').fill(ownerPassword);
+    await page.getByRole('button', { name: /Access workspace/i }).click();
+
+    await page.waitForURL(/\/platform\/dashboard/, { timeout: 30000 });
+    await expect(
+      page.getByRole('heading', {
+        name: /Executive visibility across tenant health, billing pressure, and launch readiness\./i,
+      })
+    ).toBeVisible();
+
+    const savedLoginPreferences = await page.evaluate(() =>
+      window.localStorage.getItem('trust-education-login-preferences')
+    );
+    expect(JSON.parse(savedLoginPreferences || '{}')).toEqual(
+      expect.objectContaining({
+        email: ownerEmail,
+        companyId: '',
+        remember: true,
+      })
+    );
+
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForURL(/\/platform\/dashboard/, { timeout: 30000 });
     await expect(
       page.getByRole('heading', {
         name: /Executive visibility across tenant health, billing pressure, and launch readiness\./i,
@@ -195,6 +237,10 @@ test.describe('release route smoke', () => {
     await expect(impersonateButton).toBeVisible();
     await impersonateButton.click();
 
+    await page.waitForURL(/\/tenant\/dashboard/, { timeout: 30000 });
+    await expect(tenantDashboardHeading(page)).toBeVisible();
+
+    await page.reload({ waitUntil: 'networkidle' });
     await page.waitForURL(/\/tenant\/dashboard/, { timeout: 30000 });
     await expect(tenantDashboardHeading(page)).toBeVisible();
 
@@ -284,6 +330,10 @@ test.describe('release route smoke', () => {
     attachRuntimeCapture(page, runtime);
 
     await establishTenantBrowserSession(page);
+    await expect(tenantDashboardHeading(page)).toBeVisible();
+
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForURL(/\/tenant\/dashboard/, { timeout: 30000 });
     await expect(tenantDashboardHeading(page)).toBeVisible();
 
     await page.goto(`${baseURL}/platform/dashboard`, { waitUntil: 'networkidle' });

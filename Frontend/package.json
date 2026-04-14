@@ -9,7 +9,7 @@
     "dev": "next dev",
     "build": "cross-env NODE_OPTIONS=--max-old-space-size=8192 next build",
     "prestart": "npm run prepare:standalone",
-    "start": "node .next/standalone/server.js",
+    "start": "node ./scripts/start-standalone.mjs",
     "prepare:standalone": "node ./scripts/prepare-standalone.mjs",
     "lint": "next lint",
     "typecheck": "tsc --noEmit -p tsconfig.ci.json",

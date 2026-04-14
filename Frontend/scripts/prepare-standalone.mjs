@@ -4,11 +4,21 @@ import path from 'node:path';
 const frontendRoot = process.cwd();
 const nextDir = path.join(frontendRoot, '.next');
 const standaloneDir = path.join(nextDir, 'standalone');
-const standaloneServer = path.join(standaloneDir, 'server.js');
 const staticSource = path.join(nextDir, 'static');
-const staticTarget = path.join(standaloneDir, '.next', 'static');
 const publicSource = path.join(frontendRoot, 'public');
-const publicTarget = path.join(standaloneDir, 'public');
+
+const resolveStandaloneAppRoot = () => {
+  const candidateDirectories = [
+    standaloneDir,
+    path.join(standaloneDir, path.basename(frontendRoot)),
+  ];
+
+  const matchedDirectory = candidateDirectories.find((directoryPath) =>
+    fs.existsSync(path.join(directoryPath, 'server.js'))
+  );
+
+  return matchedDirectory || '';
+};
 
 const copyDirectory = (sourcePath, targetPath, label) => {
   if (!fs.existsSync(sourcePath)) {
@@ -21,12 +31,17 @@ const copyDirectory = (sourcePath, targetPath, label) => {
   console.log(`[prepare-standalone] staged ${label}`);
 };
 
-if (!fs.existsSync(standaloneServer)) {
+const standaloneAppRoot = resolveStandaloneAppRoot();
+
+if (!standaloneAppRoot) {
   console.error(
-    '[prepare-standalone] Missing .next/standalone/server.js. Run `npm run build` in Frontend first.'
+    '[prepare-standalone] Missing a standalone server entrypoint. Run `npm run build` in Frontend first.'
   );
   process.exit(1);
 }
+
+const staticTarget = path.join(standaloneAppRoot, '.next', 'static');
+const publicTarget = path.join(standaloneAppRoot, 'public');
 
 copyDirectory(staticSource, staticTarget, 'Next static assets');
 copyDirectory(publicSource, publicTarget, 'public assets');

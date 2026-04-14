@@ -12,6 +12,10 @@ const readBoolean = (value, fallback = false) => {
 };
 
 const normalizeEmail = (value) => String(value || '').trim().toLowerCase();
+const normalizeId = (value) => String(value || '').trim();
+const normalizeName = (value) => String(value || '').trim().toLowerCase();
+const isPlatformOwnerUser = (user) =>
+  normalizeName(user?.primaryRoleKey || user?.role) === 'super_admin';
 
 const generateCompanyCode = () =>
   `COMP_${Math.random().toString(36).slice(2, 12).toUpperCase()}`;
@@ -22,11 +26,12 @@ const resolveCompany = async ({
   companyEmail,
   country,
   timezone,
+  targetCompanyId = '',
 }) => {
   let company = null;
 
-  if (process.env.SUPERADMIN_TARGET_COMPANY_ID) {
-    company = await Company.findById(process.env.SUPERADMIN_TARGET_COMPANY_ID);
+  if (targetCompanyId) {
+    company = await Company.findById(targetCompanyId);
   }
 
   if (!company && companyEmail) {
@@ -82,6 +87,127 @@ const resolveCompany = async ({
   });
 };
 
+const describeCandidate = (user, company = null) => ({
+  userId: String(user?._id || ''),
+  companyId: String(user?.companyId || ''),
+  email: user?.email || '',
+  role: user?.role || '',
+  primaryRoleKey: user?.primaryRoleKey || '',
+  companyName: company?.name || '',
+  companyEmail: company?.email || '',
+});
+
+const loadCandidateCompanies = async (matchedUsers = []) => {
+  const companyIds = Array.from(
+    new Set(matchedUsers.map((user) => normalizeId(user?.companyId)).filter(Boolean))
+  );
+
+  if (!companyIds.length) {
+    return new Map();
+  }
+
+  const companies = await Company.find({ _id: { $in: companyIds } })
+    .select('name email')
+    .lean();
+
+  return new Map(companies.map((company) => [normalizeId(company._id), company]));
+};
+
+const buildAmbiguousUserError = (email, matchedUsers, companyMap) => {
+  const candidates = matchedUsers.map((user) =>
+    describeCandidate(user, companyMap.get(normalizeId(user.companyId)) || null)
+  );
+
+  return new Error(
+    `Multiple users exist with email ${email}. Set SUPERADMIN_TARGET_USER_ID or SUPERADMIN_TARGET_COMPANY_ID to select the correct platform record safely. Candidates: ${JSON.stringify(candidates)}`
+  );
+};
+
+const resolveExistingSuperAdminUser = async ({
+  email,
+  matchedUsers = [],
+  companyName = '',
+  companyEmail = '',
+  targetCompanyId = '',
+  targetUserId = '',
+} = {}) => {
+  if (!matchedUsers.length) {
+    return null;
+  }
+
+  if (matchedUsers.length === 1) {
+    return matchedUsers[0];
+  }
+
+  const companyMap = await loadCandidateCompanies(matchedUsers);
+  const normalizedTargetUserId = normalizeId(targetUserId);
+
+  if (normalizedTargetUserId) {
+    const exactUserMatches = matchedUsers.filter(
+      (user) => normalizeId(user?._id) === normalizedTargetUserId
+    );
+
+    if (exactUserMatches.length === 1) {
+      return exactUserMatches[0];
+    }
+
+    throw new Error(
+      `SUPERADMIN_TARGET_USER_ID=${normalizedTargetUserId} did not match a user with email ${email}.`
+    );
+  }
+
+  const normalizedTargetCompanyId = normalizeId(targetCompanyId);
+  if (normalizedTargetCompanyId) {
+    const companyMatches = matchedUsers.filter(
+      (user) => normalizeId(user?.companyId) === normalizedTargetCompanyId
+    );
+
+    if (companyMatches.length === 1) {
+      return companyMatches[0];
+    }
+
+    if (companyMatches.length > 1) {
+      const platformMatches = companyMatches.filter((user) => isPlatformOwnerUser(user));
+      if (platformMatches.length === 1) {
+        return platformMatches[0];
+      }
+
+      throw new Error(
+        `Multiple users with email ${email} exist inside SUPERADMIN_TARGET_COMPANY_ID=${normalizedTargetCompanyId}. Set SUPERADMIN_TARGET_USER_ID to choose the exact record.`
+      );
+    }
+
+    return null;
+  }
+
+  const platformOwnerMatches = matchedUsers.filter((user) => isPlatformOwnerUser(user));
+  if (platformOwnerMatches.length === 1) {
+    return platformOwnerMatches[0];
+  }
+
+  const normalizedCompanyName = normalizeName(companyName);
+  const normalizedCompanyEmail = normalizeEmail(companyEmail);
+  const configuredCompanyMatches = matchedUsers.filter((user) => {
+    const company = companyMap.get(normalizeId(user?.companyId)) || null;
+    if (!company) {
+      return false;
+    }
+
+    const companyNameMatches =
+      normalizedCompanyName && normalizeName(company.name) === normalizedCompanyName;
+    const companyEmailMatches =
+      normalizedCompanyEmail && normalizeEmail(company.email) === normalizedCompanyEmail;
+
+    return companyNameMatches || companyEmailMatches;
+  });
+
+  if (configuredCompanyMatches.length === 1) {
+    return configuredCompanyMatches[0];
+  }
+
+  throw buildAmbiguousUserError(email, matchedUsers, companyMap);
+};
+
 const getSuperAdminBootstrapConfig = (env = process.env) => {
   const email = normalizeEmail(env.SUPERADMIN_EMAIL);
   if (!email) {
@@ -98,6 +224,8 @@ const getSuperAdminBootstrapConfig = (env = process.env) => {
     timezone: env.SUPERADMIN_TIMEZONE || 'Asia/Kathmandu',
     resetPassword: readBoolean(env.SUPERADMIN_RESET_PASSWORD, false),
     allowRoleUpgrade: readBoolean(env.SUPERADMIN_ALLOW_ROLE_UPGRADE, false),
+    targetCompanyId: env.SUPERADMIN_TARGET_COMPANY_ID || '',
+    targetUserId: env.SUPERADMIN_TARGET_USER_ID || '',
   };
 };
 
@@ -120,6 +248,8 @@ const bootstrapSuperAdmin = async ({
   timezone = 'Asia/Kathmandu',
   resetPassword = false,
   allowRoleUpgrade = false,
+  targetCompanyId = '',
+  targetUserId = '',
 }) => {
   const normalizedEmail = normalizeEmail(email);
   if (!normalizedEmail) {
@@ -128,14 +258,15 @@ const bootstrapSuperAdmin = async ({
 
   const matchedUsers = await User.find({ email: normalizedEmail }).select('+password');
 
-  if (matchedUsers.length > 1) {
-    throw new Error(
-      `Multiple users exist with email ${normalizedEmail}. Resolve duplicates manually before bootstrapping.`
-    );
-  }
-
   let company = null;
-  let user = matchedUsers[0] || null;
+  let user = await resolveExistingSuperAdminUser({
+    email: normalizedEmail,
+    matchedUsers,
+    companyName,
+    companyEmail,
+    targetCompanyId,
+    targetUserId,
+  });
 
   if (user) {
     company = await Company.findById(user.companyId);
@@ -151,6 +282,7 @@ const bootstrapSuperAdmin = async ({
       companyEmail,
       country,
       timezone,
+      targetCompanyId,
     });
   }
 

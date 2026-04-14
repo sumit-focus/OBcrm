@@ -162,6 +162,24 @@ const selectTenants = (overviewResponse) => {
 };
 
 try {
+  const invalidLoginResponse = await requestWithStatus('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({
+      email: `release-smoke-invalid-${Date.now()}@trusteducation.invalid`,
+      password: 'WrongPassword123!',
+    }),
+  });
+
+  if (invalidLoginResponse.status !== 401) {
+    fail(
+      'invalid-login-rejected',
+      `Expected invalid credentials to return 401, received ${invalidLoginResponse.status}.`
+    );
+  }
+  logStep('invalid-login-rejected', {
+    message: `blocked with ${invalidLoginResponse.status}`,
+  });
+
   const loginResponse = await request('/auth/login', {
     method: 'POST',
     body: JSON.stringify({
@@ -203,6 +221,58 @@ try {
   const { primaryTenant, secondaryTenant } = selectTenants(overviewResponse);
   selectedPrimaryTenant = primaryTenant;
   selectedSecondaryTenant = secondaryTenant;
+
+  const staleCompanyLoginResponse = await request('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({
+      email: superAdminEmail,
+      password: superAdminPassword,
+      companyId: selectedPrimaryTenant.id,
+    }),
+  });
+
+  const staleCompanyToken = staleCompanyLoginResponse?.data?.token;
+  if (!staleCompanyToken) {
+    fail(
+      'superadmin-login-stale-company',
+      'Platform login with a stale tenant companyId did not return a token.'
+    );
+  }
+
+  if (staleCompanyLoginResponse?.data?.redirectPath !== '/platform/dashboard') {
+    fail(
+      'superadmin-login-stale-company',
+      `Expected stale-company platform login to redirect to /platform/dashboard, received ${
+        staleCompanyLoginResponse?.data?.redirectPath || 'nothing'
+      }.`
+    );
+  }
+
+  if (
+    String(staleCompanyLoginResponse?.data?.user?.workspaceZone || '').toLowerCase() !== 'platform'
+  ) {
+    fail(
+      'superadmin-login-stale-company',
+      'Platform login with a stale tenant companyId did not resolve to the platform workspace.'
+    );
+  }
+
+  const staleCompanyProfileResponse = await request('/auth/me', {
+    headers: authHeaders(staleCompanyToken),
+  });
+
+  if (
+    String(staleCompanyProfileResponse?.data?.workspaceZone || '').toLowerCase() !== 'platform'
+  ) {
+    fail(
+      'superadmin-profile-stale-company',
+      'Profile hydration after stale-company platform login did not stay in the platform workspace.'
+    );
+  }
+
+  logStep('superadmin-login-stale-company', {
+    message: `${selectedPrimaryTenant.id} -> platform`,
+  });
 
   const platformBlockedResponse = await requestJson(`${apiBaseUrl}/leads`, {
     headers: authHeaders(superAdminToken),

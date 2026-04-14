@@ -57,6 +57,15 @@ const createLogStream = (targetPath) =>
     flags: 'w',
   });
 
+const normalizeOrigin = (value = '') => String(value || '').trim().replace(/\/+$/, '');
+const mergeOriginList = (...valueGroups) =>
+  [...new Set(valueGroups.flatMap((group) =>
+    String(group || '')
+      .split(',')
+      .map((value) => normalizeOrigin(value))
+      .filter(Boolean)
+  ))].join(',');
+
 const assertPortAvailable = (port, label) =>
   new Promise((resolve, reject) => {
     const probe = net.createServer();
@@ -248,6 +257,9 @@ try {
     commandArgs: ['--prefix', 'Backend', 'start'],
     env: {
       PORT: String(backendPort),
+      FRONTEND_URL: frontendUrl,
+      FRONTEND_URLS: mergeOriginList(process.env.FRONTEND_URLS, process.env.FRONTEND_URL, frontendUrl),
+      SOCKET_ORIGIN: normalizeOrigin(process.env.SOCKET_ORIGIN || frontendUrl) || frontendUrl,
     },
     stdoutPath: '.qa-logs/backend.runtime.out.log',
     stderrPath: '.qa-logs/backend.runtime.err.log',

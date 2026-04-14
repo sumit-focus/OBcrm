@@ -136,4 +136,15 @@ describe('Platform owner auth flow', () => {
     expect(loginResponse.statusCode).toBe(401);
     expect(loginResponse.body.message).toBe('Company is inactive');
   });
+
+  it('still rejects an invalid platform-owner password even when a stale tenant companyId is supplied', async () => {
+    const loginResponse = await request(app).post('/api/auth/login').send({
+      email: 'platform.owner@example.com',
+      password: 'WrongOwnerPassword123!',
+      companyId: staleTenantCompanyId,
+    });
+
+    expect(loginResponse.statusCode).toBe(401);
+    expect(loginResponse.body.message).toBe('Invalid credentials');
+  });
 });
