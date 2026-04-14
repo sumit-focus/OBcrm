@@ -148,6 +148,25 @@ describe('Platform owner auth flow', () => {
     expect(loginResponse.body.message).toBe('Invalid credentials');
   });
 
+  it('clears the authenticated session on logout', async () => {
+    const agent = request.agent(app);
+
+    const loginResponse = await agent.post('/api/auth/login').send({
+      email: 'platform.owner@example.com',
+      password: 'OwnerPassword123!',
+      companyId: staleTenantCompanyId,
+    });
+
+    expect(loginResponse.statusCode).toBe(200);
+
+    const logoutResponse = await agent.post('/api/auth/logout').send({});
+    expect(logoutResponse.statusCode).toBe(200);
+
+    const meResponse = await agent.get('/api/auth/me');
+    expect(meResponse.statusCode).toBe(401);
+    expect(meResponse.body.message).toMatch(/Authentication required|Authorization token missing/i);
+  });
+
   it('migrates a legacy plaintext platform password to bcrypt after a successful login', async () => {
     const headOfficeBranch = await Branch.findOne({
       companyId: inactiveCompanyId,
