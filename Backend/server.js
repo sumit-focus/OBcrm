@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { setTimeout: delay } = require('timers/promises');
 const { initSocket } = require('./sockets/chatSocket');
 const {
   startReminderScheduler,
@@ -7,6 +8,18 @@ const {
 const { loadEnv } = require('./src/config/loadEnv');
 const { createApp } = require('./src/app/createApp');
 const {
+  buildMongoOptions,
+  buildMongoRetrySettings,
+  clearLastMongoError,
+  configureMongoRuntime,
+  getMongoRuntimeState,
+  markMongoConnectAttempt,
+  markMongoConnected,
+  markMongoDisconnected,
+  serializeMongoError,
+  setLastMongoError,
+} = require('./src/config/mongoRuntime');
+const {
   bootstrapSuperAdmin,
   getSuperAdminBootstrapConfig,
   shouldBootstrapSuperAdminOnStartup,
@@ -14,16 +27,15 @@ const {
 const EmailService = require('./utils/EmailService');
 
 const { NODE_ENV, PORT } = loadEnv();
-const mongoTarget =
-  process.env.MONGO_URI?.split('@')[1]?.split('/')[0] || 'unknown-host';
-const mongoOptions = {
-  serverSelectionTimeoutMS: 10000,
-  socketTimeoutMS: 45000,
-};
-const mongoRetryDelayMs = Math.max(
-  Number(process.env.MONGO_CONNECT_RETRY_DELAY_MS || 5000),
-  1000
-);
+configureMongoRuntime({
+  mongoUri: process.env.MONGO_URI,
+  dnsServers: process.env.MONGO_DNS_SERVERS,
+  logger: console,
+});
+
+const mongoOptions = buildMongoOptions(process.env);
+const { retryDelayMs: mongoRetryDelayMs, startupMaxAttempts } =
+  buildMongoRetrySettings(process.env);
 
 process.on('uncaughtException', (err) => {
   console.error('UNCAUGHT EXCEPTION! Shutting down...');
@@ -70,6 +82,16 @@ const ensureReminderScheduler = () => {
   reminderSchedulerStarted = true;
 };
 
+const haltReminderScheduler = () => {
+  if (!reminderSchedulerStarted) {
+    return;
+  }
+
+  stopReminderScheduler();
+  stopReminderScheduler = () => {};
+  reminderSchedulerStarted = false;
+};
+
 const maybeBootstrapSuperAdmin = async () => {
   if (!startupSuperAdminBootstrapConfig) {
     console.log('[startup] Super admin bootstrap skipped: SUPERADMIN_EMAIL not configured.');
@@ -101,15 +123,24 @@ const maybeBootstrapSuperAdmin = async () => {
 };
 
 const logMongoError = (err) => {
-  console.error(`MongoDB connection error [${mongoTarget}]`);
-  console.error('Name:', err.name);
-  if (err.cause?.message) {
-    console.error('Cause:', err.cause.message);
+  const mongoRuntime = getMongoRuntimeState();
+  const serialized = serializeMongoError(err);
+
+  console.error(`MongoDB connection error [${mongoRuntime.targetHost}]`);
+  console.error('Name:', serialized?.name || err.name);
+  if (serialized?.code) {
+    console.error('Code:', serialized.code);
+  }
+  if (serialized?.hostname) {
+    console.error('Host:', serialized.hostname);
+  }
+  if (serialized?.cause) {
+    console.error('Cause:', serialized.cause);
   }
   if (err.stack) {
     console.error(err.stack);
   }
-  console.error('MongoDB connection error:', err.message);
+  console.error('MongoDB connection error:', serialized?.message || err.message);
 };
 
 const scheduleMongoReconnect = () => {
@@ -137,7 +168,8 @@ const connectMongo = async () => {
   if (
     isShuttingDown ||
     isMongoConnecting ||
-    mongoose.connection.readyState === 1
+    mongoose.connection.readyState === 1 ||
+    mongoose.connection.readyState === 2
   ) {
     return;
   }
@@ -145,28 +177,71 @@ const connectMongo = async () => {
   isMongoConnecting = true;
 
   try {
-    await mongoose.connect(process.env.MONGO_URI, mongoOptions);
-    console.log('MongoDB connected successfully');
-    await maybeBootstrapSuperAdmin();
-    ensureReminderScheduler();
+    const maxAttempts = server ? 1 : startupMaxAttempts;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      markMongoConnectAttempt();
+
+      try {
+        await mongoose.connect(process.env.MONGO_URI, mongoOptions);
+        clearLastMongoError();
+        markMongoConnected();
+        console.log(
+          `MongoDB connected successfully [${getMongoRuntimeState().targetHost}] (attempt ${attempt}/${maxAttempts})`
+        );
+        await maybeBootstrapSuperAdmin();
+        ensureReminderScheduler();
+        return;
+      } catch (err) {
+        setLastMongoError(err);
+        logMongoError(err);
+
+        if (attempt >= maxAttempts) {
+          throw err;
+        }
+
+        console.warn(
+          `Retrying MongoDB startup connection in ${mongoRetryDelayMs / 1000} seconds...`
+        );
+        await mongoose.disconnect().catch(() => {});
+        await delay(mongoRetryDelayMs);
+      }
+    }
   } catch (err) {
-    logMongoError(err);
-    scheduleMongoReconnect();
+    if (server) {
+      scheduleMongoReconnect();
+      return;
+    }
+
+    throw err;
   } finally {
     isMongoConnecting = false;
   }
 };
 
 mongoose.connection.on('connected', () => {
+  markMongoConnected();
   ensureReminderScheduler();
 });
 
+mongoose.connection.on('error', (error) => {
+  setLastMongoError(error);
+  logMongoError(error);
+});
+
 mongoose.connection.on('disconnected', () => {
+  markMongoDisconnected();
+
   if (isShuttingDown) {
     return;
   }
 
+  if (!server) {
+    return;
+  }
+
   console.warn('MongoDB disconnected.');
+  haltReminderScheduler();
   scheduleMongoReconnect();
 });
 
@@ -211,7 +286,7 @@ const shutdown = async (signal) => {
     mongoRetryHandle = null;
   }
 
-  stopReminderScheduler();
+  haltReminderScheduler();
   stopReminderSchedulers();
 
   try {
@@ -236,11 +311,18 @@ process.on('SIGINT', () => {
 });
 
 const startServer = async () => {
+  await connectMongo();
+
   await new Promise((resolve, reject) => {
     server = app.listen(PORT, () => {
+      const mongoRuntime = getMongoRuntimeState();
+
       console.log(`Server running on port ${PORT} [${NODE_ENV}]`);
       console.log(`Allowed web origins: ${allowedOrigins.join(', ')}`);
-      console.log(`MongoDB target host: ${mongoTarget}`);
+      console.log(`MongoDB target host: ${mongoRuntime.targetHost}`);
+      console.log(
+        `MongoDB DNS servers: ${mongoRuntime.dnsServers.join(', ') || 'system-default'}`
+      );
       resolve();
     });
 
@@ -248,7 +330,6 @@ const startServer = async () => {
   });
 
   io = initSocket(server);
-  void connectMongo();
   void EmailService.reportStartupStatus({
     failOnError: false,
     verifySmtp: NODE_ENV === 'production',

@@ -1984,18 +1984,26 @@ exports.exitTenantImpersonation = async (req, res) => {
       return sendError(res, 404, 'Original platform user could not be restored');
     }
 
-    const ownerCompany = await Company.findById(ownerUser.companyId).lean();
-    if (!ownerCompany) {
+    const ownerCompany = ownerUser.companyId
+      ? await Company.findById(ownerUser.companyId).lean()
+      : null;
+    const ownerIsPlatformUser = isPlatformWorkspaceRole(
+      ownerUser.primaryRoleKey || ownerUser.role,
+      ownerUser.role
+    );
+
+    if (ownerUser.companyId && !ownerCompany) {
       return sendError(res, 404, 'Original platform workspace is unavailable');
     }
 
     const token = jwt.sign(
       {
         userId: ownerUser._id,
-        companyId: ownerUser.companyId,
+        companyId: ownerUser.companyId || null,
         role: ownerUser.role,
         primaryRoleKey: ownerUser.primaryRoleKey || ownerUser.role,
         email: ownerUser.email,
+        workspaceZone: ownerIsPlatformUser ? 'platform' : 'tenant',
       },
       JWT_SECRET,
       { expiresIn: '7d' }
@@ -2003,9 +2011,11 @@ exports.exitTenantImpersonation = async (req, res) => {
 
     setAuthSessionCookie(res, token);
 
-    const subscription = await getEffectiveSubscription(ownerCompany._id, {
-      includeUsage: false,
-    });
+    const subscription = ownerCompany
+      ? await getEffectiveSubscription(ownerCompany._id, {
+        includeUsage: false,
+      })
+      : null;
     const serializedUser = await serializeTenantUser(ownerUser, ownerCompany, {
       subscription,
     });
@@ -2028,11 +2038,13 @@ exports.exitTenantImpersonation = async (req, res) => {
     return sendSuccess(res, 200, 'Impersonation exited successfully', {
       token,
       user: serializedUser,
-      company: {
-        id: ownerCompany._id,
-        name: ownerCompany.name,
-        settings: ownerCompany.settings,
-      },
+      company: ownerCompany
+        ? {
+          id: ownerCompany._id,
+          name: ownerCompany.name,
+          settings: ownerCompany.settings,
+        }
+        : null,
     });
   } catch (error) {
     return sendError(res, 500, 'Failed to exit impersonation', error.message);

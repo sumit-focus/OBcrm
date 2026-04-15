@@ -50,6 +50,16 @@ const buildEnvSchema = () =>
       .default('development'),
     PORT: Joi.number().integer().min(1).max(65535).default(5000),
     MONGO_URI: Joi.string().trim().allow('').default(''),
+    MONGO_DNS_SERVERS: Joi.string().trim().allow('').default(''),
+    MONGO_CONNECT_STARTUP_MAX_ATTEMPTS: Joi.number().integer().min(1).max(100).default(6),
+    MONGO_CONNECT_RETRY_DELAY_MS: Joi.number().integer().min(1000).max(60000).default(5000),
+    MONGO_SERVER_SELECTION_TIMEOUT_MS: Joi.number()
+      .integer()
+      .min(1000)
+      .max(120000)
+      .default(10000),
+    MONGO_SOCKET_TIMEOUT_MS: Joi.number().integer().min(1000).max(300000).default(45000),
+    MONGO_CONNECT_TIMEOUT_MS: Joi.number().integer().min(1000).max(120000).default(10000),
     JWT_SECRET: Joi.string().trim().min(16).required(),
     FRONTEND_URL: Joi.string().trim().allow('').uri({ scheme: ['http', 'https'] }).default(''),
     FRONTEND_URLS: Joi.string().trim().allow('').default(''),
@@ -227,6 +237,12 @@ function loadEnv() {
     NODE_ENV: value.NODE_ENV,
     PORT: value.PORT,
     MONGO_URI: value.MONGO_URI,
+    MONGO_DNS_SERVERS: value.MONGO_DNS_SERVERS,
+    MONGO_CONNECT_STARTUP_MAX_ATTEMPTS: value.MONGO_CONNECT_STARTUP_MAX_ATTEMPTS,
+    MONGO_CONNECT_RETRY_DELAY_MS: value.MONGO_CONNECT_RETRY_DELAY_MS,
+    MONGO_SERVER_SELECTION_TIMEOUT_MS: value.MONGO_SERVER_SELECTION_TIMEOUT_MS,
+    MONGO_SOCKET_TIMEOUT_MS: value.MONGO_SOCKET_TIMEOUT_MS,
+    MONGO_CONNECT_TIMEOUT_MS: value.MONGO_CONNECT_TIMEOUT_MS,
     JWT_SECRET: value.JWT_SECRET,
     FRONTEND_URL: value.FRONTEND_URL,
     FRONTEND_URLS: value.FRONTEND_URLS,

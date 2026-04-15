@@ -1,15 +1,23 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcrypt');
 
+const PLATFORM_ROLE_KEYS = new Set(['super_admin', 'super_admin_manager']);
+const getNormalizedRoleKey = (user = {}) =>
+  String(user?.primaryRoleKey || user?.role || '')
+    .trim()
+    .toLowerCase();
+
 const userSchema = new mongoose.Schema(
   {
-    // Multi-Tenancy: Every user belongs to exactly one company
+    // Tenant users require a company. Platform users operate without tenant scope.
     companyId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Company',
-      required: [true, 'Company ID is required'],
+      required: function requiredCompanyId() {
+        return !PLATFORM_ROLE_KEYS.has(getNormalizedRoleKey(this));
+      },
       index: true,
-      // CRITICAL: This ensures data isolation
+      // CRITICAL: Tenant-scoped users must keep company isolation.
     },
 
     // Auth

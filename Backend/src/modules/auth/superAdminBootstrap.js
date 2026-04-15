@@ -1,7 +1,5 @@
-const Company = require('../../../models/Company');
 const User = require('../../../models/User');
-const Branch = require('../../../models/Branch');
-const { ensureCompanySaaSSetup } = require('../../../services/tenantProvisioning.service');
+const Company = require('../../../models/Company');
 
 const readBoolean = (value, fallback = false) => {
   if (typeof value === 'undefined') {
@@ -14,78 +12,9 @@ const readBoolean = (value, fallback = false) => {
 const normalizeEmail = (value) => String(value || '').trim().toLowerCase();
 const normalizeId = (value) => String(value || '').trim();
 const normalizeName = (value) => String(value || '').trim().toLowerCase();
+const PLATFORM_WORKSPACE_NAME = 'Platform Workspace';
 const isPlatformOwnerUser = (user) =>
   normalizeName(user?.primaryRoleKey || user?.role) === 'super_admin';
-
-const generateCompanyCode = () =>
-  `COMP_${Math.random().toString(36).slice(2, 12).toUpperCase()}`;
-
-const resolveCompany = async ({
-  email,
-  companyName,
-  companyEmail,
-  country,
-  timezone,
-  targetCompanyId = '',
-}) => {
-  let company = null;
-
-  if (targetCompanyId) {
-    company = await Company.findById(targetCompanyId);
-  }
-
-  if (!company && companyEmail) {
-    company = await Company.findOne({ email: normalizeEmail(companyEmail) });
-  }
-
-  if (!company && companyName) {
-    company = await Company.findOne({ name: companyName.trim() });
-  }
-
-  if (company) {
-    return company;
-  }
-
-  return Company.create({
-    companyId: generateCompanyCode(),
-    name: companyName,
-    email: normalizeEmail(companyEmail || email),
-    country,
-    timezone,
-    industry: 'Education',
-    subscription: {
-      plan: 'enterprise',
-      status: 'active',
-      features: [
-        'students_crm',
-        'leads_management',
-        'commission_tracking',
-        'advanced_analytics',
-        'custom_branding',
-      ],
-    },
-    limits: {
-      maxUsers: 100,
-      maxStudents: 10000,
-      maxCounselors: 200,
-      storageGB: 100,
-    },
-    settings: {
-      currency: 'USD',
-      theme: 'light',
-      primaryColor: '#0f766e',
-      secondaryColor: '#0f172a',
-      accentColor: '#2dd4bf',
-      fontFamily: 'DM Sans',
-      supportEmail: normalizeEmail(companyEmail || email),
-    },
-    billing: {
-      billingEmail: normalizeEmail(companyEmail || email),
-      companyName,
-    },
-    isActive: true,
-  });
-};
 
 const describeCandidate = (user, company = null) => ({
   userId: String(user?._id || ''),
@@ -242,10 +171,10 @@ const bootstrapSuperAdmin = async ({
   email,
   password = '',
   name = 'Super Admin',
-  companyName = 'Trust Education Foundation',
-  companyEmail = email,
-  country = 'Nepal',
-  timezone = 'Asia/Kathmandu',
+  companyName = '',
+  companyEmail = '',
+  country = '',
+  timezone = '',
   resetPassword = false,
   allowRoleUpgrade = false,
   targetCompanyId = '',
@@ -258,7 +187,6 @@ const bootstrapSuperAdmin = async ({
 
   const matchedUsers = await User.find({ email: normalizedEmail }).select('+password');
 
-  let company = null;
   let user = await resolveExistingSuperAdminUser({
     email: normalizedEmail,
     matchedUsers,
@@ -268,34 +196,6 @@ const bootstrapSuperAdmin = async ({
     targetUserId,
   });
 
-  if (user) {
-    company = await Company.findById(user.companyId);
-    if (!company) {
-      throw new Error(
-        `Existing user ${normalizedEmail} is linked to a missing company. Repair the tenant before continuing.`
-      );
-    }
-  } else {
-    company = await resolveCompany({
-      email: normalizedEmail,
-      companyName,
-      companyEmail,
-      country,
-      timezone,
-      targetCompanyId,
-    });
-  }
-
-  await ensureCompanySaaSSetup(company._id);
-  const headOfficeBranch = await Branch.findOne({
-    companyId: company._id,
-    isHeadOffice: true,
-  });
-
-  if (!headOfficeBranch) {
-    throw new Error('Head Office branch could not be created for the tenant.');
-  }
-
   let action = 'verified';
 
   if (!user) {
@@ -304,14 +204,14 @@ const bootstrapSuperAdmin = async ({
     }
 
     user = new User({
-      companyId: company._id,
-      branchId: headOfficeBranch._id,
+      companyId: null,
+      branchId: null,
       name,
       email: normalizedEmail,
       password,
       role: 'super_admin',
       primaryRoleKey: 'super_admin',
-      isHeadOffice: true,
+      isHeadOffice: false,
       managerEnabled: true,
       isActive: true,
       loginAttempts: 0,
@@ -327,12 +227,15 @@ const bootstrapSuperAdmin = async ({
       );
     }
 
+    const wasTenantScoped = Boolean(user.companyId || user.branchId);
+    const previousRole = normalizeName(user.primaryRoleKey || user.role);
+
     user.name = name;
-    user.companyId = company._id;
-    user.branchId = headOfficeBranch._id;
+    user.companyId = null;
+    user.branchId = null;
     user.role = 'super_admin';
     user.primaryRoleKey = 'super_admin';
-    user.isHeadOffice = true;
+    user.isHeadOffice = false;
     user.managerEnabled = true;
     user.isActive = true;
     user.loginAttempts = 0;
@@ -347,22 +250,21 @@ const bootstrapSuperAdmin = async ({
 
       user.password = password;
       action = 'reset_password';
-    } else if (user.role !== 'super_admin') {
+    } else if (previousRole !== 'super_admin') {
       action = 'upgraded';
+    } else if (wasTenantScoped) {
+      action = 'detached';
     }
 
     await user.save();
   }
 
-  company.owner = user._id;
-  company.headOfficeBranchId = headOfficeBranch._id;
-  await company.save();
-
   return {
     action,
-    companyId: String(company._id),
-    companyName: company.name,
+    companyId: null,
+    companyName: PLATFORM_WORKSPACE_NAME,
     email: normalizedEmail,
+    userId: String(user._id),
   };
 };
 
@@ -371,3 +273,24 @@ module.exports = {
   getSuperAdminBootstrapConfig,
   shouldBootstrapSuperAdminOnStartup,
 };
+
+if (require.main === module) {
+  (async () => {
+    try {
+      const config = getSuperAdminBootstrapConfig(process.env);
+      if (!config) {
+        throw new Error('SUPERADMIN_EMAIL is required to run the bootstrap script.');
+      }
+
+      console.log('[bootstrap] Running SuperAdmin Bootstrap...');
+      const result = await bootstrapSuperAdmin(config);
+      console.log(
+        `[bootstrap] Completed: ${result.action} ${result.email} (${result.companyName}).`
+      );
+      process.exit(0);
+    } catch (err) {
+      console.error('[bootstrap] Error:', err);
+      process.exit(1);
+    }
+  })();
+}

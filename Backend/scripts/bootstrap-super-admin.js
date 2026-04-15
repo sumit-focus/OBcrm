@@ -31,17 +31,19 @@ async function run() {
     const result = await bootstrapSuperAdmin(config);
 
     if (result.action === 'created') {
-      console.log(`Created super admin ${result.email} for tenant ${result.companyName}.`);
+      console.log(`Created platform super admin ${result.email}.`);
     } else if (result.action === 'reset_password') {
-      console.log(`Updated super admin ${result.email} and reset the password.`);
+      console.log(`Updated platform super admin ${result.email} and reset the password.`);
     } else if (result.action === 'upgraded') {
-      console.log(`Elevated ${result.email} to super admin for ${result.companyName}.`);
+      console.log(`Elevated ${result.email} to platform super admin.`);
+    } else if (result.action === 'detached') {
+      console.log(`Detached legacy tenant scope from platform super admin ${result.email}.`);
     } else {
       console.log(`Verified existing super admin ${result.email}.`);
     }
 
     console.log('Super admin bootstrap complete.');
-    console.log(`Tenant: ${result.companyName}`);
+    console.log(`Workspace: ${result.companyName}`);
     console.log(`Email: ${result.email}`);
     console.log(
       config.resetPassword || result.action === 'created'

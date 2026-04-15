@@ -13,9 +13,11 @@ const {
 const EmailService = require('../../utils/EmailService');
 const { registerRoutes } = require('./registerRoutes');
 const { getRuntimeMetadata } = require('../config/runtimeMetadata');
+const { getMongoRuntimeState } = require('../config/mongoRuntime');
 
 const buildHealthPayload = ({ nodeEnv, isMongoConnected, isMongoConfigured }) => {
   const runtime = getRuntimeMetadata();
+  const mongoRuntime = getMongoRuntimeState();
   const overallStatus = !isMongoConfigured
     ? 'warning'
     : isMongoConnected
@@ -44,6 +46,18 @@ const buildHealthPayload = ({ nodeEnv, isMongoConnected, isMongoConfigured }) =>
       email: emailCheckStatus,
     },
     mongo: !isMongoConfigured ? 'not_configured' : isMongoConnected ? 'connected' : 'disconnected',
+    mongoDetails: {
+      targetHost: mongoRuntime.targetHost,
+      readyState: mongoRuntime.readyState,
+      readyStateLabel: mongoRuntime.readyStateLabel,
+      dnsServers: mongoRuntime.dnsServers,
+      dnsOverrideApplied: mongoRuntime.dnsOverrideApplied,
+      lastError: mongoRuntime.lastError,
+      lastConnectAttemptAt: mongoRuntime.lastConnectAttemptAt,
+      lastConnectedAt: mongoRuntime.lastConnectedAt,
+      lastDisconnectedAt: mongoRuntime.lastDisconnectedAt,
+      connectAttempts: mongoRuntime.connectAttempts,
+    },
     email: {
       mode: emailReadiness.mode,
       smtpConfigured: emailReadiness.smtpConfigured,

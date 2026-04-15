@@ -15,6 +15,12 @@ services:
         value: 5000
       - key: MONGO_URI
         sync: false
+      - key: MONGO_DNS_SERVERS
+        value: 8.8.8.8,1.1.1.1
+      - key: MONGO_CONNECT_STARTUP_MAX_ATTEMPTS
+        value: 6
+      - key: MONGO_CONNECT_RETRY_DELAY_MS
+        value: 5000
       - key: JWT_SECRET
         sync: false
       - key: FRONTEND_URL
@@ -37,6 +43,12 @@ services:
         value: 5000
       - key: MONGO_URI
         sync: false
+      - key: MONGO_DNS_SERVERS
+        value: 8.8.8.8,1.1.1.1
+      - key: MONGO_CONNECT_STARTUP_MAX_ATTEMPTS
+        value: 6
+      - key: MONGO_CONNECT_RETRY_DELAY_MS
+        value: 5000
       - key: JWT_SECRET
         sync: false
       - key: FRONTEND_URL

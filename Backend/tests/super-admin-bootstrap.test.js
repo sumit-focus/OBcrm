@@ -36,20 +36,22 @@ const registerCompany = async ({
 };
 
 const createDuplicateUser = async ({
-  companyId,
+  companyId = null,
   email,
   password,
   role = 'head_office_admin',
   primaryRoleKey = role,
   name = 'Duplicate User',
 }) => {
-  const headOfficeBranch = await Branch.findOne({
-    companyId,
-    isHeadOffice: true,
-  }).lean();
+  const headOfficeBranch = companyId
+    ? await Branch.findOne({
+      companyId,
+      isHeadOffice: true,
+    }).lean()
+    : null;
 
   const user = new User({
-    companyId,
+    companyId: companyId || null,
     branchId: headOfficeBranch?._id || null,
     name,
     email,
@@ -79,11 +81,6 @@ afterAll(async () => {
 
 describe('bootstrapSuperAdmin', () => {
   it('repairs the existing platform-owner record when a stale tenant duplicate shares the same email', async () => {
-    const platformCompanyId = await registerCompany({
-      companyName: 'Bootstrap Platform Tenant',
-      email: 'bootstrap.platform.tenant@example.com',
-      name: 'Platform Tenant Admin',
-    });
     const duplicateTenantCompanyId = await registerCompany({
       companyName: 'Bootstrap Duplicate Tenant',
       email: 'bootstrap.duplicate.tenant@example.com',
@@ -100,7 +97,6 @@ describe('bootstrapSuperAdmin', () => {
     });
 
     const platformOwner = await createDuplicateUser({
-      companyId: platformCompanyId,
       email: 'platform.owner.bootstrap@example.com',
       password: 'OriginalPlatformPassword123!',
       role: 'super_admin',
@@ -127,6 +123,8 @@ describe('bootstrapSuperAdmin', () => {
 
     expect(repairedOwner.role).toBe('super_admin');
     expect(repairedOwner.primaryRoleKey).toBe('super_admin');
+    expect(repairedOwner.companyId || null).toBeNull();
+    expect(repairedOwner.branchId || null).toBeNull();
     expect(await bcrypt.compare('RecoveredPlatformPassword123!', repairedOwner.password)).toBe(true);
     expect(await bcrypt.compare('RecoveredPlatformPassword123!', staleTenantUser.password)).toBe(
       false
@@ -179,10 +177,9 @@ describe('bootstrapSuperAdmin', () => {
     const upgradedUser = await User.findById(targetUser._id).select('+password');
     expect(upgradedUser.role).toBe('super_admin');
     expect(upgradedUser.primaryRoleKey).toBe('super_admin');
+    expect(upgradedUser.companyId || null).toBeNull();
+    expect(upgradedUser.branchId || null).toBeNull();
     expect(await bcrypt.compare('UpgradedPlatformPassword123!', upgradedUser.password)).toBe(true);
-
-    const upgradedCompany = await Company.findById(targetCompanyId).lean();
-    expect(String(upgradedCompany.owner)).toBe(String(targetUser._id));
   });
 
   it('refuses ambiguous duplicate upgrades when no target record is specified', async () => {
