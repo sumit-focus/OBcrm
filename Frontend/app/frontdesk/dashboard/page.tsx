@@ -13,6 +13,7 @@ import {
   EmptyState,
   ErrorState,
   LoadingState,
+  RequireRole,
   StatusPill,
   formatDateTime,
   formatRoleLabel,
@@ -20,7 +21,7 @@ import {
 import ActionDrawer from '@/components/workspace/ActionDrawer';
 import OperationalWorkspaceHeader from '@/components/workspace/OperationalWorkspaceHeader';
 import { useAuth } from '@/context/AuthContext';
-import { authAPI, leadAPI } from '@/services/api';
+import { authAPI, clientProfileAPI, leadAPI } from '@/services/api';
 import { getApiErrorMessage } from '@/services/apiUtils';
 
 const COUNSELLOR_ROLE_KEYS = [
@@ -211,10 +212,28 @@ export default function FrontdeskDashboardPage() {
     setError('');
 
     try {
-      await leadAPI.createLead({
+      const response = await leadAPI.createLead({
         ...leadForm,
         branchId: user?.branch?._id || user?.branchId,
       });
+      // Auto-create the corresponding OfficeVisit so the front-desk record is complete.
+      // The visit is best-effort: if it fails, the lead is still saved and the user can
+      // add a visit manually from the lead detail page.
+      const newLeadId =
+        response?.data?.data?.lead?._id ||
+        response?.data?.data?._id ||
+        response?.data?.lead?._id ||
+        null;
+      if (newLeadId) {
+        await clientProfileAPI
+          .addVisit(newLeadId, {
+            visitDate: new Date().toISOString(),
+            branch: user?.branch?._id || user?.branchId || undefined,
+            visitOutcome: 'walk_in_registered',
+            notes: `Walk-in registered by ${user?.name || 'frontdesk'}`,
+          })
+          .catch(() => null);
+      }
       resetLeadDrawer();
       await loadWorkspace();
     } catch (requestError) {
@@ -246,6 +265,10 @@ export default function FrontdeskDashboardPage() {
   };
 
   return (
+    <RequireRole
+      roles={['frontdesk', 'reception', 'admin', 'tenant_admin', 'head_office_admin', 'manager', 'branch_manager']}
+      fallbackHref="/tenant/dashboard"
+    >
     <AppShell
       title="Frontdesk Workspace"
       description="Walk-in intake, lead capture, and first ownership handoff from one live operational desk."
@@ -520,5 +543,6 @@ export default function FrontdeskDashboardPage() {
         </form>
       </ActionDrawer>
     </AppShell>
+    </RequireRole>
   );
 }

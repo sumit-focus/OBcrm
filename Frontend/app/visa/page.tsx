@@ -7,6 +7,7 @@ import {
   EmptyState,
   ErrorState,
   LoadingState,
+  RequireRole,
   StatusPill,
   formatCurrency,
   formatDate,
@@ -181,6 +182,31 @@ export default function VisaPage() {
     [applications, dashboard]
   );
 
+  const exportVisaFile = async (id, kind) => {
+    if (!id) return;
+    try {
+      const response = kind === 'excel'
+        ? await visaAPI.exportExcel(id)
+        : await visaAPI.exportPDF(id);
+      const blob = new Blob([response.data], {
+        type:
+          kind === 'excel'
+            ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            : 'application/pdf',
+      });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `visa-application-${id}.${kind === 'excel' ? 'xlsx' : 'pdf'}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (requestError) {
+      setError(requestError?.response?.data?.message || requestError?.message || 'Failed to export visa application.');
+    }
+  };
+
   const updateStage = async () => {
     if (!selectedVisaId || !stageDraft) {
       return;
@@ -234,6 +260,11 @@ export default function VisaPage() {
   };
 
   return (
+    <RequireRole
+      roles={['visa_officer', 'admin', 'tenant_admin', 'head_office_admin', 'manager', 'branch_manager']}
+      permission={{ module: 'visa', action: 'view' }}
+      fallbackHref="/tenant/dashboard"
+    >
     <AppShell
       title="Visa Operations"
       description="A role-ready workspace for visa teams with stage control, fee readiness, checklist visibility, and operational notes in one place."
@@ -353,16 +384,34 @@ export default function VisaPage() {
 
               {!detailLoading && selectedVisa ? (
                 <div className="space-y-6">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
-                      Visa Case
-                    </p>
-                    <h3 className="mt-2 text-2xl font-semibold text-slate-900">
-                      {selectedVisa.visaId}
-                    </h3>
-                    <p className="mt-1 text-sm text-slate-500">
-                      {selectedVisa.destinationCountry} / {selectedVisa.universityName || 'University not set'} / {selectedVisa.courseName || 'Course not set'}
-                    </p>
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+                        Visa Case
+                      </p>
+                      <h3 className="mt-2 text-2xl font-semibold text-slate-900">
+                        {selectedVisa.visaId}
+                      </h3>
+                      <p className="mt-1 text-sm text-slate-500">
+                        {selectedVisa.destinationCountry} / {selectedVisa.universityName || 'University not set'} / {selectedVisa.courseName || 'Course not set'}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 gap-2">
+                      <button
+                        type="button"
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                        onClick={() => exportVisaFile(selectedVisaId, 'pdf')}
+                      >
+                        Export PDF
+                      </button>
+                      <button
+                        type="button"
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                        onClick={() => exportVisaFile(selectedVisaId, 'excel')}
+                      >
+                        Export Excel
+                      </button>
+                    </div>
                   </div>
 
                   <div className="grid gap-4 md:grid-cols-2">
@@ -562,5 +611,6 @@ export default function VisaPage() {
         </div>
       ) : null}
     </AppShell>
+    </RequireRole>
   );
 }

@@ -52,6 +52,17 @@ const commissionSchema = new mongoose.Schema({
   },
   approvedAt: Date,
   paidAt: Date,
+  cancelledAt: Date,
+  cancelReason: {
+    type: String,
+    trim: true,
+    maxlength: 240,
+  },
+  applicantId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Applicant',
+    index: true,
+  },
   transactionDate: {
     type: Date,
     default: Date.now,

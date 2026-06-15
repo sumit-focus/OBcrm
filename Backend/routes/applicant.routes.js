@@ -19,4 +19,38 @@ router.patch(
   applicantController.setFinalChoice
 );
 
+// Document management. Two-phase upload: presign → client uploads to S3 → finalize.
+router.post(
+  '/:id/documents/presign',
+  requirePermission('applications', 'edit'),
+  applicantController.presignApplicationDocumentUpload
+);
+router.post(
+  '/:id/documents/:documentId/finalize',
+  requirePermission('applications', 'edit'),
+  applicantController.finalizeApplicationDocumentUpload
+);
+router.get(
+  '/:id/documents/:documentId/download-url',
+  requirePermission('applications', 'view'),
+  applicantController.getApplicationDocumentDownloadUrl
+);
+
+// Legacy URL-only flow (kept for backward compatibility — no scan).
+router.post(
+  '/:id/documents',
+  requirePermission('applications', 'edit'),
+  applicantController.addApplicationDocument
+);
+router.patch(
+  '/:id/documents/:documentId',
+  requirePermission('applications', 'edit'),
+  applicantController.updateApplicationDocument
+);
+router.delete(
+  '/:id/documents/:documentId',
+  requirePermission('applications', 'edit'),
+  applicantController.removeApplicationDocument
+);
+
 module.exports = router;

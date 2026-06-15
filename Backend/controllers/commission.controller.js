@@ -2,6 +2,7 @@ const Commission = require('../models/Commission');
 const Agent = require('../models/Agent');
 const Lead = require('../models/Lead');
 const Student = require('../models/Student');
+const Applicant = require('../models/Applicant');
 const AuditLog = require('../models/AuditLog');
 const { sendSuccess, sendError } = require('../utils/responseHandler');
 const { hasPermission } = require('../services/accessControl.service');
@@ -34,6 +35,7 @@ exports.createCommission = async (req, res) => {
       agentId,
       leadId,
       studentId,
+      applicantId,
       commissionType,
       commissionAmount,
       notes,
@@ -44,12 +46,17 @@ exports.createCommission = async (req, res) => {
       return sendError(res, 404, 'Agent not found');
     }
 
-    const [lead, student] = await Promise.all([
+    if (Number(commissionAmount || 0) <= 0) {
+      return sendError(res, 400, 'Commission amount must be greater than zero');
+    }
+
+    const [lead, student, applicant] = await Promise.all([
       leadId ? Lead.findOne({ _id: leadId, companyId: req.companyId }) : null,
       studentId ? Student.findOne({ _id: studentId, companyId: req.companyId }) : null,
+      applicantId ? Applicant.findOne({ _id: applicantId, companyId: req.companyId }) : null,
     ]);
 
-    const branchId = lead?.branchId || student?.branchId || agent.branchId || null;
+    const branchId = lead?.branchId || student?.branchId || applicant?.branchId || agent.branchId || null;
 
     const commission = await Commission.create({
       companyId: req.companyId,
@@ -58,6 +65,7 @@ exports.createCommission = async (req, res) => {
       agentUserId: agent.userId || null,
       leadId: lead?._id || null,
       studentId: student?._id || null,
+      applicantId: applicant?._id || null,
       commissionType: commissionType || 'custom',
       amount: Number(commissionAmount || 0),
       notes,

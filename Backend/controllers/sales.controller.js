@@ -987,7 +987,22 @@ exports.moveLeadStage = async (req, res) => {
     }
 
     lead.updatedBy = req.user._id;
-    await lead.save();
+    // Atomic save guarded by the previously-observed pipelineStage so concurrent stage moves
+    // don't silently overwrite each other.
+    const stageUpdate = await SalesLead.findOneAndUpdate(
+      { _id: lead._id, companyId: req.companyId, pipelineStage: previousStage },
+      {
+        $set: {
+          pipelineStage: lead.pipelineStage,
+          status: lead.status,
+          updatedBy: lead.updatedBy,
+        },
+      },
+      { new: true }
+    );
+    if (!stageUpdate) {
+      return sendError(res, 409, 'Sales stage was changed by another user. Please refresh and retry.');
+    }
 
     await SalesOpportunity.findOneAndUpdate(
       { companyId: req.companyId, salesLeadId: lead._id },
@@ -1112,9 +1127,21 @@ exports.createTask = async (req, res) => {
         });
       }
       dueAt = validation.scheduledAt;
-      lead.nextFollowupAt = validation.scheduledAt;
-      lead.followupCycleActive = true;
-      await lead.save();
+      // Atomic update: avoid clobbering concurrent edits to the lead document.
+      const updatedLead = await SalesLead.findOneAndUpdate(
+        { _id: lead._id, companyId: req.companyId },
+        {
+          $set: {
+            nextFollowupAt: validation.scheduledAt,
+            followupCycleActive: true,
+          },
+        },
+        { new: true }
+      );
+      if (updatedLead) {
+        lead.nextFollowupAt = updatedLead.nextFollowupAt;
+        lead.followupCycleActive = updatedLead.followupCycleActive;
+      }
     }
 
     const activity = await createSalesActivity({

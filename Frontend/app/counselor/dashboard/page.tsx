@@ -1,7 +1,7 @@
 'use client';
 
 import AppShell from '@/components/app/app-shell';
-import { formatRoleLabel } from '@/components/app/shared';
+import { RequireRole, formatRoleLabel } from '@/components/app/shared';
 import WorkflowWorkspace from '@/components/Dashboard/WorkflowWorkspace';
 import OperationalWorkspaceHeader from '@/components/workspace/OperationalWorkspaceHeader';
 import { useAuth } from '@/context/AuthContext';
@@ -10,6 +10,10 @@ export default function CounselorDashboard() {
   const { user } = useAuth();
 
   return (
+    <RequireRole
+      roles={['counselor', 'counsellor', 'follow_up_team', 'admin', 'tenant_admin', 'head_office_admin', 'manager', 'branch_manager']}
+      fallbackHref="/tenant/dashboard"
+    >
     <AppShell
       title="Counsellor Command Center"
       description="A live counselling workspace for intake ownership, follow-up execution, and conversion momentum."
@@ -33,5 +37,6 @@ export default function CounselorDashboard() {
         <WorkflowWorkspace />
       </div>
     </AppShell>
+    </RequireRole>
   );
 }

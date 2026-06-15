@@ -1,24 +1,23 @@
 const express = require('express');
 const router = express.Router();
 const automationController = require('../controllers/automation.controller');
-const { protect } = require('../middleware/AuthMiddleware');
+const { protect, requirePermission } = require('../middleware/AuthMiddleware');
 
-// Apply authentication middleware
 router.use(protect);
 
 // GET /api/automations - Get all automation rules
-router.get('/', automationController.getAutomations);
+router.get('/', requirePermission('automations', 'view'), automationController.getAutomations);
 
 // POST /api/automations - Create new automation rule
-router.post('/', automationController.createAutomation);
+router.post('/', requirePermission('automations', 'manage'), automationController.createAutomation);
 
 // PUT /api/automations/:id - Update automation rule
-router.put('/:id', automationController.updateAutomation);
+router.put('/:id', requirePermission('automations', 'manage'), automationController.updateAutomation);
 
 // DELETE /api/automations/:id - Delete automation rule
-router.delete('/:id', automationController.deleteAutomation);
+router.delete('/:id', requirePermission('automations', 'manage'), automationController.deleteAutomation);
 
 // POST /api/automations/execute - Execute automation rules
-router.post('/execute', automationController.executeAutomation);
+router.post('/execute', requirePermission('automations', 'manage'), automationController.executeAutomation);
 
 module.exports = router;

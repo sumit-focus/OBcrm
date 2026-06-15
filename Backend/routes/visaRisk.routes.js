@@ -1,10 +1,10 @@
 const express = require('express');
 const router = express.Router({ mergeParams: true });
 const ctrl = require('../controllers/visaRisk.controller');
-const { protect } = require('../middleware/AuthMiddleware');
+const { protect, requirePermission } = require('../middleware/AuthMiddleware');
 
 router.use(protect);
 
-router.get('/', ctrl.getRiskAssessment);
+router.get('/', requirePermission('visa', 'view'), ctrl.getRiskAssessment);
 
 module.exports = router;

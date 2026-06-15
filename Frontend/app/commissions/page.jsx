@@ -39,6 +39,7 @@ const api = {
 };
 import { hasPermission } from '@/services/access';
 import { useAuth } from '@/context/AuthContext';
+import { useConfirm } from '@/components/ConfirmProvider';
 
 const inputClassName =
   'w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-teal-500 focus:bg-white';
@@ -54,6 +55,7 @@ const emptyForm = {
 
 export default function CommissionsPage() {
   const { user } = useAuth();
+  const confirm = useConfirm();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -125,6 +127,19 @@ export default function CommissionsPage() {
         'Failed to update commission status.'
       );
     }
+  };
+
+  const handleCancel = async (commission) => {
+    const ok = await confirm({
+      title: 'Cancel commission?',
+      message:
+        'Cancelling marks this commission ineligible for payout. Use this for refunded enrollments or correction of duplicate entries. This cannot be undone from the UI.',
+      confirmText: 'Cancel commission',
+      cancelText: 'Keep',
+      variant: 'danger',
+    });
+    if (!ok) return;
+    await handleStatusUpdate(commission._id, 'cancelled');
   };
 
   return (
@@ -304,6 +319,15 @@ export default function CommissionsPage() {
                             className="rounded-xl border border-emerald-200 px-3 py-2 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50"
                           >
                             Mark Paid
+                          </button>
+                        ) : null}
+                        {['pending', 'approved'].includes(commission.status) && hasPermission(user, 'commissions', 'manage') ? (
+                          <button
+                            type="button"
+                            onClick={() => handleCancel(commission)}
+                            className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700 transition hover:bg-rose-100"
+                          >
+                            Cancel
                           </button>
                         ) : null}
                       </div>

@@ -156,6 +156,11 @@ exports.protect = async (req, res, next) => {
     }
     const decoded = jwt.verify(token, JWT_SECRET);
 
+    // Portal tokens (issued for student/agent portals) must not authenticate tenant/platform routes.
+    if (decoded?.portal) {
+      return sendError(res, 401, 'Portal tokens are not valid for staff routes');
+    }
+
     const authContext = await loadAuthContext(decoded);
     if (!authContext?.user) {
       return sendError(res, 401, 'User not found');
@@ -228,20 +233,32 @@ exports.protect = async (req, res, next) => {
   }
 };
 
-// restrict to specific roles (case-insensitive)
+// restrict to specific roles (case-insensitive). Both the user's role and the allow-list
+// roles are passed through normalizeRoleKey so legacy aliases (e.g. 'admin' → 'head_office_admin',
+// 'manager' → 'branch_manager') match correctly. This replaces the old auto-bypass for
+// head_office_admin which silently granted super-admin-equivalent powers on every route.
 exports.restrict = (...roles) => {
+  const allowedRoles = new Set(
+    roles
+      .map((r) => normalizeRoleKey(String(r || '')))
+      .concat(roles.map((r) => String(r || '').trim().toLowerCase()))
+      .filter(Boolean)
+  );
+
   return (req, res, next) => {
-    const userRole = getResolvedRoleKey(req.user);
-    const allowedRoles = roles.map((r) => r.toLowerCase());
     if (!req.user) {
       return sendError(res, 403, 'Forbidden: insufficient role');
     }
 
-    if (['super_admin', 'head_office_admin'].includes(userRole)) {
+    const rawRole = String(req.user?.role || '').trim().toLowerCase();
+    const normalizedRole = normalizeRoleKey(req.user?.primaryRoleKey || req.user?.role);
+
+    // Only the platform super_admin bypasses route role lists.
+    if (normalizedRole === 'super_admin' || rawRole === 'super_admin') {
       return next();
     }
 
-    if (!allowedRoles.includes(userRole) && !allowedRoles.includes(req.user?.role?.toLowerCase())) {
+    if (!allowedRoles.has(normalizedRole) && !allowedRoles.has(rawRole)) {
       return sendError(res, 403, 'Forbidden: insufficient role');
     }
     next();

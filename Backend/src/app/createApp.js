@@ -14,6 +14,9 @@ const EmailService = require('../../utils/EmailService');
 const { registerRoutes } = require('./registerRoutes');
 const { getRuntimeMetadata } = require('../config/runtimeMetadata');
 const { getMongoRuntimeState } = require('../config/mongoRuntime');
+const requestContext = require('../observability/requestContext');
+const sentry = require('../observability/sentry');
+const queue = require('../queue');
 
 const buildHealthPayload = ({ nodeEnv, isMongoConnected, isMongoConfigured }) => {
   const runtime = getRuntimeMetadata();
@@ -81,15 +84,23 @@ function createApp({ nodeEnv = process.env.NODE_ENV || 'development' } = {}) {
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
 
+  // Request context first — every downstream log/Sentry breadcrumb references requestId.
+  app.use(requestContext.middleware());
+
+  // Sentry's request handler must come BEFORE any other middleware so it captures all
+  // routes. The wrapper no-ops when SENTRY_DSN is not set.
+  app.use(sentry.requestHandler());
+
   // Security Middlewares
   app.use(helmet());
   app.use(mongoSanitize());
   app.use(compression());
 
-  // Global Rate Limiting
+  // Global rate limiting — IP based, with skip for health probes. Per-tenant
+  // limits live alongside this and are applied by routers that need them.
   const limiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 300, // Limit each IP to 300 requests per windowMs
+    max: 300,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -97,8 +108,7 @@ function createApp({ nodeEnv = process.env.NODE_ENV || 'development' } = {}) {
       message: 'Too many requests from this IP. Please try again later.',
     },
     skip: (req) => {
-      // Optional: skip rate limiting for internal/specific paths if needed
-      return req.path === '/health' || req.path === '/';
+      return req.path === '/health' || req.path === '/' || req.path === '/api/health' || req.path === '/ready';
     },
   });
 
@@ -174,6 +184,26 @@ function createApp({ nodeEnv = process.env.NODE_ENV || 'development' } = {}) {
     res.status(payload.status === 'degraded' ? 503 : 200).json(payload);
   });
 
+  // Readiness probe — distinct from /health: returns 200 only when the process can serve
+  // traffic right now (Mongo connected + email layer not error). Use this for Kubernetes
+  // readinessProbe / load-balancer healthcheck.
+  app.get('/ready', (req, res) => {
+    const mongoose = require('mongoose');
+    const mongoReady = mongoose.connection.readyState === 1;
+    const emailReady = EmailService.getReadiness?.()?.mode !== 'error';
+    const queueReady = !queue.isEnabled() || queue.isHealthy?.() !== false;
+    const ok = mongoReady && emailReady && queueReady;
+    res.status(ok ? 200 : 503).json({
+      status: ok ? 'ready' : 'not_ready',
+      checks: {
+        mongo: mongoReady ? 'ready' : 'not_ready',
+        email: emailReady ? 'ready' : 'degraded',
+        queue: queue.isEnabled() ? (queueReady ? 'ready' : 'degraded') : 'not_configured',
+      },
+      timestamp: new Date().toISOString(),
+    });
+  });
+
   if (!isProduction) {
     app.get('/test', (req, res) => {
       res.json({ message: 'Test endpoint working', timestamp: new Date().toISOString() });
@@ -192,10 +222,21 @@ function createApp({ nodeEnv = process.env.NODE_ENV || 'development' } = {}) {
     });
   });
 
+  // Sentry's express error handler. In v8 setupExpressErrorHandler(app) installs
+  // the handler internally; in v7 we fall back to a manual middleware. Calling
+  // both registers two handlers — pick one.
+  sentry.setupExpress(app);
+
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
-    console.error('SERVER ERROR:', err);
     const statusCode = err.statusCode || err.status || 500;
+    // Don't double-log if Sentry already captured; log structured form for runbook visibility.
+    try {
+      const log = require('../observability/structuredLogger');
+      log.error({ msg: 'unhandled_request_error', statusCode, error: { name: err.name, message: err.message, stack: err.stack } });
+    } catch {
+      console.error('SERVER ERROR:', err);
+    }
     res.status(statusCode).json({
       success: false,
       message: err.message || 'Internal Server Error',

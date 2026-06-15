@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import ProfileHeader from '@/components/profile/ProfileHeader';
 import ProfileTabs from '@/components/profile/ProfileTabs';
+import PortalAccessPanel from '@/components/profile/PortalAccessPanel';
 import OverviewTab from '@/components/profile/tabs/OverviewTab';
 import CourseAiTab from '@/components/profile/tabs/CourseAiTab';
 import ActivityLogTab from '@/components/profile/tabs/ActivityLogTab';
@@ -195,6 +196,13 @@ const ClientProfile: React.FC<ClientProfileProps> = ({ id, type }) => {
               )}
             </div>
           </section>
+
+          {type === 'student' ? (
+            <PortalAccessPanel
+              studentId={id}
+              studentEmail={profileData?.profile?.email || profileData?.studentRecord?.email}
+            />
+          ) : null}
 
           <section className="ds-surface">
             <p className="text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-slate-500">

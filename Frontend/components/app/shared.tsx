@@ -1,8 +1,12 @@
 // @ts-nocheck
 'use client';
 
-import { AlertCircle, Inbox, Loader2 } from 'lucide-react';
+import { AlertCircle, Inbox, Loader2, ShieldOff } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useEffect } from 'react';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/context/AuthContext';
+import { hasPermission, hasRole, isPlatformOwner } from '@/lib/permissions';
 
 export const LEAD_STAGES = [
   { key: 'new', label: 'New' },
@@ -294,4 +298,66 @@ export function EmptyState({
       ) : null}
     </div>
   );
+}
+
+// Renders its children only when the current user matches the supplied roles or holds the
+// required permission. Otherwise it shows a denial state and (optionally) redirects after a
+// short delay so that staff stumbling into a wrong URL don't see UI built for someone else.
+//
+// Usage:
+//   <RequireRole roles={['counselor', 'counsellor']}>...</RequireRole>
+//   <RequireRole permission={{ module: 'visa', action: 'view' }}>...</RequireRole>
+//   <RequireRole roles={['visa_officer']} fallbackHref="/tenant/dashboard">...</RequireRole>
+export function RequireRole({
+  roles = [],
+  permission = null,
+  fallbackHref = null,
+  children,
+}: {
+  roles?: string | string[];
+  permission?: { module: string; action?: string } | null;
+  fallbackHref?: string | null;
+  children: any;
+}) {
+  const { user, isLoading } = useAuth() as { user: any; isLoading: boolean };
+  const router = useRouter();
+
+  const allowed = (() => {
+    if (!user) return false;
+    if (isPlatformOwner(user)) return true;
+    const matchesRole = !roles || (Array.isArray(roles) ? roles.length === 0 : !roles)
+      ? true
+      : hasRole(user, roles as any);
+    const matchesPermission = permission
+      ? hasPermission(user, permission.module as any, (permission.action || 'view') as any)
+      : true;
+    return matchesRole && matchesPermission;
+  })();
+
+  useEffect(() => {
+    if (!isLoading && !allowed && fallbackHref) {
+      const timer = window.setTimeout(() => router.replace(fallbackHref), 1500);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+  }, [isLoading, allowed, fallbackHref, router]);
+
+  if (isLoading) {
+    return <LoadingState label="Checking access..." />;
+  }
+  if (!allowed) {
+    return (
+      <div className="ds-empty-panel">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl border border-rose-200 bg-rose-50 text-rose-500 shadow-inner">
+          <ShieldOff className="h-6 w-6" />
+        </div>
+        <h3 className="mt-5 text-lg font-semibold text-slate-900">Access denied</h3>
+        <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-500">
+          You don't have permission to view this page. If you believe this is a mistake,
+          contact your administrator.
+        </p>
+      </div>
+    );
+  }
+  return children;
 }

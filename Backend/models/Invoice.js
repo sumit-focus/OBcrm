@@ -35,6 +35,12 @@ const paymentEntrySchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
     },
+    idempotencyKey: {
+      type: String,
+      trim: true,
+      maxlength: 120,
+      index: true,
+    },
   },
   {
     timestamps: true,

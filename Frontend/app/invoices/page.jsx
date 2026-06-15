@@ -2,7 +2,7 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Send, Wallet } from 'lucide-react';
+import { Ban, Plus, Send, Wallet } from 'lucide-react';
 import AppShell from '@/components/app/app-shell';
 import DataTable from '@/components/DataTable';
 import {
@@ -17,6 +17,7 @@ import {
 import OperationalWorkspaceHeader from '@/components/workspace/OperationalWorkspaceHeader';
 import { invoiceAPI, studentAPI } from '@/services/api';
 import { useAuth } from '@/context/AuthContext';
+import { useConfirm } from '@/components/ConfirmProvider';
 
 const defaultItem = () => ({ description: '', amount: '' });
 const defaultPaymentForm = (invoice = null) => ({
@@ -41,6 +42,7 @@ const getInvoiceDescription = (invoice) => {
 
 export default function InvoicesPage() {
   const { user } = useAuth();
+  const confirm = useConfirm();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showCreatePanel, setShowCreatePanel] = useState(false);
@@ -215,6 +217,28 @@ export default function InvoicesPage() {
         requestError?.response?.data?.message ||
           requestError?.message ||
           'Failed to mark invoice as paid.'
+      );
+    }
+  };
+
+  const voidInvoice = async (invoice) => {
+    const ok = await confirm({
+      title: `Void invoice ${invoice.invoiceNumber}?`,
+      message:
+        'Voiding this invoice cancels related pending or approved commissions for the same student or applicant. Already-paid commissions are kept and need a separate adjustment. This cannot be undone from the UI.',
+      confirmText: 'Void invoice',
+      cancelText: 'Keep invoice',
+      variant: 'danger',
+    });
+    if (!ok) return;
+    try {
+      await invoiceAPI.voidInvoice(invoice._id);
+      await loadInvoices();
+    } catch (requestError) {
+      setError(
+        requestError?.response?.data?.message ||
+          requestError?.message ||
+          'Failed to void invoice.'
       );
     }
   };
@@ -633,6 +657,16 @@ export default function InvoicesPage() {
                                     <Wallet className="h-4 w-4" />
                                     Settle balance
                                   </button>
+                                  {Number(row.paidAmount || 0) <= 0 ? (
+                                    <button
+                                      className="inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700 transition hover:bg-rose-100"
+                                      onClick={() => voidInvoice(row)}
+                                      type="button"
+                                    >
+                                      <Ban className="h-4 w-4" />
+                                      Void
+                                    </button>
+                                  ) : null}
                                 </>
                               ) : null}
                             </div>

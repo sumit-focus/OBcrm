@@ -145,10 +145,12 @@ const DEFAULT_ROLE_TEMPLATES = [
       {
         module: 'sales',
         actions: ['view', 'create', 'edit', 'comment', 'complete'],
-        scopes: [ACCESS_SCOPES.ASSIGNED_TO_ME, ACCESS_SCOPES.CREATED_BY_ME, ACCESS_SCOPES.TEAM],
+        // Sales reps see only what is assigned to them or that they created. TEAM scope is
+        // reserved for sales_manager and above — a junior rep should not see other reps' deals.
+        scopes: [ACCESS_SCOPES.ASSIGNED_TO_ME, ACCESS_SCOPES.CREATED_BY_ME],
       },
-      { module: 'dashboards', actions: ['view'], scopes: [ACCESS_SCOPES.ASSIGNED_TO_ME, ACCESS_SCOPES.TEAM] },
-      { module: 'notifications', actions: ['view'], scopes: [ACCESS_SCOPES.ASSIGNED_TO_ME, ACCESS_SCOPES.TEAM] },
+      { module: 'dashboards', actions: ['view'], scopes: [ACCESS_SCOPES.ASSIGNED_TO_ME] },
+      { module: 'notifications', actions: ['view'], scopes: [ACCESS_SCOPES.ASSIGNED_TO_ME] },
     ],
   },
   {

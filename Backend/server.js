@@ -1,6 +1,19 @@
+// Load .env early so SENTRY_DSN, REDIS_URL, AWS_*, etc. are visible to the
+// observability / queue / storage modules during their lazy init. The full
+// loadEnv() Joi validation still runs further down — calling dotenv twice is
+// idempotent.
+require('dotenv').config();
+
+// Sentry must be initialised before anything else so it can wrap unhandled exceptions
+// from our own modules. The init call no-ops cleanly when SENTRY_DSN is unset or
+// @sentry/node is not installed.
+require('./src/observability/sentry').init();
+
 const mongoose = require('mongoose');
 const { setTimeout: delay } = require('timers/promises');
 const { initSocket } = require('./sockets/chatSocket');
+const queue = require('./src/queue');
+const observability = require('./src/observability/sentry');
 const {
   startReminderScheduler,
   stopReminderSchedulers,
@@ -41,14 +54,16 @@ process.on('uncaughtException', (err) => {
   console.error('UNCAUGHT EXCEPTION! Shutting down...');
   console.error(err.name, err.message);
   console.error(err.stack);
-  process.exit(1);
+  observability.captureException(err, { module: 'process.uncaughtException' });
+  observability.flush(2000).finally(() => process.exit(1));
 });
 
 process.on('unhandledRejection', (err) => {
   console.error('UNHANDLED REJECTION! Shutting down...');
-  console.error(err.name, err.message);
-  console.error(err.stack);
-  process.exit(1);
+  console.error(err?.name || 'UnhandledRejection', err?.message);
+  console.error(err?.stack);
+  observability.captureException(err, { module: 'process.unhandledRejection' });
+  observability.flush(2000).finally(() => process.exit(1));
 });
 
 const { app, allowedOrigins } = createApp({ nodeEnv: NODE_ENV });
@@ -295,10 +310,14 @@ const shutdown = async (signal) => {
     }
 
     await closeHttpServer();
+    await queue.shutdown();
+    await observability.flush(2000);
     await closeMongoConnection();
     process.exit(0);
   } catch (error) {
     console.error('Graceful shutdown failed.', error);
+    observability.captureException(error, { module: 'shutdown' });
+    await observability.flush(1000);
     process.exit(1);
   }
 };
@@ -330,6 +349,10 @@ const startServer = async () => {
   });
 
   io = initSocket(server);
+
+  // Start the BullMQ workers if the queue infrastructure is configured. No-op otherwise.
+  queue.startWorkers();
+
   void EmailService.reportStartupStatus({
     failOnError: false,
     verifySmtp: NODE_ENV === 'production',

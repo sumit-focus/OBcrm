@@ -43,6 +43,7 @@ const registerRoutes = (app) => {
   const followUpRoutes = require('../../routes/followUp.routes');
   const monitoringRoutes = require('../../routes/monitoring.routes');
   const automationRoutes = require('../../routes/automation.routes');
+  const emailWebhookRoutes = require('../../routes/emailWebhook.routes');
 
   app.use('/api/auth', authRoutes);
   app.use('/api/students', studentRoutes);
@@ -88,6 +89,8 @@ const registerRoutes = (app) => {
   app.use('/api/follow-ups', followUpRoutes);
   app.use('/api/monitoring', monitoringRoutes);
   app.use('/api/automations', automationRoutes);
+  // Provider webhook endpoints — public (verified via signature/token in the controller).
+  app.use('/api/email/events', emailWebhookRoutes);
 };
 
 module.exports = {

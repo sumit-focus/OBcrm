@@ -45,6 +45,12 @@ export default function BillingPage() {
   const featureAccess = subscription?.featureAccess || {};
   const subscriptionInvoices = billing?.subscriptionInvoices || [];
   const recentOperationalInvoices = billing?.recentInvoices || [];
+  const operationalByCurrency = Array.isArray(billing?.invoiceSummary?.byCurrency)
+    ? billing.invoiceSummary.byCurrency
+    : [];
+  const commissionByCurrency = Array.isArray(billing?.commissionSummary?.byCurrency)
+    ? billing.commissionSummary.byCurrency
+    : [];
 
   const cards = [
     {
@@ -212,6 +218,51 @@ export default function BillingPage() {
                         No owner-issued subscription invoices are available yet.
                       </p>
                     )}
+
+                    {operationalByCurrency.length || commissionByCurrency.length ? (
+                      <div className="rounded-3xl border border-slate-200 p-4">
+                        <p className="text-sm font-semibold text-slate-900">
+                          Totals by currency
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          Mixed-currency totals are kept separate so they remain meaningful.
+                        </p>
+                        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                          {operationalByCurrency.map((bucket) => (
+                            <div
+                              key={`invoice-${bucket.currency}`}
+                              className="rounded-2xl bg-slate-50 px-4 py-3"
+                            >
+                              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+                                Invoices ({bucket.currency})
+                              </p>
+                              <p className="mt-1 text-base font-semibold text-slate-900">
+                                {formatCurrency(bucket.total || 0, bucket.currency)}
+                              </p>
+                              <p className="text-xs text-slate-500">
+                                Paid {formatCurrency(bucket.paid || 0, bucket.currency)} / Outstanding {formatCurrency(bucket.outstanding || 0, bucket.currency)}
+                              </p>
+                            </div>
+                          ))}
+                          {commissionByCurrency.map((bucket) => (
+                            <div
+                              key={`commission-${bucket.currency}`}
+                              className="rounded-2xl bg-slate-50 px-4 py-3"
+                            >
+                              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+                                Commissions ({bucket.currency})
+                              </p>
+                              <p className="mt-1 text-base font-semibold text-slate-900">
+                                {formatCurrency(bucket.total || 0, bucket.currency)}
+                              </p>
+                              <p className="text-xs text-slate-500">
+                                Paid {formatCurrency(bucket.paid || 0, bucket.currency)} / Pending {formatCurrency(bucket.pending || 0, bucket.currency)}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : null}
 
                     {recentOperationalInvoices.length ? (
                       <div className="rounded-3xl border border-slate-200 p-4">

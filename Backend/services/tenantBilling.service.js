@@ -257,6 +257,7 @@ const createTenantBillingInvoice = async ({
   companyId,
   payload = {},
   actorUserId = null,
+  idempotencyKey = null,
 }) => {
   const [company, subscription] = await Promise.all([
     Company.findById(companyId),
@@ -265,6 +266,26 @@ const createTenantBillingInvoice = async ({
 
   if (!company || !subscription) {
     throw new Error('Tenant billing context not found');
+  }
+
+  // If an idempotency key is supplied, return the prior invoice instead of creating a duplicate.
+  const sanitizedIdempotencyKey = idempotencyKey
+    ? String(idempotencyKey).trim().slice(0, 120)
+    : '';
+  if (sanitizedIdempotencyKey) {
+    const existing = await TenantBillingInvoice.findOne({
+      companyId,
+      'metadata.idempotencyKey': sanitizedIdempotencyKey,
+    });
+    if (existing) {
+      const synced = await syncTenantBillingState(companyId);
+      return {
+        invoice: existing,
+        billingProfile: synced.billingProfile,
+        summary: synced.summary,
+        replayed: true,
+      };
+    }
   }
 
   const billingProfile = await ensureBillingProfile(company);
@@ -305,7 +326,10 @@ const createTenantBillingInvoice = async ({
         : normalizeDateValue(payload.paidAt),
     status,
     notes: String(payload.notes || '').trim(),
-    metadata: payload.metadata && typeof payload.metadata === 'object' ? payload.metadata : {},
+    metadata: {
+      ...(payload.metadata && typeof payload.metadata === 'object' ? payload.metadata : {}),
+      ...(sanitizedIdempotencyKey ? { idempotencyKey: sanitizedIdempotencyKey } : {}),
+    },
   });
 
   const synced = await syncTenantBillingState(companyId);

@@ -158,12 +158,9 @@ exports.submitApplication = asyncHandler(async (req, res) => {
 
 exports.approveVisa = asyncHandler(async (req, res) => {
   const { validFrom, validTo } = req.body;
-  const visa = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId });
-  if (!visa) return sendError(res, 404, 'Visa application not found');
-
-  visa.currentStage = 'approved';
-  visa.status = 'completed';
-  visa.decision = {
+  // Atomic transition: only flip to approved if no decision has already been recorded.
+  // This prevents two concurrent decisions from clobbering each other.
+  const decisionPayload = {
     decision: 'approved',
     decisionDate: new Date(),
     visaValidFrom: validFrom ? new Date(validFrom) : null,
@@ -171,6 +168,28 @@ exports.approveVisa = asyncHandler(async (req, res) => {
     recordedBy: req.user?._id,
     recordedAt: new Date(),
   };
+
+  const visa = await VisaApplication.findOneAndUpdate(
+    {
+      _id: req.params.id,
+      companyId: req.companyId,
+      $or: [{ 'decision.decision': { $exists: false } }, { 'decision.decision': null }, { 'decision.decision': '' }],
+    },
+    {
+      $set: {
+        currentStage: 'approved',
+        status: 'completed',
+        decision: decisionPayload,
+      },
+    },
+    { new: true }
+  );
+
+  if (!visa) {
+    const existing = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId }).select('_id decision').lean();
+    if (!existing) return sendError(res, 404, 'Visa application not found');
+    return sendError(res, 409, 'Visa decision has already been recorded');
+  }
 
   visaService.addTimeline(visa, 'approved', 'Visa approved! 🎉', req.user?._id, { validFrom, validTo });
   await visa.save();
@@ -187,11 +206,7 @@ exports.approveVisa = asyncHandler(async (req, res) => {
 
 exports.rejectVisa = asyncHandler(async (req, res) => {
   const { rejectionReason, rejectionCategory, appealDeadline } = req.body;
-  const visa = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId });
-  if (!visa) return sendError(res, 404, 'Visa application not found');
-
-  visa.currentStage = 'rejected';
-  visa.decision = {
+  const decisionPayload = {
     decision: 'rejected',
     decisionDate: new Date(),
     rejectionReason,
@@ -200,6 +215,27 @@ exports.rejectVisa = asyncHandler(async (req, res) => {
     recordedBy: req.user?._id,
     recordedAt: new Date(),
   };
+
+  const visa = await VisaApplication.findOneAndUpdate(
+    {
+      _id: req.params.id,
+      companyId: req.companyId,
+      $or: [{ 'decision.decision': { $exists: false } }, { 'decision.decision': null }, { 'decision.decision': '' }],
+    },
+    {
+      $set: {
+        currentStage: 'rejected',
+        decision: decisionPayload,
+      },
+    },
+    { new: true }
+  );
+
+  if (!visa) {
+    const existing = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId }).select('_id decision').lean();
+    if (!existing) return sendError(res, 404, 'Visa application not found');
+    return sendError(res, 409, 'Visa decision has already been recorded');
+  }
 
   visaService.addTimeline(visa, 'rejected', `Visa rejected: ${rejectionReason}`, req.user?._id);
   await visa.save();
@@ -450,11 +486,86 @@ exports.getVisaDashboard = asyncHandler(async (req, res) => {
 });
 
 exports.appealVisa = asyncHandler(async (req, res) => {
-  res.status(501).json({ message: 'Not implemented yet' });
+  const { reason, deadline, notes } = req.body;
+  if (!reason) return sendError(res, 400, 'Appeal reason is required');
+
+  // Atomic transition: only allow appeal when the application is currently rejected.
+  const visa = await VisaApplication.findOneAndUpdate(
+    {
+      _id: req.params.id,
+      companyId: req.companyId,
+      'decision.decision': 'rejected',
+    },
+    {
+      $set: {
+        currentStage: 'appeal_in_progress',
+        'decision.appealStatus': 'pending',
+        'decision.appealReason': String(reason).slice(0, 1000),
+        'decision.appealDeadline': deadline ? new Date(deadline) : null,
+        'decision.appealedAt': new Date(),
+        'decision.appealedBy': req.user?._id,
+      },
+    },
+    { new: true }
+  );
+
+  if (!visa) {
+    const existing = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId }).select('_id decision').lean();
+    if (!existing) return sendError(res, 404, 'Visa application not found');
+    return sendError(res, 409, 'Only rejected applications can be appealed');
+  }
+
+  if (notes) {
+    visa.notes.push({ content: `Appeal filed: ${notes}`, createdBy: req.user?._id });
+  }
+  visaService.addTimeline(visa, 'appeal_in_progress', `Appeal submitted: ${reason}`, req.user?._id, { deadline });
+  await visa.save();
+  await visaService.logActivity(req.companyId, visa._id, 'appeal_submitted', 'Visa appeal submitted', req.user?._id);
+
+  sendSuccess(res, 200, 'Visa appeal submitted', { visa });
 });
 
 exports.completePredeparture = asyncHandler(async (req, res) => {
-  res.status(501).json({ message: 'Not implemented yet' });
+  const { notes } = req.body;
+  const visa = await VisaApplication.findOneAndUpdate(
+    {
+      _id: req.params.id,
+      companyId: req.companyId,
+      'decision.decision': 'approved',
+    },
+    {
+      $set: {
+        currentStage: 'pre_departure_complete',
+        status: 'completed',
+        preDepartureCompletedAt: new Date(),
+        preDepartureCompletedBy: req.user?._id,
+      },
+    },
+    { new: true }
+  );
+
+  if (!visa) {
+    const existing = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId }).select('_id decision').lean();
+    if (!existing) return sendError(res, 404, 'Visa application not found');
+    return sendError(res, 409, 'Pre-departure can only be completed for approved applications');
+  }
+
+  visaService.addTimeline(
+    visa,
+    'pre_departure_complete',
+    notes ? `Pre-departure completed: ${notes}` : 'Pre-departure handoff completed',
+    req.user?._id
+  );
+  await visa.save();
+  await visaService.logActivity(
+    req.companyId,
+    visa._id,
+    'pre_departure_completed',
+    'Pre-departure handoff complete',
+    req.user?._id
+  );
+
+  sendSuccess(res, 200, 'Pre-departure marked complete', { visa });
 });
 
 exports.addChecklistItem = asyncHandler(async (req, res) => {
@@ -478,9 +589,53 @@ exports.completeInterview = asyncHandler(async (req, res) => {
 });
 
 exports.scheduleBiometrics = asyncHandler(async (req, res) => {
-  res.status(501).json({ message: 'Not implemented yet' });
+  const { scheduledAt, location, notes } = req.body;
+  if (!scheduledAt) return sendError(res, 400, 'Biometrics appointment date is required');
+
+  const visa = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId });
+  if (!visa) return sendError(res, 404, 'Visa application not found');
+
+  visa.currentStage = 'biometrics_scheduled';
+  visa.biometrics = {
+    ...(visa.biometrics ? (visa.biometrics.toObject?.() || visa.biometrics) : {}),
+    scheduledAt: new Date(scheduledAt),
+    location: location ? String(location).slice(0, 240) : '',
+    completed: false,
+    scheduledBy: req.user?._id,
+  };
+
+  visaService.addTimeline(visa, 'biometrics_scheduled', `Biometrics scheduled for ${new Date(scheduledAt).toISOString()}`, req.user?._id, { location });
+  if (notes) {
+    visa.notes.push({ content: `Biometrics: ${notes}`, createdBy: req.user?._id });
+  }
+  await visa.save();
+  await visaService.logActivity(req.companyId, visa._id, 'biometrics_scheduled', 'Biometrics appointment scheduled', req.user?._id);
+
+  sendSuccess(res, 200, 'Biometrics scheduled', { visa });
 });
 
 exports.completeBiometrics = asyncHandler(async (req, res) => {
-  res.status(501).json({ message: 'Not implemented yet' });
+  const { notes } = req.body;
+  const visa = await VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId });
+  if (!visa) return sendError(res, 404, 'Visa application not found');
+  if (!visa.biometrics?.scheduledAt) {
+    return sendError(res, 409, 'Schedule biometrics before marking them complete');
+  }
+
+  visa.currentStage = 'biometrics_done';
+  visa.biometrics = {
+    ...(visa.biometrics.toObject?.() || visa.biometrics),
+    completed: true,
+    completedAt: new Date(),
+    completedBy: req.user?._id,
+  };
+
+  visaService.addTimeline(visa, 'biometrics_done', 'Biometrics completed', req.user?._id);
+  if (notes) {
+    visa.notes.push({ content: `Biometrics complete: ${notes}`, createdBy: req.user?._id });
+  }
+  await visa.save();
+  await visaService.logActivity(req.companyId, visa._id, 'biometrics_completed', 'Biometrics completed', req.user?._id);
+
+  sendSuccess(res, 200, 'Biometrics completed', { visa });
 });

@@ -8,6 +8,10 @@ const StudentTestScore = require('../models/StudentTestScore');
 const CareerInterestProfile = require('../models/CareerInterestProfile');
 const CourseRecommendation = require('../models/CourseRecommendation');
 const { calculateMatchScore } = require('../utils/courseAi.util');
+const {
+  buildScopedClause,
+  mergeFiltersWithAnd,
+} = require('../services/accessControl.service');
 
 const normalizeString = (value) => String(value || '').trim();
 
@@ -33,16 +37,27 @@ const normalizeDesiredLevel = (value) => {
 
 const buildProfileQuery = (id, type) => (type === 'student' ? { studentId: id } : { leadId: id });
 
-const loadCourseAiTarget = async ({ companyId, id, type }) => {
+const loadCourseAiTarget = async ({ user, companyId, id, type }) => {
   if (!mongoose.Types.ObjectId.isValid(id)) {
     return null;
   }
 
-  if (type === 'student') {
-    return Student.findOne({ _id: id, companyId }).lean();
-  }
+  // Apply the same per-role scope used for leads/students elsewhere so a counsellor cannot
+  // pull recommendations for a lead or student they are not assigned to or do not have
+  // branch access to.
+  const moduleKey = type === 'student' ? 'students' : 'leads';
+  const scopeClause = await buildScopedClause(user, moduleKey, {
+    branchField: 'branchId',
+    assigneeFields:
+      type === 'student'
+        ? ['assignedCounselor', 'assignedTo']
+        : ['assignedCounsellor', 'assignedTo', 'primaryAssigneeId'],
+    creatorFields: ['createdByUser'],
+    ownerFields: type === 'lead' ? ['ownerUserId'] : [],
+  });
 
-  return Lead.findOne({ _id: id, companyId }).lean();
+  const filter = mergeFiltersWithAnd({ _id: id, companyId }, scopeClause);
+  return type === 'student' ? Student.findOne(filter).lean() : Lead.findOne(filter).lean();
 };
 
 const buildCareerFallback = (target = {}) => ({
@@ -182,6 +197,7 @@ exports.generateRecommendations = async (req, res) => {
     const queryObj = buildProfileQuery(id, type);
 
     const target = await loadCourseAiTarget({
+      user: req.user,
       companyId: req.companyId,
       id,
       type,
@@ -282,6 +298,7 @@ exports.getRecommendations = async (req, res) => {
     const queryObj = buildProfileQuery(id, type);
 
     const target = await loadCourseAiTarget({
+      user: req.user,
       companyId: req.companyId,
       id,
       type,

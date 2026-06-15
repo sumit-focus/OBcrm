@@ -1,64 +1,59 @@
 const express = require('express');
 const router = express.Router();
 const ctrl = require('../controllers/visa.controller');
-const { protect } = require('../middleware/AuthMiddleware');
+const {
+  protect,
+  restrict,
+  requirePermission,
+} = require('../middleware/AuthMiddleware');
 
 router.use(protect);
 
-// ─── Visa Rules ───────────────────────────────────────────────────────────────
-router.get('/rules', ctrl.getVisaRules);
-router.post('/rules', ctrl.createVisaRule);
-router.get('/rules/country/:countryCode', ctrl.getVisaRuleByCountry);
-router.get('/rules/:id', ctrl.getVisaRuleById);
-router.put('/rules/:id', ctrl.updateVisaRule);
-router.delete('/rules/:id', ctrl.deleteVisaRule);
+const visaStaffRoles = ['admin', 'tenant_admin', 'head_office_admin', 'visa_officer', 'manager', 'branch_manager'];
+const visaAdminRoles = ['admin', 'tenant_admin', 'head_office_admin'];
+
+// ─── Visa Rules (admin-managed) ──────────────────────────────────────────────
+router.get('/rules', requirePermission('visa', 'view'), ctrl.getVisaRules);
+router.post('/rules', restrict(...visaAdminRoles), requirePermission('visa', 'manage'), ctrl.createVisaRule);
+router.get('/rules/country/:countryCode', requirePermission('visa', 'view'), ctrl.getVisaRuleByCountry);
+router.get('/rules/:id', requirePermission('visa', 'view'), ctrl.getVisaRuleById);
+router.put('/rules/:id', restrict(...visaAdminRoles), requirePermission('visa', 'manage'), ctrl.updateVisaRule);
+router.delete('/rules/:id', restrict(...visaAdminRoles), requirePermission('visa', 'manage'), ctrl.deleteVisaRule);
 
 // ─── Dashboard ────────────────────────────────────────────────────────────────
-router.get('/dashboard', ctrl.getVisaDashboard);
+router.get('/dashboard', requirePermission('visa', 'view'), ctrl.getVisaDashboard);
 
 // ─── Visa Applications (CRUD) ─────────────────────────────────────────────────
-router.get('/', ctrl.getVisaApplications);
-router.post('/', ctrl.createVisaApplication);
-router.get('/:id', ctrl.getVisaApplicationById);
-router.put('/:id', ctrl.updateVisaApplication);
-router.delete('/:id', ctrl.deleteVisaApplication);
+router.get('/', requirePermission('visa', 'view'), ctrl.getVisaApplications);
+router.post('/', restrict(...visaStaffRoles), requirePermission('visa', 'create'), ctrl.createVisaApplication);
+router.get('/:id', requirePermission('visa', 'view'), ctrl.getVisaApplicationById);
+router.put('/:id', restrict(...visaStaffRoles), requirePermission('visa', 'edit'), ctrl.updateVisaApplication);
+router.delete('/:id', restrict(...visaAdminRoles), requirePermission('visa', 'delete'), ctrl.deleteVisaApplication);
 
-// ─── Workflow Actions ─────────────────────────────────────────────────────────
-router.post('/:id/generate-workflow', ctrl.generateWorkflow);
-router.post('/:id/update-stage', ctrl.updateStage);
-router.post('/:id/submit', ctrl.submitApplication);
-router.post('/:id/request-additional-docs', ctrl.requestAdditionalDocs);
-router.post('/:id/approve', ctrl.approveVisa);
-router.post('/:id/reject', ctrl.rejectVisa);
-router.post('/:id/appeal', ctrl.appealVisa);
-router.post('/:id/predeparture-complete', ctrl.completePredeparture);
+// ─── Workflow Actions (officer / admin only) ─────────────────────────────────
+router.post('/:id/generate-workflow', restrict(...visaStaffRoles), requirePermission('visa', 'edit'), ctrl.generateWorkflow);
+router.post('/:id/update-stage', restrict(...visaStaffRoles), requirePermission('visa', 'edit'), ctrl.updateStage);
+router.post('/:id/submit', restrict(...visaStaffRoles), requirePermission('visa', 'edit'), ctrl.submitApplication);
+router.post('/:id/request-additional-docs', restrict(...visaStaffRoles), requirePermission('visa', 'edit'), ctrl.requestAdditionalDocs);
+router.post('/:id/approve', restrict(...visaStaffRoles), requirePermission('visa', 'approve'), ctrl.approveVisa);
+router.post('/:id/reject', restrict(...visaStaffRoles), requirePermission('visa', 'approve'), ctrl.rejectVisa);
+router.post('/:id/appeal', restrict(...visaStaffRoles), requirePermission('visa', 'edit'), ctrl.appealVisa);
+router.post('/:id/predeparture-complete', restrict(...visaStaffRoles), requirePermission('visa', 'edit'), ctrl.completePredeparture);
 
-// ─── Checklist ────────────────────────────────────────────────────────────────
-router.get('/:id/checklist', ctrl.getChecklist);
-router.post('/:id/checklist/item', ctrl.addChecklistItem);
-router.put('/:id/checklist/item/:itemId', ctrl.updateChecklistItem);
-router.post('/:id/checklist/verify/:itemId', ctrl.verifyChecklistItem);
-router.post('/:id/checklist/reject/:itemId', ctrl.rejectChecklistItem);
+// ─── Biometrics (no dedicated sub-router; kept here) ─────────────────────────
+router.post('/:id/biometrics/schedule', restrict(...visaStaffRoles), requirePermission('visa', 'edit'), ctrl.scheduleBiometrics);
+router.post('/:id/biometrics/complete', restrict(...visaStaffRoles), requirePermission('visa', 'edit'), ctrl.completeBiometrics);
 
-// ─── Financial Assessment ─────────────────────────────────────────────────────
-router.get('/:id/financial-assessment', ctrl.getFinancialAssessment);
-router.post('/:id/financial-assessment', ctrl.saveFinancialAssessment);
-router.post('/:id/financial-assessment/recalculate', ctrl.recalculateFinancial);
-
-// ─── Interview / Biometrics ───────────────────────────────────────────────────
-router.post('/:id/interview/schedule', ctrl.scheduleInterview);
-router.post('/:id/interview/complete', ctrl.completeInterview);
-router.post('/:id/biometrics/schedule', ctrl.scheduleBiometrics);
-router.post('/:id/biometrics/complete', ctrl.completeBiometrics);
-
-// ─── Risk Assessment ──────────────────────────────────────────────────────────
-router.post('/:id/risk-assessment', ctrl.runRiskAssessment);
+// Checklist, Financial Assessment, Interview, Risk Assessment, and Export are served by the
+// dedicated sub-routers under /api/visa-applications/:id/{checklist,financial,interview,risk,export}.
+// They are intentionally NOT re-declared here to avoid two controllers writing different
+// collections for the same URL.
 
 // ─── Email AI Tracking ────────────────────────────────────────────────────────
-router.post('/:id/sync-emails', ctrl.syncVisaEmails);
-router.post('/:id/process-email-signals', ctrl.processVisaEmailSignals);
-router.post('/:id/link-email', ctrl.linkEmailToVisaCase);
-router.get('/:id/timeline', ctrl.getVisaTimeline);
-router.post('/:id/manual-override', ctrl.manualStatusOverride);
+router.post('/:id/sync-emails', restrict(...visaStaffRoles), requirePermission('visa', 'edit'), ctrl.syncVisaEmails);
+router.post('/:id/process-email-signals', restrict(...visaStaffRoles), requirePermission('visa', 'edit'), ctrl.processVisaEmailSignals);
+router.post('/:id/link-email', restrict(...visaStaffRoles), requirePermission('visa', 'edit'), ctrl.linkEmailToVisaCase);
+router.get('/:id/timeline', requirePermission('visa', 'view'), ctrl.getVisaTimeline);
+router.post('/:id/manual-override', restrict(...visaAdminRoles), requirePermission('visa', 'manage'), ctrl.manualStatusOverride);
 
 module.exports = router;

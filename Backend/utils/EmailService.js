@@ -894,6 +894,41 @@ class EmailService {
     });
   }
 
+  // Provider-pluggable entry point. Routes through src/email/providers.js which
+  // selects SMTP / SendGrid / Postmark based on EMAIL_PROVIDER env (or auto-
+  // detects based on present API keys). The queue's `email.send` job calls this.
+  static async dispatch(payload = {}) {
+    // eslint-disable-next-line global-require
+    const providers = require('../src/email/providers');
+    const config = EmailService._getConfig();
+    return providers.dispatch({
+      from: payload.from || config.from,
+      to: payload.to,
+      cc: payload.cc,
+      bcc: payload.bcc,
+      replyTo: payload.replyTo,
+      subject: payload.subject,
+      html: payload.html,
+      text: payload.text,
+      headers: payload.headers,
+      attachments: payload.attachments,
+      tags: payload.tags,
+      metadata: payload.metadata,
+      operation: payload.operation || 'dispatch',
+    });
+  }
+
+  // High-level helper: enqueue when the queue is configured, send synchronously
+  // otherwise. Use this from request handlers to keep the request thread fast.
+  static async enqueueOrSend(payload = {}) {
+    // eslint-disable-next-line global-require
+    const queue = require('../src/queue');
+    if (queue.isEnabled()) {
+      return queue.enqueue(queue.QUEUE_NAMES.EMAIL, 'email.send', payload);
+    }
+    return EmailService.dispatch(payload);
+  }
+
   static async sendInvoice(to, invoiceData, pdfPath) {
     const templatePath = path.join(__dirname, '../templates/invoice_email.ejs');
     const html = fs.existsSync(templatePath)

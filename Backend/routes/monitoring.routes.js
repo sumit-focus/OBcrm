@@ -1,10 +1,13 @@
 const express = require('express');
 const router = express.Router();
 const monitoringController = require('../controllers/monitoring.controller');
-const { protect } = require('../middleware/AuthMiddleware');
+const { protect, restrict } = require('../middleware/AuthMiddleware');
+const { checkSuperAdmin } = require('../middleware/authorize');
 
-// Apply authentication middleware
+// Monitoring is platform-only: it surfaces server-wide error logs.
 router.use(protect);
+router.use(restrict('super_admin', 'super_admin_manager'));
+router.use(checkSuperAdmin);
 
 // GET /api/monitoring/errors - Get error statistics
 router.get('/errors', monitoringController.getErrorStats);

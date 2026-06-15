@@ -548,33 +548,68 @@ exports.getBillingOverview = async (req, res) => {
       getTenantBillingInvoices(req.companyId, { limit: 20 }),
     ]);
 
-    const invoiceSummary = invoices.reduce(
-      (accumulator, invoice) => {
-        accumulator.total += Number(invoice.totalAmount || 0);
-        if (invoice.status === 'paid') {
-          accumulator.paid += Number(invoice.totalAmount || 0);
-        }
-        if (['sent', 'draft', 'overdue', 'partially-paid'].includes(invoice.status)) {
-          accumulator.outstanding += Number(invoice.totalAmount || 0);
-        }
-        return accumulator;
-      },
-      { total: 0, paid: 0, outstanding: 0 }
-    );
+    // Group totals by currency so we don't naively add USD + GBP into a meaningless number.
+    // Each currency keeps its own aggregate; the consumer renders them as distinct rows.
+    const addToCurrencyBucket = (bucket, currency, key, amount) => {
+      const code = String(currency || 'USD').trim().toUpperCase() || 'USD';
+      if (!bucket[code]) {
+        bucket[code] = { currency: code, total: 0, paid: 0, outstanding: 0, pending: 0 };
+      }
+      bucket[code][key] = (bucket[code][key] || 0) + Number(amount || 0);
+    };
 
-    const commissionSummary = commissions.reduce(
-      (accumulator, commission) => {
-        accumulator.total += Number(commission.amount || 0);
-        if (commission.status === 'paid') {
-          accumulator.paid += Number(commission.amount || 0);
-        }
-        if (commission.status === 'pending') {
-          accumulator.pending += Number(commission.amount || 0);
-        }
-        return accumulator;
-      },
-      { total: 0, paid: 0, pending: 0 }
-    );
+    const invoiceByCurrency = {};
+    invoices.forEach((invoice) => {
+      const amount = Number(invoice.totalAmount || 0);
+      addToCurrencyBucket(invoiceByCurrency, invoice.currency, 'total', amount);
+      if (invoice.status === 'paid') {
+        addToCurrencyBucket(invoiceByCurrency, invoice.currency, 'paid', amount);
+      }
+      if (['sent', 'draft', 'overdue', 'partially-paid'].includes(invoice.status)) {
+        addToCurrencyBucket(invoiceByCurrency, invoice.currency, 'outstanding', amount);
+      }
+    });
+
+    const commissionByCurrency = {};
+    commissions.forEach((commission) => {
+      const amount = Number(commission.amount || 0);
+      const currency = commission.currency || commission.metadata?.currency || 'USD';
+      addToCurrencyBucket(commissionByCurrency, currency, 'total', amount);
+      if (commission.status === 'paid') {
+        addToCurrencyBucket(commissionByCurrency, currency, 'paid', amount);
+      }
+      if (commission.status === 'pending') {
+        addToCurrencyBucket(commissionByCurrency, currency, 'pending', amount);
+      }
+    });
+
+    const invoiceSummary = {
+      byCurrency: Object.values(invoiceByCurrency),
+      // Legacy single-figure summary kept for backwards compatibility with older UI clients;
+      // only safe to read when all invoices share one currency.
+      total: 0,
+      paid: 0,
+      outstanding: 0,
+    };
+    const commissionSummary = {
+      byCurrency: Object.values(commissionByCurrency),
+      total: 0,
+      paid: 0,
+      pending: 0,
+    };
+
+    if (invoiceSummary.byCurrency.length === 1) {
+      const single = invoiceSummary.byCurrency[0];
+      invoiceSummary.total = single.total;
+      invoiceSummary.paid = single.paid;
+      invoiceSummary.outstanding = single.outstanding;
+    }
+    if (commissionSummary.byCurrency.length === 1) {
+      const single = commissionSummary.byCurrency[0];
+      commissionSummary.total = single.total;
+      commissionSummary.paid = single.paid;
+      commissionSummary.pending = single.pending;
+    }
 
     return sendSuccess(res, 200, 'Billing overview fetched successfully', {
       subscription,

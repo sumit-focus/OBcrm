@@ -160,15 +160,30 @@ export const intelligenceAPI = {
   getSharedIntelligenceReport: (token: string) => apiClient.get(`/intelligence/share/${token}`),
 };
 
+// Generate a stable Idempotency-Key for write operations that should not be repeated by a
+// retry / double-click. Uses crypto.randomUUID when available; falls back to a timestamp+rand
+// pair for older browsers. Caller may pass its own key to coordinate retries explicitly.
+const buildIdempotencyKey = (override?: string) => {
+  if (override) return String(override).slice(0, 120);
+  if (typeof globalThis !== 'undefined' && globalThis.crypto?.randomUUID) {
+    return globalThis.crypto.randomUUID();
+  }
+  return `idem-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+};
+
 export const invoiceAPI = {
   getInvoices: (params?: Params) => apiClient.get('/invoices', { params }),
   createInvoice: (data: Data) => apiClient.post('/invoices', data),
-  recordPayment: (id: string, data: Data) => apiClient.post(`/invoices/${id}/payments`, data),
+  recordPayment: (id: string, data: Data, idempotencyKey?: string) =>
+    apiClient.post(`/invoices/${id}/payments`, data, {
+      headers: { 'Idempotency-Key': buildIdempotencyKey(idempotencyKey) },
+    }),
   updateStatus: (id: string, status: string, paymentMethod?: string) =>
     apiClient.patch(`/invoices/${id}/status`, {
       status,
       ...(paymentMethod ? { paymentMethod } : {}),
     }),
+  voidInvoice: (id: string) => apiClient.patch(`/invoices/${id}/status`, { status: 'void' }),
   sendEmail: (id: string) => apiClient.post(`/invoices/${id}/send-email`),
 };
 
@@ -191,6 +206,25 @@ export const branchAPI = {
   getBranches: (params?: Params) => apiClient.get('/branches', { params }),
   createBranch: (data: Data) => apiClient.post('/branches', data),
   updateBranch: (id: string, data: Data) => apiClient.put(`/branches/${id}`, data),
+  deleteBranch: (id: string) => apiClient.delete(`/branches/${id}`),
+};
+
+export const clientProfileAPI = {
+  getProfile: (id: string, type: 'lead' | 'student' = 'lead') =>
+    apiClient.get(`/client-profile/${id}`, { params: { type } }),
+  addNote: (id: string, content: string, type: 'lead' | 'student' = 'lead', isInternal = true) =>
+    apiClient.post(`/client-profile/${id}/notes`, { content, isInternal }, { params: { type } }),
+  addCall: (id: string, payload: Data, type: 'lead' | 'student' = 'lead') =>
+    apiClient.post(`/client-profile/${id}/calls`, payload, { params: { type } }),
+  addVisit: (id: string, payload: Data, type: 'lead' | 'student' = 'lead') =>
+    apiClient.post(`/client-profile/${id}/visits`, payload, { params: { type } }),
+};
+
+export const documentAPI = {
+  uploadApplicantDocument: (applicantId: string, payload: Data) =>
+    apiClient.post(`/applicants/${applicantId}/documents`, payload),
+  updateApplicantDocument: (applicantId: string, documentId: string, payload: Data) =>
+    apiClient.patch(`/applicants/${applicantId}/documents/${documentId}`, payload),
 };
 
 export const authAPI = {
@@ -302,7 +336,27 @@ export const visaAPI = {
   updateStage: (id: string, data: Data) => apiClient.post(`/visa-applications/${id}/update-stage`, data),
   requestAdditionalDocs: (id: string, data: Data) =>
     apiClient.post(`/visa-applications/${id}/request-additional-docs`, data),
+  approve: (id: string, data?: Data) => apiClient.post(`/visa-applications/${id}/approve`, data || {}),
+  reject: (id: string, data: Data) => apiClient.post(`/visa-applications/${id}/reject`, data),
+  appeal: (id: string, data: Data) => apiClient.post(`/visa-applications/${id}/appeal`, data),
+  scheduleBiometrics: (id: string, data: Data) =>
+    apiClient.post(`/visa-applications/${id}/biometrics/schedule`, data),
+  completeBiometrics: (id: string, data?: Data) =>
+    apiClient.post(`/visa-applications/${id}/biometrics/complete`, data || {}),
+  scheduleInterview: (id: string, data: Data) =>
+    apiClient.post(`/visa-applications/${id}/interview/schedule`, data),
+  completeInterview: (id: string, data?: Data) =>
+    apiClient.post(`/visa-applications/${id}/interview/complete`, data || {}),
+  completePredeparture: (id: string, data?: Data) =>
+    apiClient.post(`/visa-applications/${id}/predeparture-complete`, data || {}),
+  getRisk: (id: string) => apiClient.get(`/visa-applications/${id}/risk`),
+  runRiskAssessment: (id: string, data?: Data) =>
+    apiClient.post(`/visa-applications/${id}/risk-assessment`, data || {}),
   getTimeline: (id: string) => apiClient.get(`/visa-applications/${id}/timeline`),
+  exportPDF: (id: string) =>
+    apiClient.get(`/visa-applications/${id}/export/pdf`, { responseType: 'blob' }),
+  exportExcel: (id: string) =>
+    apiClient.get(`/visa-applications/${id}/export/excel`, { responseType: 'blob' }),
 };
 
 export const chatAPI = {
@@ -398,6 +452,26 @@ export const portalAPI = {
       skipGlobalErrorEvent: true,
     }),
   createStudentAccess: (id: string, data: Data) => apiClient.post(`/portal/students/${id}/access`, data),
+  generateStudentAccess: (id: string, data?: Data) =>
+    apiClient.post(`/portal/students/${id}/generate-access`, data || {}),
+  getStudentAccess: (id: string) => apiClient.get(`/portal/students/${id}/access`),
+  setStudentAccessEnabled: (id: string, enabled: boolean) =>
+    apiClient.patch(`/portal/students/${id}/access`, { enabled }),
+  changeStudentPassword: (data: Data) =>
+    apiClient.post('/portal/student/change-password', data, {
+      skipAuthHandling: true,
+      skipGlobalErrorEvent: true,
+    }),
+  requestStudentReset: (data: Data) =>
+    apiClient.post('/portal/student/forgot-password', data, {
+      skipAuthHandling: true,
+      skipGlobalErrorEvent: true,
+    }),
+  resetStudentPassword: (data: Data) =>
+    apiClient.post('/portal/student/reset-password', data, {
+      skipAuthHandling: true,
+      skipGlobalErrorEvent: true,
+    }),
   createAgentAccess: (id: string, data: Data) => apiClient.post(`/portal/agents/${id}/access`, data),
 };
 

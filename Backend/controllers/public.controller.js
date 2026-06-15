@@ -404,13 +404,21 @@ exports.getQRCodeLanding = async (req, res) => {
     }
 
     const company = await Company.findById(qrCode.companyId).lean();
+    if (!company || !company.isActive) {
+      return sendError(res, 404, 'QR code not found');
+    }
     const branch = qrCode.branchId
       ? await Branch.findById(qrCode.branchId).lean()
       : qrCode.formId?.branchId
         ? await Branch.findById(qrCode.formId.branchId).lean()
         : null;
 
-    await QRCode.updateOne({ _id: qrCode._id }, { $inc: { scanCount: 1 } });
+    // Constrain the increment to the same tenant we just verified — defensive in case _id
+    // collides across tenants or a future rewrite drops the initial scope check.
+    await QRCode.updateOne(
+      { _id: qrCode._id, companyId: qrCode.companyId },
+      { $inc: { scanCount: 1 } }
+    );
 
     const frontendUrl = String(process.env.FRONTEND_URL || '').replace(/\/$/, '');
 

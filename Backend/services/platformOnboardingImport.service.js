@@ -1,5 +1,5 @@
 const Papa = require('papaparse');
-const XLSX = require('xlsx');
+const spreadsheet = require('../src/imports/spreadsheet');
 const Company = require('../models/Company');
 const Branch = require('../models/Branch');
 const User = require('../models/User');
@@ -194,35 +194,29 @@ const normalizeCsvRows = (rows = []) => {
   return groupedRows;
 };
 
-const parseImportFile = (file) => {
-  const extension = trimString(file.originalname).split('.').pop().toLowerCase();
+const parseImportFile = async (file) => {
+  // Routes through src/imports/spreadsheet.js. Multi-sheet xlsx maps each
+  // sheet to its section key. Single-sheet csv uses a `section` column to
+  // partition rows into sections (preserved from the legacy behaviour).
+  const { format, sheets } = await spreadsheet.readWorkbookBuffer(file.buffer, {
+    filename: file.originalname,
+    defaultValue: '',
+  });
 
-  if (extension === 'csv') {
-    const csvText = file.buffer.toString('utf8');
-    const parsed = Papa.parse(csvText, {
-      header: true,
-      skipEmptyLines: true,
-      transformHeader: (header) => trimString(header),
-    });
-    return normalizeCsvRows(parsed.data || []);
+  if (format === 'csv') {
+    const rows = sheets[Object.keys(sheets)[0]] || [];
+    return normalizeCsvRows(rows);
   }
 
-  if (['xlsx', 'xls', 'ods'].includes(extension)) {
-    const workbook = XLSX.read(file.buffer, { type: 'buffer' });
-    return workbook.SheetNames.reduce((accumulator, sheetName) => {
-      const sectionKey = normalizeSectionKey(sheetName);
-      if (!SECTION_KEYS.includes(sectionKey)) {
-        return accumulator;
-      }
-
-      accumulator[sectionKey] = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], {
-        defval: '',
-      });
-      return accumulator;
-    }, {});
-  }
-
-  throw new Error('Unsupported file type. Allowed: csv, xlsx, xls, ods.');
+  // xlsx: each worksheet whose name matches a known SECTION_KEYS entry becomes
+  // its own section. Unknown sheets are ignored.
+  const result = {};
+  Object.entries(sheets).forEach(([sheetName, rows]) => {
+    const sectionKey = normalizeSectionKey(sheetName);
+    if (!SECTION_KEYS.includes(sectionKey)) return;
+    result[sectionKey] = rows;
+  });
+  return result;
 };
 
 const parsePermissionString = (value) =>
@@ -486,19 +480,16 @@ const buildPreviewSnapshot = (sections, validationSummary) => {
   };
 };
 
-const generateTemplateBuffer = () => {
-  const workbook = XLSX.utils.book_new();
-
-  SECTION_DEFINITIONS.forEach((section) => {
-    const worksheet = XLSX.utils.json_to_sheet(section.sampleRows);
-    XLSX.utils.book_append_sheet(workbook, worksheet, section.sheetName);
-  });
-
-  return XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
-};
+const generateTemplateBuffer = async () =>
+  spreadsheet.writeWorkbookBuffer(
+    SECTION_DEFINITIONS.map((section) => ({
+      sheetName: section.sheetName,
+      sampleRows: section.sampleRows,
+    }))
+  );
 
 const createOnboardingBatchPreview = async ({ file, actorUserId }) => {
-  const rawSections = parseImportFile(file);
+  const rawSections = await parseImportFile(file);
   const normalizedSections = {
     tenant_profile: (rawSections.tenant_profile || []).map(normalizeTenantProfile),
     branches: (rawSections.branches || []).map(normalizeBranchRow),

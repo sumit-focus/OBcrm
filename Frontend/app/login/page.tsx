@@ -180,10 +180,16 @@ export default function LoginPage() {
 
       router.push(payload?.redirectPath || getDefaultWorkspacePath(authenticatedUser));
     } catch (requestError: unknown) {
-      if (axios.isAxiosError(requestError)) {
-        console.error(requestError.response?.data || requestError.message);
-      } else {
-        console.error(requestError);
+      // Avoid leaking raw API responses to the browser console in production. Only log
+      // diagnostic detail in development.
+      if (process.env.NODE_ENV !== 'production') {
+        if (axios.isAxiosError(requestError)) {
+          // eslint-disable-next-line no-console
+          console.warn('[login] auth failure:', requestError.response?.data || requestError.message);
+        } else {
+          // eslint-disable-next-line no-console
+          console.warn('[login] auth failure:', requestError);
+        }
       }
 
       setError(

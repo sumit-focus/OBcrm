@@ -27,10 +27,59 @@ const portalCredentialSchema = new mongoose.Schema(
       trim: true,
       index: true,
     },
+    username: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      default: '',
+      index: true,
+    },
     passwordHash: {
       type: String,
       required: true,
       select: false,
+    },
+    // Marks whether the subject has rotated the auto-generated password yet.
+    // The portal can surface a "change your password" nudge until this flips.
+    mustChangePassword: {
+      type: Boolean,
+      default: false,
+    },
+    credentialsSentAt: {
+      type: Date,
+      default: null,
+    },
+    passwordChangedAt: {
+      type: Date,
+      default: null,
+    },
+    passwordResetTokenHash: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    passwordResetExpiresAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+    disabledAt: {
+      type: Date,
+      default: null,
+    },
+    disabledByUser: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    // Bumped whenever the credential's authentication identity rotates
+    // (password change, password reset, admin re-issue, admin disable). All
+    // previously-issued JWTs encode the version they were minted against, so
+    // bumping this here invalidates them at next request without touching the
+    // JWT secret or maintaining a denylist.
+    tokenVersion: {
+      type: Number,
+      default: 0,
     },
     isActive: {
       type: Boolean,
@@ -65,6 +114,12 @@ const portalCredentialSchema = new mongoose.Schema(
 
 portalCredentialSchema.index({ companyId: 1, subjectType: 1, email: 1 }, { unique: true });
 portalCredentialSchema.index({ companyId: 1, subjectType: 1, subjectId: 1 }, { unique: true });
+// Unique only when set so older records without a username do not collide on
+// the empty string. Login resolves username -> credential through this index.
+portalCredentialSchema.index(
+  { companyId: 1, subjectType: 1, username: 1 },
+  { unique: true, partialFilterExpression: { username: { $type: 'string', $gt: '' } } }
+);
 
 portalCredentialSchema.pre('save', async function hashPortalPassword(next) {
   if (!this.isModified('passwordHash')) {

@@ -1,8 +1,8 @@
 const mongoose = require('mongoose');
-const XLSX = require('xlsx');
 const Applicant = require('../models/Applicant');
 const Student = require('../models/Student');
 const AuditLog = require('../models/AuditLog');
+const spreadsheet = require('../src/imports/spreadsheet');
 
 const HEADER_ALIASES = {
   applicantId: ['applicantid', 'applicationid', 'recordid', 'id'],
@@ -38,19 +38,17 @@ const requiresAccountClearance = (status) => {
   return !SAFE_PREFIXES.some((prefix) => normalizedStatus.includes(prefix));
 };
 
-const parseSpreadsheetRows = ({ buffer, filename }) => {
-  const workbook = XLSX.read(buffer, { type: 'buffer' });
-  const sheetName = workbook.SheetNames[0];
-  if (!sheetName) {
-    throw new Error(`No worksheet found in ${filename || 'upload'}`);
-  }
-
-  const worksheet = workbook.Sheets[sheetName];
-  return XLSX.utils.sheet_to_json(worksheet, {
-    defval: '',
-    raw: false,
-    blankrows: false,
+const parseSpreadsheetRows = async ({ buffer, filename }) => {
+  // Routed through src/imports/spreadsheet which uses exceljs (.xlsx) and
+  // papaparse (.csv). Legacy .xls / .ods raise a 415 with a clear message.
+  const rows = await spreadsheet.readFirstSheetBuffer(buffer, {
+    filename,
+    defaultValue: '',
   });
+  if (!rows.length) {
+    throw new Error(`No rows found in ${filename || 'upload'}`);
+  }
+  return rows;
 };
 
 const inferMapping = (headers = []) => {
@@ -234,7 +232,7 @@ const processWorkflowImport = async ({
   applyChanges = false,
   manualMapping = null,
 }) => {
-  const rows = parseSpreadsheetRows({ buffer, filename });
+  const rows = await parseSpreadsheetRows({ buffer, filename });
   const headers = rows.length ? Object.keys(rows[0]) : [];
   const inferredMapping = inferMapping(headers);
   const mapping = manualMapping && Object.keys(manualMapping).length ? manualMapping : inferredMapping;

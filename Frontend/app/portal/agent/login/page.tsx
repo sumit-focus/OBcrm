@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, ArrowRight, Briefcase } from 'lucide-react';
 import PortalShell from '@/components/portal/PortalShell';
@@ -156,6 +157,12 @@ export default function AgentPortalLoginPage() {
           {submitting ? 'Signing in...' : 'Open agent portal'}
           {!submitting ? <ArrowRight className="h-4 w-4" /> : null}
         </button>
+
+        <p className="text-center text-xs text-slate-500">
+          <Link href="/forgot-password" className="font-semibold text-sky-700 hover:underline">
+            Forgot your password?
+          </Link>
+        </p>
       </form>
     </PortalShell>
   );

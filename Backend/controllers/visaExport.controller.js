@@ -3,10 +3,13 @@ const PDFService = require('../utils/PDFService');
 const ExcelJS = require('exceljs');
 const { sendSuccess, sendError } = require('../utils/responseHandler');
 
+const findScopedApplication = (req) =>
+  VisaApplication.findOne({ _id: req.params.id, companyId: req.companyId }).populate('student');
+
 // GET /visa-applications/:id/export/pdf
 exports.exportPDF = async (req, res) => {
   try {
-    const app = await VisaApplication.findById(req.params.id).populate('student');
+    const app = await findScopedApplication(req);
     if (!app) return sendError(res, 404, 'Visa application not found');
     const pdfBuffer = await PDFService.generateVisaApplicationPDF(app);
     res.set({
@@ -22,7 +25,7 @@ exports.exportPDF = async (req, res) => {
 // GET /visa-applications/:id/export/excel
 exports.exportExcel = async (req, res) => {
   try {
-    const app = await VisaApplication.findById(req.params.id).populate('student');
+    const app = await findScopedApplication(req);
     if (!app) return sendError(res, 404, 'Visa application not found');
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('Visa Application');

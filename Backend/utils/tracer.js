@@ -1,4 +1,9 @@
+// Backward-compatible wrapper around the new AsyncLocalStorage-based request
+// context. Existing callers keep working (`tracer.middleware()`, `tracer.requestId`)
+// but the underlying state is now propagated correctly across async hops.
+
 const crypto = require('crypto');
+const requestContext = require('../src/observability/requestContext');
 
 const tracer = {
   generateId() {
@@ -6,16 +11,12 @@ const tracer = {
   },
 
   middleware() {
-    return (req, res, next) => {
-      req.requestId = this.generateId();
-      res.set('X-Request-ID', req.requestId);
-      next();
-    };
+    return requestContext.middleware();
   },
 
   get requestId() {
-    return typeof global !== 'undefined' ? global.requestId || 'no-trace' : 'no-trace';
-  }
+    return requestContext.get('requestId') || 'no-trace';
+  },
 };
 
 module.exports = tracer;

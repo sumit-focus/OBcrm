@@ -8,7 +8,7 @@ const {
 
 exports.downloadTemplate = async (req, res) => {
   try {
-    const buffer = generateTemplateBuffer();
+    const buffer = await generateTemplateBuffer();
     res.setHeader(
       'Content-Type',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'

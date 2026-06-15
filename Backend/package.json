@@ -15,6 +15,7 @@
     "bootstrap:validation-users": "node scripts/bootstrap-validation-users.js",
     "intelligence:smoke": "node scripts/validate-intelligence-workspace.js",
     "seed:chat": "node seeds/chatSeed.js",
+    "backup:restore-drill": "node scripts/backup/restore-drill.mjs",
     "test": "jest",
     "lint": "eslint . --max-warnings 100",
     "lint:fix": "eslint . --fix",
@@ -60,8 +61,7 @@
     "socket.io": "^4.7.2",
     "supertest": "^7.2.2",
     "swagger-jsdoc": "^6.2.8",
-    "swagger-ui-express": "^5.0.1",
-    "xlsx": "^0.18.5"
+    "swagger-ui-express": "^5.0.1"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
@@ -69,5 +69,16 @@
     "mongodb-memory-server": "^11.0.1",
     "nodemon": "^3.1.10",
     "prettier": "^3.5.3"
+  },
+  "optionalDependencies": {
+    "@aws-sdk/client-s3": "^3.1045.0",
+    "@aws-sdk/s3-request-presigner": "^3.1045.0",
+    "@sendgrid/mail": "^8.1.6",
+    "@sentry/node": "^8.55.2",
+    "@sentry/profiling-node": "^8.55.2",
+    "bullmq": "^5.76.6",
+    "ioredis": "^5.10.1",
+    "pino": "^9.14.0",
+    "postmark": "^4.0.0"
   }
 }

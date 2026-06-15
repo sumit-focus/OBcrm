@@ -3,11 +3,23 @@ const Invoice = require('../models/Invoice');
 const Applicant = require('../models/Applicant');
 const Student = require('../models/Student');
 const Company = require('../models/Company');
+const Commission = require('../models/Commission');
 const AuditLog = require('../models/AuditLog');
 const PDFService = require('../utils/PDFService');
 const EmailService = require('../utils/EmailService');
 const { sendSuccess, sendError } = require('../utils/responseHandler');
 const { buildScopedClause, mergeFiltersWithAnd } = require('../services/accessControl.service');
+const {
+  getEffectiveSubscription,
+  isSubscriptionActive,
+} = require('../services/subscription.service');
+
+const ensureActiveSubscription = async (req) => {
+  // The protect middleware caches subscription status for ~5s. Re-fetch here so a tenant
+  // that just lapsed cannot keep raising fresh invoices through the cache window.
+  const subscription = await getEffectiveSubscription(req.companyId, { includeUsage: false });
+  return isSubscriptionActive(subscription);
+};
 
 const getScopedInvoiceFilter = async (req, extra = {}) =>
   mergeFiltersWithAnd(
@@ -211,6 +223,18 @@ exports.createInvoice = async (req, res) => {
     } = req.body;
     const companyObjectId = new mongoose.Types.ObjectId(req.companyId);
 
+    if (!(await ensureActiveSubscription(req))) {
+      return sendError(
+        res,
+        402,
+        'Subscription is inactive. Please reactivate billing before creating invoices.'
+      );
+    }
+
+    if (Number(taxPercentage) < 0 || Number(taxPercentage) > 100) {
+      return sendError(res, 400, 'Tax percentage must be between 0 and 100');
+    }
+
     const student = await Student.findOne({ _id: studentId, companyId: companyObjectId });
     if (!student) return sendError(res, 404, 'Student not found');
 
@@ -321,11 +345,32 @@ exports.recordInvoicePayment = async (req, res) => {
   try {
     const { id } = req.params;
     const { amount, paymentMethod, paidAt, reference, notes, installmentLabel } = req.body;
+    const idempotencyKey = String(
+      req.get('Idempotency-Key') || req.body.idempotencyKey || ''
+    )
+      .trim()
+      .slice(0, 120);
     const invoice = await Invoice.findOne(await getScopedInvoiceFilter(req, { _id: id }));
     if (!invoice) return sendError(res, 404, 'Invoice not found');
 
     if (invoice.status === 'void') {
       return sendError(res, 400, 'Void invoices cannot receive payments');
+    }
+
+    // Reject a retry that uses the same Idempotency-Key — return the prior result so the
+    // client can reconcile without double-recording the payment.
+    if (idempotencyKey) {
+      const replayed = (invoice.payments || []).find(
+        (entry) => entry.idempotencyKey === idempotencyKey
+      );
+      if (replayed) {
+        return sendSuccess(
+          res,
+          200,
+          'Invoice payment already recorded for this idempotency key',
+          serializeInvoice(invoice)
+        );
+      }
     }
 
     applyInvoiceLedger(invoice);
@@ -355,6 +400,7 @@ exports.recordInvoicePayment = async (req, res) => {
       notes: notes ? String(notes).trim().slice(0, 500) : '',
       installmentLabel: installmentLabel ? String(installmentLabel).trim().slice(0, 120) : '',
       recordedBy: req.user?._id,
+      idempotencyKey: idempotencyKey || undefined,
     });
 
     applyInvoiceLedger(invoice);
@@ -462,6 +508,36 @@ exports.updateInvoiceStatus = async (req, res) => {
     }
 
     await invoice.save();
+
+    // When an invoice is voided we must reverse any pending/approved commission tied to the
+    // same applicant or student so agents are not paid for cancelled enrollments. Already-paid
+    // commissions are left alone — those need a manual clawback decision.
+    if (nextStatus === 'void') {
+      const reversalScope = {
+        companyId: invoice.companyId,
+        status: { $in: ['pending', 'approved'] },
+      };
+      const commissionTargets = [];
+      if (invoice.applicantId) {
+        commissionTargets.push({ ...reversalScope, applicantId: invoice.applicantId });
+      }
+      if (invoice.studentId) {
+        commissionTargets.push({ ...reversalScope, studentId: invoice.studentId });
+      }
+      if (commissionTargets.length) {
+        await Commission.updateMany(
+          { $or: commissionTargets },
+          {
+            $set: {
+              status: 'cancelled',
+              cancelledAt: new Date(),
+              cancelReason: `Invoice ${invoice.invoiceNumber} voided`,
+            },
+          }
+        );
+      }
+    }
+
     await syncApplicantFeeStatus(invoice);
 
     const after = serializeInvoice(invoice);

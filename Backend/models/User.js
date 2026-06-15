@@ -308,6 +308,58 @@ userSchema.pre('save', async function () {
   this.updatedAt = new Date();
 });
 
+// Invalidate the auth-context cache whenever role/permission/branch fields change so revoked
+// access takes effect on the next request instead of waiting for the 5s cache TTL.
+const PERMISSION_FIELDS_TO_WATCH = [
+  'role',
+  'primaryRoleKey',
+  'roleId',
+  'permissions',
+  'permissionBundleIds',
+  'branchId',
+  'additionalBranchIds',
+  'accessibleBranchIds',
+  'isHeadOffice',
+  'managerEnabled',
+  'fieldAccessOverrides',
+  'isActive',
+];
+
+const invalidateAuthCacheForUser = (companyId) => {
+  if (!companyId) return;
+  try {
+    // Lazy require to avoid a circular dependency at module load time.
+    // eslint-disable-next-line global-require
+    const { clearAuthContextCache } = require('../middleware/AuthMiddleware');
+    if (typeof clearAuthContextCache === 'function') {
+      clearAuthContextCache(String(companyId));
+    }
+  } catch (error) {
+    // Don't crash a save just because cache wiring failed.
+  }
+};
+
+userSchema.pre('save', function preSavePermissionFlag(next) {
+  this.$_permissionMutated = PERMISSION_FIELDS_TO_WATCH.some((field) => this.isModified(field));
+  next();
+});
+
+userSchema.post('save', function postSavePermissionFlag(doc) {
+  if (this.$_permissionMutated) {
+    invalidateAuthCacheForUser(doc.companyId);
+  }
+});
+
+userSchema.post('findOneAndUpdate', function postFindOneAndUpdate(doc) {
+  if (!doc) return;
+  const update = this.getUpdate() || {};
+  const flat = { ...(update.$set || {}), ...update };
+  const touched = PERMISSION_FIELDS_TO_WATCH.some((field) => Object.prototype.hasOwnProperty.call(flat, field));
+  if (touched) {
+    invalidateAuthCacheForUser(doc.companyId);
+  }
+});
+
 // Method: Compare password
 userSchema.methods.comparePassword = async function (plainPassword) {
   return await bcrypt.compare(plainPassword, this.password);

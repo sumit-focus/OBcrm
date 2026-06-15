@@ -474,3 +474,142 @@ describe('Super admin bootstrap defaults', () => {
     ).toBe(true);
   });
 });
+
+// ─── Regression coverage for the role-workflow audit fixes ────────────────────
+// These tests pin down the BLOCKER fixes from QA_ROLE_WORKFLOW_AUDIT.md so that a
+// future refactor can't silently reintroduce them. They run as pure unit tests
+// against the modified code without spinning up MongoDB.
+
+describe('Role workflow audit — BLOCKER regressions', () => {
+  it('protect rejects portal-typed JWTs (B12)', () => {
+    const jwt = require('jsonwebtoken');
+    const sendErrorMock = jest.fn();
+    const portalToken = jwt.sign(
+      {
+        portal: true,
+        subjectType: 'agent',
+        subjectId: 'agent-id',
+        companyId: 'company-id',
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: '5m' }
+    );
+
+    jest.isolateModules(() => {
+      jest.doMock('../utils/responseHandler', () => ({ sendError: sendErrorMock }));
+      jest.doMock('../src/modules/auth/auth.cookie', () => ({
+        getAuthTokenFromRequest: () => portalToken,
+      }));
+      jest.doMock('../models/User', () => ({ findById: jest.fn() }));
+      jest.doMock('../services/accessControl.service', () => ({
+        buildEffectiveAccess: jest.fn(),
+        hasPermission: jest.fn(),
+      }));
+      jest.doMock('../services/tenantProvisioning.service', () => ({
+        ensureCompanySaaSSetup: jest.fn(),
+      }));
+      jest.doMock('../services/subscription.service', () => ({
+        getEffectiveSubscription: jest.fn(),
+        hasFeatureAccess: jest.fn(),
+        isSubscriptionActive: jest.fn().mockReturnValue(true),
+        isWithinLimit: jest.fn().mockReturnValue(true),
+      }));
+      jest.doMock('../utils/workspaceRoles', () => ({
+        isPlatformOwnerRole: jest.fn().mockReturnValue(false),
+        isPlatformWorkspaceRole: jest.fn().mockReturnValue(false),
+      }));
+
+      const { protect } = require('../middleware/AuthMiddleware');
+      const next = jest.fn();
+      return protect({ originalUrl: '/api/leads', url: '/api/leads' }, {}, next).then(() => {
+        expect(next).not.toHaveBeenCalled();
+        expect(sendErrorMock).toHaveBeenCalledWith(
+          expect.anything(),
+          401,
+          'Portal tokens are not valid for staff routes'
+        );
+      });
+    });
+  });
+
+  it('restrict() does not auto-bypass head_office_admin (B1)', () => {
+    const sendErrorMock = jest.fn();
+    jest.isolateModules(() => {
+      jest.doMock('../utils/responseHandler', () => ({ sendError: sendErrorMock }));
+      jest.doMock('../src/modules/auth/auth.cookie', () => ({
+        getAuthTokenFromRequest: () => null,
+      }));
+      jest.doMock('../models/User', () => ({ findById: jest.fn() }));
+      jest.doMock('../services/accessControl.service', () => ({
+        buildEffectiveAccess: jest.fn(),
+        hasPermission: jest.fn(),
+      }));
+      jest.doMock('../services/tenantProvisioning.service', () => ({
+        ensureCompanySaaSSetup: jest.fn(),
+      }));
+      jest.doMock('../services/subscription.service', () => ({
+        getEffectiveSubscription: jest.fn(),
+        hasFeatureAccess: jest.fn(),
+        isSubscriptionActive: jest.fn(),
+        isWithinLimit: jest.fn(),
+      }));
+      jest.doMock('../utils/workspaceRoles', () => ({
+        isPlatformOwnerRole: jest.fn(),
+        isPlatformWorkspaceRole: jest.fn().mockReturnValue(false),
+      }));
+
+      const { restrict } = require('../middleware/AuthMiddleware');
+      const middleware = restrict('manager');
+      const next = jest.fn();
+      const req = {
+        user: { primaryRoleKey: 'head_office_admin', role: 'head_office_admin' },
+      };
+      middleware(req, {}, next);
+      expect(next).not.toHaveBeenCalled();
+      expect(sendErrorMock).toHaveBeenCalledWith(
+        expect.anything(),
+        403,
+        'Forbidden: insufficient role'
+      );
+    });
+  });
+
+  it('OfficeVisit schema requires companyId (B7)', () => {
+    const OfficeVisit = require('../models/OfficeVisit');
+    const path = OfficeVisit.schema.path('companyId');
+    expect(path).toBeTruthy();
+    expect(path.isRequired).toBe(true);
+  });
+
+  it('Invoice payment subdoc supports idempotencyKey (B9)', () => {
+    const Invoice = require('../models/Invoice');
+    const paymentsArrayPath = Invoice.schema.path('payments');
+    const subdocSchema = paymentsArrayPath?.schema || paymentsArrayPath?.caster?.schema;
+    expect(subdocSchema).toBeTruthy();
+    expect(subdocSchema.path('idempotencyKey')).toBeTruthy();
+  });
+
+  it('Commission schema supports auto-reverse fields (B11)', () => {
+    const Commission = require('../models/Commission');
+    expect(Commission.schema.path('cancelledAt')).toBeTruthy();
+    expect(Commission.schema.path('cancelReason')).toBeTruthy();
+    expect(Commission.schema.path('applicantId')).toBeTruthy();
+  });
+
+  it('isPlatformRole consults the workspaceRoles single source of truth (H-PLT-2)', () => {
+    jest.isolateModules(() => {
+      // Earlier sibling tests use jest.doMock to replace shared modules — unmock + isolate
+      // here so we exercise the real accessControl.service implementation.
+      jest.dontMock('../services/accessControl.service');
+      jest.dontMock('../utils/workspaceRoles');
+      const { isPlatformRole } = require('../services/accessControl.service');
+      const { isPlatformWorkspaceRole } = require('../utils/workspaceRoles');
+      expect(typeof isPlatformRole).toBe('function');
+      expect(isPlatformRole('super_admin')).toBe(true);
+      expect(isPlatformRole('super_admin_manager')).toBe(true);
+      expect(isPlatformRole('head_office_admin')).toBe(false);
+      expect(isPlatformWorkspaceRole('super_admin')).toBe(true);
+      expect(isPlatformWorkspaceRole('admin')).toBe(false);
+    });
+  });
+});

@@ -8,6 +8,7 @@ const {
   mergePermissionSets,
   normalizeRoleKey,
 } = require('../constants/rbac');
+const { isPlatformWorkspaceRole } = require('../utils/workspaceRoles');
 
 const EFFECTIVE_ACCESS_CACHE_TTL_MS = 15 * 1000;
 const effectiveAccessCache = new Map();
@@ -103,13 +104,13 @@ const resolveModuleKey = (moduleKey) =>
 
 const getResolvedRoleKey = (user) => normalizeRoleKey(user?.primaryRoleKey || user?.role);
 
+// Single source of truth lives in utils/workspaceRoles.js — re-exported here so existing
+// consumers of accessControl.service keep working without divergence risk.
 const isPlatformRole = (userOrRole) => {
-  const resolvedRoleKey =
-    typeof userOrRole === 'string'
-      ? normalizeRoleKey(userOrRole)
-      : getResolvedRoleKey(userOrRole);
-
-  return ['super_admin', 'super_admin_manager'].includes(resolvedRoleKey);
+  if (typeof userOrRole === 'string') {
+    return isPlatformWorkspaceRole(userOrRole);
+  }
+  return isPlatformWorkspaceRole(getResolvedRoleKey(userOrRole));
 };
 
 const resolveRoleAndBundles = async (user) => {
@@ -215,7 +216,13 @@ const hasPermission = (user, moduleKey, action = 'view') => {
     return false;
   }
 
-  if (['super_admin', 'head_office_admin'].includes(normalizeRoleKey(user.primaryRoleKey || user.role))) {
+  const roleKey = normalizeRoleKey(user.primaryRoleKey || user.role);
+  // Only the platform owner gets unconditional access. head_office_admin (tenant) must still
+  // have an effective permission entry for the module/action to be allowed.
+  if (roleKey === 'super_admin') {
+    return true;
+  }
+  if (roleKey === 'head_office_admin' && user.effectiveAccess?.isHeadOffice) {
     return true;
   }
 

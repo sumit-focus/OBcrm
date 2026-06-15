@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, ArrowRight, GraduationCap } from 'lucide-react';
 import PortalShell from '@/components/portal/PortalShell';
@@ -10,7 +11,7 @@ import { normalizeBranding } from '@/services/branding';
 
 export default function StudentPortalLoginPage() {
   const router = useRouter();
-  const [form, setForm] = useState({ email: '', password: '', companyId: '' });
+  const [form, setForm] = useState({ identifier: '', password: '', companyId: '' });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [branding, setBranding] = useState<any>(null);
@@ -69,7 +70,7 @@ export default function StudentPortalLoginPage() {
 
     try {
       await portalAPI.studentLogin({
-        email: form.email.trim(),
+        identifier: form.identifier.trim(),
         password: form.password,
         ...(form.companyId.trim() ? { companyId: form.companyId.trim() } : {}),
       });
@@ -110,13 +111,16 @@ export default function StudentPortalLoginPage() {
 
       <form className="mt-6 space-y-5" onSubmit={handleSubmit}>
         <label className="block space-y-2">
-          <span className="text-sm font-semibold text-slate-700">Email</span>
+          <span className="text-sm font-semibold text-slate-700">Username or email</span>
           <input
             className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white"
-            onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))}
-            placeholder="student@example.com"
-            type="email"
-            value={form.email}
+            onChange={(event) =>
+              setForm((current) => ({ ...current, identifier: event.target.value }))
+            }
+            placeholder="john.smith or student@example.com"
+            type="text"
+            autoComplete="username"
+            value={form.identifier}
           />
         </label>
 
@@ -150,12 +154,21 @@ export default function StudentPortalLoginPage() {
 
         <button
           className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-950 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-          disabled={submitting || !form.email.trim() || !form.password}
+          disabled={submitting || !form.identifier.trim() || !form.password}
           type="submit"
         >
           {submitting ? 'Signing in...' : 'Open student portal'}
           {!submitting ? <ArrowRight className="h-4 w-4" /> : null}
         </button>
+
+        <p className="text-center text-xs text-slate-500">
+          <Link
+            href="/portal/student/forgot-password"
+            className="font-semibold text-sky-700 hover:underline"
+          >
+            Forgot your password?
+          </Link>
+        </p>
       </form>
     </PortalShell>
   );

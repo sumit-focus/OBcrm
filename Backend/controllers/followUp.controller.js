@@ -1,9 +1,14 @@
 const mongoose = require('mongoose');
 const Lead = require('../models/Lead');
 const { sendSuccess, sendError } = require('../utils/responseHandler');
+const {
+  buildScopedClause,
+  mergeFiltersWithAnd,
+} = require('../services/accessControl.service');
 
 /**
- * Get all follow-ups for the current tenant
+ * Get follow-ups visible to the current user. Honours assignee / branch / team scope so
+ * a counsellor cannot read another counsellor's follow-ups.
  * GET /api/follow-ups
  */
 exports.getFollowUps = async (req, res) => {
@@ -11,10 +16,18 @@ exports.getFollowUps = async (req, res) => {
     const companyId = req.companyId;
     const { status, limit = 50, page = 1 } = req.query;
 
-    const query = { companyId };
-    if (status && status !== 'all') {
-      query['followUps.status'] = status;
-    }
+    const scopedClause = await buildScopedClause(req.user, 'followups', {
+      branchField: 'branchId',
+      assigneeFields: ['assignedCounsellor', 'assignedTo', 'primaryAssigneeId'],
+      creatorFields: ['createdByUser'],
+      ownerFields: ['ownerUserId'],
+    });
+
+    const query = mergeFiltersWithAnd(
+      { companyId },
+      scopedClause,
+      status && status !== 'all' ? { 'followUps.status': status } : {}
+    );
 
     const leads = await Lead.find(query)
       .select('followUps name email mobile')

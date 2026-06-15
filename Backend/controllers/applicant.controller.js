@@ -1039,3 +1039,265 @@ exports.exportLookup = async (req, res) => {
     return sendError(res, 500, 'Failed to export application lookup', error.message);
   }
 };
+
+// ─── Document management ──────────────────────────────────────────────────────
+// Two-phase upload using S3 presigned URLs:
+//   1. POST /applicants/:id/documents/presign  → returns { uploadUrl, documentId }
+//      Frontend uploads bytes directly to S3 with the signed URL (PUT).
+//   2. POST /applicants/:id/documents/:documentId/finalize  → server verifies the
+//      object exists, runs virus scan, marks status 'uploaded' or 'rejected'.
+//
+// The legacy POST /:id/documents (with `url` body) still works for backwards
+// compatibility but skips the scan path.
+
+const ALLOWED_DOCUMENT_STATUSES = new Set(['pending', 'uploaded', 'verified', 'rejected']);
+const storage = require('../src/storage/s3Client');
+const virusScan = require('../src/storage/virusScan');
+
+exports.presignApplicationDocumentUpload = async (req, res) => {
+  try {
+    const filter = await getScopedApplicationFilter(req, { _id: req.params.id });
+    const applicant = await Applicant.findOne(filter);
+    if (!applicant) return sendError(res, 404, 'Application not found');
+
+    if (!storage.isReady()) {
+      return sendError(res, 503, 'File storage is not configured on this server');
+    }
+
+    const { name, contentType, contentLength, required } = req.body || {};
+    if (!name || !String(name).trim()) {
+      return sendError(res, 400, 'Document name is required');
+    }
+
+    // Reserve the document subdoc up-front so the frontend has an id to use in finalize.
+    applicant.documents.push({
+      name: String(name).trim().slice(0, 240),
+      required: required !== false,
+      status: 'pending',
+      uploadedBy: req.user?._id,
+    });
+    const document = applicant.documents[applicant.documents.length - 1];
+
+    let presigned;
+    try {
+      presigned = await storage.presignUpload({
+        scope: 'applicants',
+        ownerId: applicant._id,
+        filename: document.name,
+        contentType,
+        contentLength,
+        metadata: {
+          companyId: String(req.companyId),
+          applicantId: String(applicant._id),
+          documentId: String(document._id),
+        },
+      });
+    } catch (error) {
+      // Roll back the reserved subdoc — don't pollute the schema with an unusable record.
+      applicant.documents.pull(document._id);
+      return sendError(res, error.statusCode || 400, error.message || 'Failed to presign upload');
+    }
+
+    document.notes = JSON.stringify({ s3Key: presigned.Key });
+    await applicant.save();
+
+    return sendSuccess(res, 201, 'Upload URL issued', {
+      documentId: document._id,
+      uploadUrl: presigned.uploadUrl,
+      objectKey: presigned.Key,
+      expiresIn: presigned.ttl,
+    });
+  } catch (error) {
+    return sendError(res, 400, 'Failed to issue upload URL', error.message);
+  }
+};
+
+exports.finalizeApplicationDocumentUpload = async (req, res) => {
+  try {
+    const filter = await getScopedApplicationFilter(req, { _id: req.params.id });
+    const applicant = await Applicant.findOne(filter);
+    if (!applicant) return sendError(res, 404, 'Application not found');
+
+    const document = applicant.documents.id(req.params.documentId);
+    if (!document) return sendError(res, 404, 'Document not found');
+
+    if (!storage.isReady()) {
+      return sendError(res, 503, 'File storage is not configured on this server');
+    }
+
+    let metadata = {};
+    try {
+      metadata = JSON.parse(document.notes || '{}');
+    } catch {
+      metadata = {};
+    }
+    const objectKey = metadata?.s3Key;
+    if (!objectKey) {
+      return sendError(res, 409, 'No upload was reserved for this document; call presign first');
+    }
+
+    const head = await storage.headObject(objectKey);
+    if (!head) {
+      return sendError(res, 409, 'Uploaded object not found yet — retry after the client upload finishes');
+    }
+
+    // Run virus scan synchronously for clean / infected; pending verdicts (e.g.
+    // VirusTotal queue) are recorded so a follow-up job can resolve them.
+    const scan = await virusScan.scanObject({ Key: objectKey });
+
+    if (scan.status === 'infected') {
+      // Quarantine: tag the object and DELETE locally so it cannot be downloaded.
+      try { await storage.tagObject(objectKey, { 'scan-status': 'infected' }); } catch { /* noop */ }
+      try { await storage.deleteObject(objectKey); } catch { /* noop */ }
+      document.status = 'rejected';
+      document.notes = JSON.stringify({ rejected: 'virus_detected', detail: scan.raw });
+      await applicant.save();
+      return sendError(res, 422, 'Uploaded file failed virus scan and was rejected');
+    }
+
+    document.status = 'uploaded';
+    document.uploadedAt = new Date();
+    document.uploadedBy = req.user?._id;
+    document.url = objectKey; // store the canonical key; download endpoint generates signed URL
+    document.notes = JSON.stringify({
+      s3Key: objectKey,
+      scan: { status: scan.status, raw: scan.raw, analysisId: scan.analysisId || null },
+      contentType: head.contentType,
+      contentLength: head.contentLength,
+    });
+    await applicant.save();
+
+    return sendSuccess(res, 200, 'Document finalized', { document });
+  } catch (error) {
+    return sendError(res, 400, 'Failed to finalize document', error.message);
+  }
+};
+
+exports.getApplicationDocumentDownloadUrl = async (req, res) => {
+  try {
+    const filter = await getScopedApplicationFilter(req, { _id: req.params.id });
+    const applicant = await Applicant.findOne(filter).select('documents');
+    if (!applicant) return sendError(res, 404, 'Application not found');
+
+    const document = applicant.documents.id(req.params.documentId);
+    if (!document || !document.url) {
+      return sendError(res, 404, 'Document not found');
+    }
+
+    if (!storage.isReady()) {
+      return sendError(res, 503, 'File storage is not configured on this server');
+    }
+
+    const downloadUrl = await storage.presignDownload(document.url, {
+      downloadFilename: document.name,
+    });
+    return sendSuccess(res, 200, 'Download URL issued', { downloadUrl });
+  } catch (error) {
+    return sendError(res, 400, 'Failed to issue download URL', error.message);
+  }
+};
+
+exports.addApplicationDocument = async (req, res) => {
+  try {
+    const filter = await getScopedApplicationFilter(req, { _id: req.params.id });
+    const applicant = await Applicant.findOne(filter);
+    if (!applicant) return sendError(res, 404, 'Application not found');
+
+    const { name, url, notes, required, status } = req.body || {};
+    if (!name || !String(name).trim()) {
+      return sendError(res, 400, 'Document name is required');
+    }
+    if (url && !/^https?:\/\//i.test(String(url).trim())) {
+      return sendError(res, 400, 'Document url must be an absolute http(s) URL');
+    }
+    const safeStatus = ALLOWED_DOCUMENT_STATUSES.has(String(status || '').toLowerCase())
+      ? String(status).toLowerCase()
+      : url ? 'uploaded' : 'pending';
+
+    applicant.documents.push({
+      name: String(name).trim().slice(0, 240),
+      required: required !== false,
+      status: safeStatus,
+      notes: notes ? String(notes).trim().slice(0, 1000) : '',
+      url: url ? String(url).trim().slice(0, 2048) : undefined,
+      uploadedAt: url ? new Date() : undefined,
+      uploadedBy: url ? req.user?._id : undefined,
+    });
+    await applicant.save();
+
+    const document = applicant.documents[applicant.documents.length - 1];
+    await AuditLog.logAction({
+      companyId: req.companyId,
+      userId: req.user?._id,
+      userName: req.user?.name,
+      userRole: req.user?.role,
+      action: 'application_document_added',
+      resource: 'application',
+      resourceId: applicant._id,
+      resourceName: applicant.applicationNumber,
+      metadata: { documentId: document?._id, name: document?.name },
+    }).catch(() => null);
+
+    return sendSuccess(res, 201, 'Document added', { document });
+  } catch (error) {
+    return sendError(res, 400, 'Failed to add document', error.message);
+  }
+};
+
+exports.updateApplicationDocument = async (req, res) => {
+  try {
+    const filter = await getScopedApplicationFilter(req, { _id: req.params.id });
+    const applicant = await Applicant.findOne(filter);
+    if (!applicant) return sendError(res, 404, 'Application not found');
+
+    const document = applicant.documents.id(req.params.documentId);
+    if (!document) return sendError(res, 404, 'Document not found');
+
+    const { name, url, notes, status, required } = req.body || {};
+    if (url !== undefined && url && !/^https?:\/\//i.test(String(url).trim())) {
+      return sendError(res, 400, 'Document url must be an absolute http(s) URL');
+    }
+    if (status !== undefined) {
+      const next = String(status).toLowerCase();
+      if (!ALLOWED_DOCUMENT_STATUSES.has(next)) {
+        return sendError(res, 400, `Invalid status: ${status}`);
+      }
+      document.status = next;
+    }
+    if (name !== undefined) document.name = String(name).trim().slice(0, 240);
+    if (notes !== undefined) document.notes = String(notes).trim().slice(0, 1000);
+    if (required !== undefined) document.required = required !== false;
+    if (url !== undefined) {
+      document.url = url ? String(url).trim().slice(0, 2048) : undefined;
+      if (url) {
+        document.uploadedAt = new Date();
+        document.uploadedBy = req.user?._id;
+        if (document.status === 'pending') {
+          document.status = 'uploaded';
+        }
+      }
+    }
+
+    await applicant.save();
+    return sendSuccess(res, 200, 'Document updated', { document });
+  } catch (error) {
+    return sendError(res, 400, 'Failed to update document', error.message);
+  }
+};
+
+exports.removeApplicationDocument = async (req, res) => {
+  try {
+    const filter = await getScopedApplicationFilter(req, { _id: req.params.id });
+    const applicant = await Applicant.findOne(filter);
+    if (!applicant) return sendError(res, 404, 'Application not found');
+
+    const document = applicant.documents.id(req.params.documentId);
+    if (!document) return sendError(res, 404, 'Document not found');
+
+    document.deleteOne();
+    await applicant.save();
+    return sendSuccess(res, 200, 'Document removed');
+  } catch (error) {
+    return sendError(res, 400, 'Failed to remove document', error.message);
+  }
+};

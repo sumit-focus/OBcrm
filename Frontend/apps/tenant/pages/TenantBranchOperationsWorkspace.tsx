@@ -21,6 +21,7 @@ import OperationalWorkspaceHeader from '@/components/workspace/OperationalWorksp
 import { useAuth } from '@/context/AuthContext';
 import { authAPI, branchAPI, dashboardAPI } from '@/services/api';
 import { getApiErrorMessage } from '@/services/apiUtils';
+import { useConfirm } from '@/components/ConfirmProvider';
 
 const LEADERSHIP_ROLE_KEYS = ['head_office_admin', 'branch_admin', 'branch_manager', 'manager'];
 
@@ -40,6 +41,7 @@ const normalizeText = (value: unknown) => String(value || '').trim().toLowerCase
 
 export default function TenantBranchOperationsWorkspace() {
   const { user } = useAuth();
+  const confirm = useConfirm();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -244,6 +246,25 @@ export default function TenantBranchOperationsWorkspace() {
     setForm(createDefaultForm());
   };
 
+  const handleDeleteBranch = async (branch: any) => {
+    const ok = await confirm({
+      title: `Delete branch ${branch?.name || 'this branch'}?`,
+      message:
+        'Deleting permanently removes the branch from your tenant. Any leads, applications, or users still scoped to this branch will need to be reassigned. This cannot be undone.',
+      confirmText: 'Delete branch',
+      cancelText: 'Keep',
+      variant: 'danger',
+    });
+    if (!ok) return;
+    setError('');
+    try {
+      await branchAPI.deleteBranch(String(branch._id));
+      await loadWorkspace();
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Failed to delete the branch.'));
+    }
+  };
+
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSaving(true);
@@ -419,13 +440,22 @@ export default function TenantBranchOperationsWorkspace() {
                           </StatusPill>
                         </td>
                         <td className="py-4 text-right">
-                          <button
-                            className="rounded-2xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-                            onClick={() => openEditDrawer(branch)}
-                            type="button"
-                          >
-                            Edit branch
-                          </button>
+                          <div className="flex justify-end gap-2">
+                            <button
+                              className="rounded-2xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                              onClick={() => openEditDrawer(branch)}
+                              type="button"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              className="rounded-2xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700 transition hover:bg-rose-100"
+                              onClick={() => handleDeleteBranch(branch)}
+                              type="button"
+                            >
+                              Delete
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}

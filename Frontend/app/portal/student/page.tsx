@@ -1,8 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { GraduationCap, LogOut } from 'lucide-react';
+import { GraduationCap, KeyRound, LogOut, ShieldAlert } from 'lucide-react';
 import PortalShell from '@/components/portal/PortalShell';
 import { portalAPI } from '@/services/api';
 import { getApiErrorMessage } from '@/services/apiUtils';
@@ -94,18 +95,45 @@ export default function StudentPortalDashboardPage() {
           <GraduationCap className="h-4 w-4" />
           Student Access
         </div>
-        <button
-          className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"
-          onClick={async () => {
-            await portalAPI.studentLogout().catch(() => {});
-            router.replace('/portal/student/login');
-          }}
-          type="button"
-        >
-          <LogOut className="h-4 w-4" />
-          Sign out
-        </button>
+        <div className="flex items-center gap-2">
+          <Link
+            className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300"
+            href="/portal/student/change-password"
+          >
+            <KeyRound className="h-4 w-4" />
+            Change password
+          </Link>
+          <button
+            className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"
+            onClick={async () => {
+              await portalAPI.studentLogout().catch(() => {});
+              router.replace('/portal/student/login');
+            }}
+            type="button"
+          >
+            <LogOut className="h-4 w-4" />
+            Sign out
+          </button>
+        </div>
       </div>
+
+      {payload.mustChangePassword ? (
+        <div className="mt-4 flex flex-wrap items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <ShieldAlert className="mt-0.5 h-5 w-5 flex-shrink-0" />
+          <div className="flex-1">
+            <p className="font-semibold">Please change your temporary password.</p>
+            <p className="mt-1 text-amber-800/90">
+              For your account&rsquo;s security, set a new password before continuing to use the portal.
+            </p>
+          </div>
+          <Link
+            href="/portal/student/change-password"
+            className="inline-flex items-center gap-2 rounded-xl bg-amber-900 px-3 py-2 text-xs font-semibold text-amber-50 hover:bg-amber-800"
+          >
+            Change now
+          </Link>
+        </div>
+      ) : null}
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[0.92fr_1.08fr]">
         <section className="rounded-[1.6rem] border border-slate-200 bg-slate-50/80 p-6">

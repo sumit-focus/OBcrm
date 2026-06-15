@@ -25,6 +25,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { superAdminAPI } from '@/services/api';
 import { useTenantStore } from '@/context/AppDataStore';
+import { useConfirm } from '@/components/ConfirmProvider';
 
 const TABS = [
   ['overview', 'Overview'],
@@ -63,6 +64,7 @@ export default function SuperAdminTenantDetailPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { login } = useAuth();
+  const confirm = useConfirm();
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState('');
   const [actionNotice, setActionNotice] = useState('');
@@ -274,10 +276,24 @@ export default function SuperAdminTenantDetailPage() {
   };
 
   const toggleStatus = async () => {
+    const isCurrentlySuspended = detail?.tenant?.status === 'suspended';
+    const nextStatus = isCurrentlySuspended ? 'active' : 'suspended';
+
+    if (!isCurrentlySuspended) {
+      const ok = await confirm({
+        title: `Suspend ${detail?.tenant?.name || 'this tenant'}?`,
+        message:
+          'Suspending blocks all users in this tenant from logging in and freezes outbound automations. Active subscriptions are not cancelled. You can reactivate at any time.',
+        confirmText: 'Suspend tenant',
+        cancelText: 'Keep active',
+        variant: 'danger',
+      });
+      if (!ok) return;
+    }
+
     setSaving(true);
     setActionError('');
     try {
-      const nextStatus = detail?.tenant?.status === 'suspended' ? 'active' : 'suspended';
       await superAdminAPI.updateTenantStatus(id, { status: nextStatus });
       await loadDetail();
     } catch (requestError) {

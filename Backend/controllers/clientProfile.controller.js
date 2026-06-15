@@ -11,16 +11,35 @@ const OfficeVisit = require('../models/OfficeVisit');
 const LeadActivityLog = require('../models/LeadActivityLog');
 const CourseRecommendation = require('../models/CourseRecommendation');
 const { refreshLeadIntelligence } = require('../services/leadIntelligence.service');
+const {
+  buildScopedClause,
+  mergeFiltersWithAnd,
+} = require('../services/accessControl.service');
 
-const loadScopedProfileTarget = async ({ companyId, id, type }) => {
+const loadScopedProfileTarget = async ({ user, companyId, id, type }) => {
+  // Apply per-role scope so a counsellor cannot read another counsellor's lead/student record
+  // through this endpoint. Same access rule as student.controller / sales.controller.
+  const moduleKey = type === 'student' ? 'students' : 'leads';
+  const scopeClause = await buildScopedClause(user, moduleKey, {
+    branchField: 'branchId',
+    assigneeFields:
+      type === 'student'
+        ? ['assignedCounselor', 'assignedTo']
+        : ['assignedCounsellor', 'assignedTo', 'primaryAssigneeId'],
+    creatorFields: ['createdByUser'],
+    ownerFields: type === 'lead' ? ['ownerUserId'] : [],
+  });
+
+  const filter = mergeFiltersWithAnd({ _id: id, companyId }, scopeClause);
+
   if (type === 'student') {
-    return Student.findOne({ _id: id, companyId })
+    return Student.findOne(filter)
       .populate('assignedCounselor', 'name email role primaryRoleKey')
       .populate('createdByUser', 'name email role primaryRoleKey')
       .populate('branchId', 'name code isHeadOffice');
   }
 
-  return Lead.findOne({ _id: id, companyId })
+  return Lead.findOne(filter)
     .populate('assignedCounsellor', 'name email role primaryRoleKey')
     .populate('assignedTo', 'name email role primaryRoleKey')
     .populate('primaryAssigneeId', 'name email role primaryRoleKey')
@@ -97,7 +116,7 @@ exports.getFullProfile = async (req, res) => {
     let profileData = null;
     let queryObj = {};
 
-    profileData = await loadScopedProfileTarget({ companyId: req.companyId, id, type });
+    profileData = await loadScopedProfileTarget({ user: req.user, companyId: req.companyId, id, type });
     queryObj = type === 'student' ? { studentId: id } : { leadId: id };
 
     if (!profileData) {
@@ -143,10 +162,10 @@ exports.getFullProfile = async (req, res) => {
       StudentAcademicProfile.findOne(queryObj),
       StudentTestScore.find(queryObj),
       CareerInterestProfile.findOne(queryObj),
-      Note.find(queryObj).populate('author', 'firstName lastName').sort({ createdAt: -1 }),
-      CallLog.find(queryObj).populate('handledBy', 'firstName lastName').sort({ createdAt: -1 }),
-      OfficeVisit.find(queryObj).populate('handledBy', 'firstName lastName').sort({ createdAt: -1 }),
-      LeadActivityLog.find(type === 'lead' ? { leadId: id } : { metadata: { studentId: id } }).populate('createdBy', 'firstName lastName').sort({ createdAt: -1 }),
+      Note.find({ companyId: req.companyId, ...queryObj }).populate('author', 'firstName lastName').sort({ createdAt: -1 }),
+      CallLog.find({ companyId: req.companyId, ...queryObj }).populate('handledBy', 'firstName lastName').sort({ createdAt: -1 }),
+      OfficeVisit.find({ companyId: req.companyId, ...queryObj }).populate('handledBy', 'firstName lastName').sort({ createdAt: -1 }),
+      LeadActivityLog.find({ companyId: req.companyId, ...(type === 'lead' ? { leadId: id } : { metadata: { studentId: id } }) }).populate('createdBy', 'firstName lastName').sort({ createdAt: -1 }),
       CourseRecommendation.find({ companyId: req.companyId, ...queryObj })
         .populate({
           path: 'courseId',
@@ -215,13 +234,14 @@ exports.addNote = async (req, res) => {
     const { id } = req.params;
     const { type } = req.query;
     const { content, isInternal } = req.body;
-    const profileTarget = await loadScopedProfileTarget({ companyId: req.companyId, id, type });
+    const profileTarget = await loadScopedProfileTarget({ user: req.user, companyId: req.companyId, id, type });
 
     if (!profileTarget) {
       return res.status(404).json({ success: false, message: 'Profile not found' });
     }
 
     const note = new Note({
+      companyId: req.companyId,
       content,
       isInternal,
       author: req.user.id
@@ -243,7 +263,7 @@ exports.addCallLog = async (req, res) => {
     const { id } = req.params;
     const { type } = req.query;
     const payload = req.body;
-    const profileTarget = await loadScopedProfileTarget({ companyId: req.companyId, id, type });
+    const profileTarget = await loadScopedProfileTarget({ user: req.user, companyId: req.companyId, id, type });
 
     if (!profileTarget) {
       return res.status(404).json({ success: false, message: 'Profile not found' });
@@ -251,6 +271,7 @@ exports.addCallLog = async (req, res) => {
 
     const callLog = new CallLog({
       ...payload,
+      companyId: req.companyId,
       handledBy: req.user.id
     });
 
@@ -282,7 +303,7 @@ exports.addOfficeVisit = async (req, res) => {
     const { id } = req.params;
     const { type } = req.query;
     const payload = req.body;
-    const profileTarget = await loadScopedProfileTarget({ companyId: req.companyId, id, type });
+    const profileTarget = await loadScopedProfileTarget({ user: req.user, companyId: req.companyId, id, type });
 
     if (!profileTarget) {
       return res.status(404).json({ success: false, message: 'Profile not found' });
@@ -290,6 +311,7 @@ exports.addOfficeVisit = async (req, res) => {
 
     const visit = new OfficeVisit({
       ...payload,
+      companyId: req.companyId,
       handledBy: req.user.id
     });
 
@@ -321,7 +343,7 @@ exports.updateProfileData = async (req, res) => {
     const { id } = req.params;
     const { type } = req.query;
     const { academicProfile, testScores, careerInterest } = req.body;
-    const profileTarget = await loadScopedProfileTarget({ companyId: req.companyId, id, type });
+    const profileTarget = await loadScopedProfileTarget({ user: req.user, companyId: req.companyId, id, type });
     const queryObj = type === 'student' ? { studentId: id } : { leadId: id };
 
     if (!profileTarget) {

@@ -1,6 +1,6 @@
 const Papa = require('papaparse');
-const XLSX = require('xlsx');
 const pdfParse = require('pdf-parse');
+const spreadsheet = require('../src/imports/spreadsheet');
 
 const FIELD_ALIASES = {
   leadId: ['lead_id', 'leadid', 'enquiry_id', 'inquiry_id', 'crm_id'],
@@ -608,15 +608,14 @@ const parseInputFile = async (file) => {
   }
 
   if (['xlsx', 'xls', 'ods'].includes(extension)) {
-    const workbook = XLSX.read(file.buffer, { type: 'buffer', cellDates: true });
-    const firstSheetName = workbook.SheetNames[0];
-    const firstSheet = workbook.Sheets[firstSheetName];
-    const rows = XLSX.utils.sheet_to_json(firstSheet, {
-      defval: '',
-      raw: false,
+    // exceljs handles .xlsx natively. Legacy .xls / .ods produce a clear 415
+    // error from the helper which the upload route surfaces to the user.
+    const rows = await spreadsheet.readFirstSheetBuffer(file.buffer, {
+      filename: file.originalname,
+      defaultValue: '',
     });
     return {
-      sourceType: extension === 'ods' ? 'ods' : 'xlsx',
+      sourceType: 'xlsx',
       rows: normalizeSheetRows(rows),
       rawText: '',
     };
@@ -641,7 +640,7 @@ const parseInputFile = async (file) => {
     };
   }
 
-  throw new Error('Unsupported file type. Allowed: csv, xlsx, ods, json, pdf.');
+  throw new Error('Unsupported file type. Allowed: csv, xlsx, json, pdf.');
 };
 
 const buildQualitySummary = (
